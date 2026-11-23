@@ -1,0 +1,273 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/*
+ * The app and staff sites are full-screen web apps rendered by the plugin, not by the theme:
+ * one shell (top bar, screen, bottom tab bar), installable to the home screen.
+ */
+
+function c1904_is_shell_site() {
+	return c1904_is_app_site() || c1904_is_staff_site();
+}
+
+add_filter(
+	'template_include',
+	function ( $template ) {
+		if ( c1904_is_shell_site() && ! is_feed() && ! is_robots() ) {
+			status_header( 200 );
+			return C1904_DIR . 'templates/shell.php';
+		}
+		return $template;
+	},
+	99
+);
+
+// Manifest and service worker are served from the site root so the app's scope is the whole site.
+add_action(
+	'init',
+	function () {
+		if ( ! c1904_is_shell_site() ) {
+			return;
+		}
+		if ( isset( $_GET['c1904_manifest'] ) ) {
+			$staff = c1904_is_staff_site();
+			header( 'Content-Type: application/manifest+json; charset=utf-8' );
+			echo wp_json_encode(
+				array(
+					'name'             => $staff ? '1904 Staff' : '1904 Car Wash',
+					'short_name'       => $staff ? '1904 Staff' : '1904',
+					'description'      => $staff ? 'Log washes, bookings and wallet top-ups.' : 'Book washes, keep your cars on file and pay from your wallet.',
+					'start_url'        => home_url( '/?source=pwa' ),
+					'scope'            => home_url( '/' ),
+					'display'          => 'standalone',
+					'orientation'      => 'portrait',
+					'background_color' => $staff ? '#0E1B3D' : '#F5F3EE',
+					'theme_color'      => $staff ? '#0E1B3D' : '#1F4FD8',
+					'icons'            => array(
+						array( 'src' => C1904_URL . 'assets/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
+					),
+				),
+				JSON_UNESCAPED_SLASHES
+			);
+			exit;
+		}
+		if ( isset( $_GET['c1904_sw'] ) ) {
+			header( 'Content-Type: application/javascript; charset=utf-8' );
+			header( 'Service-Worker-Allowed: /' );
+			header( 'Cache-Control: no-cache' );
+			readfile( C1904_DIR . 'assets/sw.js' ); // phpcs:ignore
+			exit;
+		}
+	},
+	1
+);
+
+// The theme's public-site styles and scripts stay off the app screens.
+add_action(
+	'wp_enqueue_scripts',
+	function () {
+		if ( ! c1904_is_shell_site() ) {
+			return;
+		}
+		foreach ( array( wp_styles(), wp_scripts() ) as $deps ) {
+			foreach ( $deps->queue as $h ) {
+				$src = (string) ( $deps->registered[ $h ]->src ?? '' );
+				if ( false !== strpos( $src, '/themes/' ) || 0 === strpos( $h, 't1904' ) || false !== strpos( $h, 'elementor' ) ) {
+					$deps->dequeue( $h );
+				}
+			}
+		}
+		wp_dequeue_style( 'wp-block-library' );
+		wp_dequeue_style( 'global-styles' );
+		wp_dequeue_style( 'classic-theme-styles' );
+		wp_enqueue_style( 'c1904-fonts', 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap', array(), null );
+		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), C1904_VERSION );
+		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), C1904_VERSION, true );
+		wp_localize_script(
+			'c1904-app',
+			'C1904',
+			array(
+				'cars'  => c1904_cars_data(),
+				'rest'  => esc_url_raw( rest_url( 'c1904/v1/' ) ),
+				'nonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				'sw'    => home_url( '/?c1904_sw=1' ),
+				'staff' => c1904_is_staff_site() && c1904_is_staff(),
+			)
+		);
+	},
+	100
+);
+
+add_action(
+	'wp_head',
+	function () {
+		if ( ! c1904_is_shell_site() ) {
+			return;
+		}
+		$staff = c1904_is_staff_site();
+		echo '<meta name="theme-color" content="' . ( $staff ? '#0E1B3D' : '#F5F3EE' ) . '">' . "\n";
+		// Set the theme before first paint so dark mode never flashes white.
+		echo '<script>(function(){var d=document.documentElement,m=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)"),s=' . ( $staff ? 1 : 0 ) . ';function p(){try{return localStorage.getItem("c1904-theme")||"auto"}catch(e){return"auto"}}window.c1904Theme=function(v){if(v){try{v==="auto"?localStorage.removeItem("c1904-theme"):localStorage.setItem("c1904-theme",v)}catch(e){}}var q=p(),t=q==="auto"?(m&&m.matches?"dark":"light"):q;d.setAttribute("data-theme",t);d.setAttribute("data-theme-pref",q);var c=document.querySelector("meta[name=theme-color]");if(c)c.content=t==="dark"?"#0B1220":(s?"#0E1B3D":"#F5F3EE");return t};c1904Theme();if(m&&m.addEventListener)m.addEventListener("change",function(){c1904Theme()})})();</script>' . "\n";
+		echo '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' . "\n";
+		echo '<meta name="apple-mobile-web-app-status-bar-style" content="' . ( $staff ? 'black-translucent' : 'default' ) . '">' . "\n";
+		echo '<meta name="apple-mobile-web-app-title" content="' . ( $staff ? '1904 Staff' : '1904' ) . '">' . "\n";
+		echo '<link rel="manifest" href="' . esc_url( home_url( '/?c1904_manifest=1' ) ) . '">' . "\n";
+		echo '<link rel="apple-touch-icon" href="' . esc_url( C1904_URL . 'assets/icon-180.png' ) . '">' . "\n";
+		echo '<link rel="icon" href="' . esc_url( C1904_URL . 'assets/icon-192.png' ) . '">' . "\n";
+	},
+	1
+);
+
+// The tab bar replaces the admin bar on these screens.
+add_filter( 'show_admin_bar', fn( $show ) => c1904_is_shell_site() ? false : $show, 20 );
+
+add_filter(
+	'document_title_parts',
+	function ( $parts ) {
+		if ( c1904_is_shell_site() ) {
+			$s     = c1904_shell();
+			$parts = array( 'title' => $s['title'], 'site' => c1904_is_staff_site() ? '1904 Staff' : '1904 Car Wash' );
+		}
+		return $parts;
+	}
+);
+
+/** Works out which screen to show, its title and the tab bar for this request. */
+function c1904_shell() {
+	static $s = null;
+	if ( null !== $s ) {
+		return $s;
+	}
+	$staff  = c1904_is_staff_site();
+	$path   = trim( (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '/' ), PHP_URL_PATH ), '/' );
+	$screen = sanitize_key( $_GET['tab'] ?? '' );
+	$s      = array( 'staff' => $staff, 'back' => '', 'nav' => array() );
+
+	if ( $staff ) {
+		$screens = array(
+			'log'       => 'Log a wash',
+			'today'     => 'Today',
+			'bookings'  => 'Bookings',
+			'customers' => 'Customers',
+			'more'      => 'More',
+			'reports'   => 'Reports',
+			'team'      => 'Staff',
+			'washers'   => 'Washers',
+			'pay'       => 'Washer pay',
+			'settings'  => 'Prices and settings',
+				'dashboard' => 'Dashboard',
+			'expenses'  => 'Expenses',
+			'expense'   => 'Add an expense',
+			'profile'   => 'Edit profile',
+			'report'    => 'Report a concern',
+			'concerns'  => 'Staff reports',
+		);
+		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
+			// Password screens work for anyone holding a link, logged in or not.
+		} elseif ( ! is_user_logged_in() ) {
+			$screen = 'login';
+		} elseif ( ! c1904_is_staff() ) {
+			$screen = 'denied';
+		} else {
+			$screen = isset( $screens[ $screen ] ) ? $screen : 'log';
+				if ( 'settings' === $screen && ! current_user_can( 'manage_network_options' ) ) {
+					$screen = 'more';
+				}
+			if ( in_array( $screen, array( 'reports', 'team', 'dashboard', 'washers', 'pay' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
+				$screen = 'more';
+			}
+			if ( in_array( $screen, array( 'expenses', 'expense' ), true ) && ! current_user_can( 'c1904_expenses' ) ) {
+				$screen = 'more';
+			}
+			if ( 'concerns' === $screen && ! current_user_can( 'c1904_ceo' ) ) {
+				$screen = 'more';
+			}
+			$s['nav'] = array(
+				'log'       => array( 'Log', 'plus' ),
+				'today'     => array( 'Today', 'list' ),
+				'dashboard' => array( 'Stats', 'chart' ),
+				'bookings'  => array( 'Bookings', 'calendar' ),
+				'customers' => array( 'Customers', 'users' ),
+				'expenses'  => array( 'Expenses', 'receipt' ),
+				'more'      => array( 'More', 'more' ),
+			);
+			if ( ! current_user_can( 'c1904_manage' ) ) {
+				unset( $s['nav']['dashboard'] );
+			}
+			if ( ! current_user_can( 'c1904_expenses' ) ) {
+				unset( $s['nav']['expenses'] );
+			}
+			if ( 'expense' === $screen ) {
+				$s['back'] = c1904_staff_link( 'expenses' );
+			}
+			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ) {
+				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
+			}
+		}
+		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
+		$s['screen'] = $screen;
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : $screen );
+		$s['render'] = 'c1904_staff_screen_' . $screen;
+		return $s;
+	}
+
+	$screens = array(
+		'home'    => 'Home',
+		'book'    => 'Book a wash',
+		'cars'    => 'My garage',
+		'car'     => 'Car details',
+		'wallet'  => 'Wallet',
+		'history' => 'Wash history',
+		'prices'  => 'Prices',
+		'me'      => 'Me',
+		'profile' => 'Edit profile',
+	);
+	if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
+		// Password screens: see the staff branch above.
+	} elseif ( ! is_user_logged_in() ) {
+		$screen = 'register' === $path || 'register' === $screen ? 'register' : ( 'prices' === $screen ? 'prices' : 'login' );
+		if ( 'prices' === $screen ) {
+			$s['back'] = home_url( '/login/' );
+		}
+	} else {
+		$screen = isset( $screens[ $screen ] ) ? $screen : 'home';
+		$s['nav'] = array(
+			'home'   => array( 'Home', 'home' ),
+			'book'   => array( 'Book', 'calendar' ),
+			'cars'   => array( 'Garage', 'car' ),
+			'wallet' => array( 'Wallet', 'wallet' ),
+			'me'     => array( 'Me', 'user' ),
+		);
+		$parent = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me' );
+		if ( isset( $parent[ $screen ] ) ) {
+			$s['back'] = c1904_app_link( $parent[ $screen ] );
+		}
+	}
+	$s['title']  = array( 'login' => 'Log in', 'register' => 'Create account', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
+	$s['screen'] = $screen;
+	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me' )[ $screen ] ?? $screen;
+	$s['render'] = 'c1904_app_screen_' . $screen;
+	return $s;
+}
+
+function c1904_app_link( $tab, $args = array() ) {
+	return add_query_arg( array_merge( array( 'tab' => $tab ), $args ), home_url( '/' ) );
+}
+
+function c1904_staff_link( $tab, $args = array() ) {
+	return add_query_arg( array_merge( array( 'tab' => $tab ), $args ), home_url( '/' ) );
+}
+
+/** Toast for the message carried over from the last action. */
+function c1904_toast() {
+	$html = c1904_flash();
+	if ( ! $html ) {
+		return '';
+	}
+	$err = false !== strpos( $html, 'c1904-notice-error' );
+	return '<div class="ui-toast' . ( $err ? ' is-error' : '' ) . '" role="status" data-toast>' . c1904_icon( $err ? 'close' : 'check' ) . '<span>' . wp_strip_all_tags( $html ) . '</span></div>';
+}
