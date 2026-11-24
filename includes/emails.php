@@ -15,7 +15,7 @@ function c1904_business() {
 		'c1904_business',
 		array(
 			'name'    => '1904 Solutions',
-			'address' => 'No 82 Iju Road, beside Olat-Deen Oil & Gas station, Ogba, Lagos',
+			'address' => '30A Iju Rd, Ifako-Ijaiye, Lagos 101232',
 			'phone'   => '+234 703 607 6757',
 			'site'    => '1904solutions.com',
 		)
