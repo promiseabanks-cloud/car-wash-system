@@ -1201,3 +1201,15 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 /* gentle press feedback on tappable surfaces */
 .ui-sec,.ui-item,.ui-card{transition:transform .24s var(--ease-lux)}
 @media (prefers-reduced-motion:reduce){.ui-btn,.ui-fab,.ui-seg>a,.ui-seg>button,.ui-seg>label span,.ui-sec,.ui-item,.ui-card{transition:none!important}.ui-main>*{animation:none!important}}
+
+/* ===== pass 2a: dark floating bottom-nav (mobile) ===== */
+@media (max-width:899px){
+.ui-tabbar{left:14px;right:14px;bottom:calc(10px + var(--sb));height:var(--tab);padding:0 6px;border:1px solid var(--line);border-radius:26px;background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;overflow:hidden}
+.ui--staff .ui-tabbar{background:var(--ink);border-color:rgba(255,255,255,.08)}
+.ui--staff .ui-tabbar__item{color:rgba(255,255,255,.6)!important}
+.ui--staff .ui-tabbar__item.is-active{color:#fff!important}
+.ui--staff .ui-tabbar__item.is-active::before{background:rgba(255,255,255,.14)}
+.ui-tabbar__item.is-active::before{top:50%;bottom:auto;height:40px;width:54px;transform:translateY(-50%)}
+[data-theme=dark] .ui-tabbar{background:var(--card);border-color:var(--line)}
+[data-theme=dark] .ui--staff .ui-tabbar{background:#0b0e14;border-color:rgba(255,255,255,.08)}
+}
