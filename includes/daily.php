@@ -99,12 +99,15 @@ function c1904_staff_screen_daily() {
 	// Compose box, for today only. Pre-filled with the person's own note so they can edit it.
 	if ( $is_today ) {
 		$mine = c1904_daily_remark_get( $me, $today );
+		$u    = wp_get_current_user();
+		$first = trim( $u->first_name ) !== '' ? trim( $u->first_name ) : strtok( (string) $u->display_name, ' ' );
+		$hello = $first ? 'Hi ' . $first . ', how did the day go?' : 'How did the day go?';
 		?>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3><?php echo $mine ? 'Edit your remark' : 'Your remark for today'; ?></h3></div>
 			<form method="post" class="ui-card ui-form" data-busy>
 				<?php echo c1904_s_nonce( 'save_daily_remark' ); // phpcs:ignore ?>
-				<label class="ui-field"><span>How did today go?</span><textarea name="body" rows="4" placeholder="Closing remarks, what went well, anything to escalate…" maxlength="2000"><?php echo esc_textarea( $mine ? $mine->body : '' ); ?></textarea></label>
+				<label class="ui-field"><span><?php echo esc_html( $hello ); ?></span><textarea name="body" rows="4" placeholder="Closing remarks, what went well, anything to escalate…" maxlength="2000"><?php echo esc_textarea( $mine ? $mine->body : '' ); ?></textarea></label>
 				<p class="ui-fine" style="margin-top:0!important">Everyone on the team can read today’s remarks. Leave it blank and save to remove yours.</p>
 				<button class="ui-btn ui-btn--block" type="submit"><?php echo $mine ? 'Update remark' : 'Post remark'; ?></button>
 			</form>

@@ -1163,6 +1163,7 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 .ui-toast.is-error.is-out{animation:ui-toast-out .35s ease forwards}
 
 /* Daily remarks and per-wash remarks (0.11.0) */
+.ui-cta--daily{margin-bottom:18px}
 .ui-cta--daily>.ui-i:first-child{background:var(--accent);color:#fff}
 .ui--staff .ui-cta--daily>.ui-i:first-child{background:var(--sun);color:var(--deep)}
 .ui-cta--daily.is-due{box-shadow:0 0 0 1.5px var(--accent) inset,var(--shadow)}
