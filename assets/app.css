@@ -1213,3 +1213,33 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 [data-theme=dark] .ui-tabbar{background:var(--card);border-color:var(--line)}
 [data-theme=dark] .ui--staff .ui-tabbar{background:#0b0e14;border-color:rgba(255,255,255,.08)}
 }
+
+
+/* ===== pass 2b: dark-mode button fix, floating dock, soft-tint stat tiles ===== */
+/* --ink flips light in dark mode, so filled buttons/FAB/hero need text that flips too */
+.ui-btn:not(.ui-btn--ghost):not(.ui-btn--danger){color:var(--bg)!important}
+.ui-fab{color:var(--bg)!important}
+/* running-total dock + FAB float clear of the new floating nav (mobile) */
+@media (max-width:899px){
+.ui-dock{left:14px;right:14px;width:auto;transform:none;bottom:calc(var(--tab) + var(--sb) + 24px);padding:12px 14px;border:1px solid var(--line);border-top:1px solid var(--line);border-radius:22px;background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+[data-theme=dark] .ui-dock{background:var(--card);border-color:var(--line)}
+.ui-fab{bottom:calc(var(--tab) + var(--sb) + 28px)}
+}
+/* stat tiles: flat hero that inverts cleanly, soft brand tints on the rest */
+.ui-stat{border:1px solid var(--line)}
+.ui-stat--hero{background:var(--ink);background-image:none;color:var(--bg);border-color:var(--ink)}
+.ui-stat--hero span,.ui-stat--hero small{color:var(--bg);opacity:.72}
+.ui-stats>.ui-stat:nth-of-type(2){background:color-mix(in srgb,var(--mint) 12%,var(--card));border-color:color-mix(in srgb,var(--mint) 22%,var(--card))}
+.ui-stats>.ui-stat:nth-of-type(3){background:color-mix(in srgb,var(--accent) 11%,var(--card));border-color:color-mix(in srgb,var(--accent) 20%,var(--card))}
+.ui-stats>.ui-stat:nth-of-type(4){background:color-mix(in srgb,var(--sun) 15%,var(--card));border-color:color-mix(in srgb,var(--sun) 26%,var(--card))}
+.ui-stats>.ui-stat:nth-of-type(5){background:color-mix(in srgb,var(--coral) 11%,var(--card));border-color:color-mix(in srgb,var(--coral) 20%,var(--card))}
+/* ---- dark mode, refined: deep hero, clean bright CTA, richer tiles ---- */
+[data-theme=dark] .ui-btn:not(.ui-btn--ghost):not(.ui-btn--danger){background:#F4F6FA;color:#0B1220!important}
+[data-theme=dark] .ui-fab{background:#F4F6FA;color:#0B1220!important}
+[data-theme=dark] .ui-step h3 span{background:#F4F6FA;color:#0B1220}
+[data-theme=dark] .ui-stat--hero{background:#070B14;color:#fff;border-color:#232d44}
+[data-theme=dark] .ui-stat--hero span,[data-theme=dark] .ui-stat--hero small{color:rgba(255,255,255,.58);opacity:1}
+[data-theme=dark] .ui-stats>.ui-stat:nth-of-type(2){background:color-mix(in srgb,var(--mint) 22%,#101826);border-color:color-mix(in srgb,var(--mint) 34%,#101826)}
+[data-theme=dark] .ui-stats>.ui-stat:nth-of-type(3){background:color-mix(in srgb,var(--accent) 24%,#101826);border-color:color-mix(in srgb,var(--accent) 36%,#101826)}
+[data-theme=dark] .ui-stats>.ui-stat:nth-of-type(4){background:color-mix(in srgb,var(--sun) 20%,#101826);border-color:color-mix(in srgb,var(--sun) 32%,#101826)}
+[data-theme=dark] .ui-stats>.ui-stat:nth-of-type(5){background:color-mix(in srgb,var(--coral) 20%,#101826);border-color:color-mix(in srgb,var(--coral) 32%,#101826)}
