@@ -1243,3 +1243,19 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 [data-theme=dark] .ui-stats>.ui-stat:nth-of-type(3){background:color-mix(in srgb,var(--accent) 24%,#101826);border-color:color-mix(in srgb,var(--accent) 36%,#101826)}
 [data-theme=dark] .ui-stats>.ui-stat:nth-of-type(4){background:color-mix(in srgb,var(--sun) 20%,#101826);border-color:color-mix(in srgb,var(--sun) 32%,#101826)}
 [data-theme=dark] .ui-stats>.ui-stat:nth-of-type(5){background:color-mix(in srgb,var(--coral) 20%,#101826);border-color:color-mix(in srgb,var(--coral) 32%,#101826)}
+
+
+/* ===== pass 3: premium motion — sliding segmented pill, FAB detail ===== */
+.ui-seg{position:relative}
+.ui-seg__ind{position:absolute;left:0;top:0;border-radius:999px;background:var(--ink);transition:left .5s var(--ease-lux),top .5s var(--ease-lux),width .5s var(--ease-lux),height .5s var(--ease-lux),opacity .3s var(--ease-lux);z-index:0;pointer-events:none}
+.ui-seg.has-ind>a,.ui-seg.has-ind>button,.ui-seg.has-ind>label{position:relative;z-index:1}
+.ui-seg.has-ind>a.is-on,.ui-seg.has-ind>button.is-on{background:transparent!important;box-shadow:none!important;color:#fff!important}
+.ui-seg.has-ind>label input:checked+span{background:transparent!important;box-shadow:none!important;color:#fff!important}
+[data-theme=dark] .ui-seg__ind{background:#F4F6FA}
+[data-theme=dark] .ui-seg.has-ind>a.is-on,[data-theme=dark] .ui-seg.has-ind>button.is-on,[data-theme=dark] .ui-seg.has-ind>label input:checked+span{color:#0B1220!important}
+/* FAB plus gives a quick spring-turn on press */
+.ui-fab .ui-i{transition:transform .35s var(--spring-lux)}
+.ui-fab:active .ui-i{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.ui-seg__ind{transition:none!important}.ui-fab .ui-i{transition:none!important}}
+/* nav active highlight: a neat rounded pill centred on the icon, not a round blob */
+.ui-tabbar__item.is-active::before{top:6px;bottom:auto;left:50%;transform:translateX(-50%);width:46px;height:32px;border-radius:13px}

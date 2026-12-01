@@ -893,3 +893,63 @@
     });
   });
 })();
+
+/* 1904 pass 3: sliding segmented pill. Standalone, additive, reversible. */
+(function () {
+  'use strict';
+  if (!document.querySelectorAll || !Element.prototype.getBoundingClientRect) return;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var slice = function (l) { return Array.prototype.slice.call(l); };
+
+  slice(document.querySelectorAll('.ui-seg')).forEach(function (seg) {
+    var items = slice(seg.children).filter(function (el) {
+      var t = el.tagName;
+      return t === 'A' || t === 'BUTTON' || t === 'LABEL';
+    });
+    if (items.length < 2) return;
+    // skip segments whose items wrap onto more than one row
+    var top0 = items[0].offsetTop, multi = false;
+    items.forEach(function (it) { if (Math.abs(it.offsetTop - top0) > 2) multi = true; });
+    if (multi) return;
+
+    var ind = document.createElement('i');
+    ind.className = 'ui-seg__ind';
+    seg.insertBefore(ind, seg.firstChild);
+    seg.classList.add('has-ind');
+
+    function box(it) {
+      if (it.tagName === 'LABEL') { var s = it.querySelector('span'); if (s) return s; }
+      return it;
+    }
+    function active() {
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it.classList.contains('is-on')) return it;
+        var inp = it.querySelector && it.querySelector('input');
+        if (inp && inp.checked) return it;
+      }
+      return null;
+    }
+    function place(animate) {
+      var it = active();
+      if (!it) { ind.style.opacity = '0'; return; }
+      var sr = seg.getBoundingClientRect(), br = box(it).getBoundingClientRect();
+      if (!br.width || !sr.width) { ind.style.opacity = '0'; return; }
+      if (!animate || reduce) ind.style.transition = 'none';
+      ind.style.opacity = '1';
+      ind.style.left = (br.left - sr.left) + 'px';
+      ind.style.top = (br.top - sr.top) + 'px';
+      ind.style.width = br.width + 'px';
+      ind.style.height = br.height + 'px';
+      if (!animate || reduce) { void ind.offsetWidth; ind.style.transition = ''; }
+    }
+
+    place(false);
+    seg.addEventListener('change', function () { place(true); });
+    items.forEach(function (it) {
+      it.addEventListener('click', function () { setTimeout(function () { place(true); }, 0); });
+    });
+    var rt;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { place(false); }, 120); });
+  });
+})();

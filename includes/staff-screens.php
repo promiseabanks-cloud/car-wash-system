@@ -174,9 +174,9 @@ function c1904_staff_stats( $rows ) {
 		$by[ $w->payment_method ] = ( $by[ $w->payment_method ] ?? 0 ) + $w->amount;
 		$total                   += $w->amount;
 	}
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Total</span><b>' . esc_html( c1904_naira( $total ) ) . '</b><small>' . count( $rows ) . ' ' . ( 1 === count( $rows ) ? 'car' : 'cars' ) . '</small></div>';
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Total</span><b data-count="' . (int) $total . '">' . esc_html( c1904_naira( $total ) ) . '</b><small>' . count( $rows ) . ' ' . ( 1 === count( $rows ) ? 'car' : 'cars' ) . '</small></div>';
 	foreach ( c1904_payment_methods() as $k => $l ) {
-		echo '<div class="ui-stat"><span>' . esc_html( str_replace( array( 'Customer wallet', 'POS / Card', 'Bank transfer' ), array( 'Wallet', 'POS', 'Transfer' ), $l ) ) . '</span><b>' . esc_html( c1904_naira( $by[ $k ] ?? 0 ) ) . '</b></div>';
+		echo '<div class="ui-stat"><span>' . esc_html( str_replace( array( 'Customer wallet', 'POS / Card', 'Bank transfer' ), array( 'Wallet', 'POS', 'Transfer' ), $l ) ) . '</span><b data-count="' . (int) ( $by[ $k ] ?? 0 ) . '">' . esc_html( c1904_naira( $by[ $k ] ?? 0 ) ) . '</b></div>';
 	}
 	echo '</div>';
 }
@@ -602,7 +602,7 @@ function c1904_staff_screen_pay() {
 	$gross = array_sum( array_column( $earn, 'gross' ) );
 	$pay   = array_sum( array_column( $earn, 'pay' ) );
 	$cars  = array_sum( array_column( $earn, 'cars' ) );
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Washer pay (40%)</span><b>' . esc_html( c1904_naira( $pay ) ) . '</b><small>' . count( $earn ) . ' ' . ( 1 === count( $earn ) ? 'washer' : 'washers' ) . '</small></div><div class="ui-stat"><span>Cars washed</span><b>' . (int) $cars . '</b></div><div class="ui-stat"><span>Wash takings</span><b>' . esc_html( c1904_naira( $gross ) ) . '</b></div></div>'; // phpcs:ignore
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Washer pay (40%)</span><b data-count="' . (int) $pay . '">' . esc_html( c1904_naira( $pay ) ) . '</b><small>' . count( $earn ) . ' ' . ( 1 === count( $earn ) ? 'washer' : 'washers' ) . '</small></div><div class="ui-stat"><span>Cars washed</span><b>' . (int) $cars . '</b></div><div class="ui-stat"><span>Wash takings</span><b data-count="' . (int) $gross . '">' . esc_html( c1904_naira( $gross ) ) . '</b></div></div>'; // phpcs:ignore
 	echo '<p class="ui-fine">Week of ' . esc_html( mysql2date( 'j M', $from ) ) . ' to ' . esc_html( mysql2date( 'j M Y', $to ) ) . '. Each washer earns 40% of the price of every car they washed. Washes voided by a manager are not counted.</p>'; // phpcs:ignore
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>By washer</h3></div><div class="ui-list">';
 	if ( ! $earn ) {
