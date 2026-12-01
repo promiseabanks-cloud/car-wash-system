@@ -1259,3 +1259,19 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.ui-seg__ind{transition:none!important}.ui-fab .ui-i{transition:none!important}}
 /* nav active highlight: a neat rounded pill centred on the icon, not a round blob */
 .ui-tabbar__item.is-active::before{top:6px;bottom:auto;left:50%;transform:translateX(-50%);width:46px;height:32px;border-radius:13px}
+
+
+/* ===== pass 4: lighter & faster ===== */
+/* phones: drop the sticky-header blur (repaints on every scroll = jank); use an opaque bar */
+@media (max-width:899px){
+.ui-top{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg)}
+.ui--staff .ui-top{background:#0E1B3D}
+[data-theme=dark] .ui-top{background:#0B1220}
+[data-theme=dark] .ui--staff .ui-top{background:#080D1A}
+}
+/* snappier entrance so moving between screens feels instant, not heavy */
+.ui-main>.ui-sec,.ui-main>.ui-wallet,.ui-main>.ui-hello,.ui-main>.ui-list,.ui-main>.ui-garage,.ui-main>.ui-stats{animation-duration:.4s}
+.ui-main>:nth-child(3){animation-delay:.03s}.ui-main>:nth-child(4){animation-delay:.06s}.ui-main>:nth-child(5){animation-delay:.09s}.ui-main>:nth-child(6){animation-delay:.11s}
+/* stop decorative animations that loop forever and keep the GPU busy at idle */
+.ui-hello__icon .ui-i{animation:none}
+.ui-wallet::before,.ui-wallet::after{animation:none}

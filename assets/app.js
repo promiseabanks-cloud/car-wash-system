@@ -129,7 +129,7 @@
 
   /* Staff desktop scene: bubbles and raindrops drift past, and the clock keeps time. */
   var scene = $('.ui-scene');
-  if (scene) {
+  if (scene && scene.offsetParent !== null) { // scene is display:none on phones — skip the work there
     var bub = $('[data-scene-bubbles]', scene);
     for (var bi = 0; bi < 11; bi++) {
       var bb = document.createElement('i'), sz = 8 + Math.random() * 40;
