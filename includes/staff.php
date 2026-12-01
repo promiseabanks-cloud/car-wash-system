@@ -51,6 +51,18 @@ function c1904_staff_handle_post() {
 			c1904_redirect_with( $base, is_wp_error( $r ) ? $r->get_error_message() : 'Wash voided.', is_wp_error( $r ) );
 			break;
 
+		case 'wash_remark':
+			// Any staff member can add or edit the closing remark on a wash (0.11.0).
+			c1904_set_wash_remark( (int) ( $post['wash_id'] ?? 0 ), $post['remark'] ?? '' );
+			c1904_redirect_with( $base, 'Remark saved.' );
+			break;
+
+		case 'save_daily_remark':
+			// Every staff member leaves one note per day on how the day went (0.11.0).
+			c1904_save_daily_remark( $me, c1904_today(), $post['body'] ?? '' );
+			c1904_redirect_with( c1904_staff_link( 'daily' ), '' === trim( (string) ( $post['body'] ?? '' ) ) ? 'Your remark was removed.' : 'Thanks, your daily remark is in.' );
+			break;
+
 		case 'counter_topup':
 			$uid    = (int) ( $post['customer_id'] ?? 0 );
 			$amount = (int) ( $post['amount'] ?? 0 );
@@ -269,10 +281,10 @@ function c1904_export_csv( $from, $to ) {
 	header( 'Content-Disposition: attachment; filename="1904-washes-' . $from . '-to-' . $to . '.csv"' );
 	$f = fopen( 'php://output', 'w' );
 	fwrite( $f, "\xEF\xBB\xBF" );
-	fputcsv( $f, array( 'Date', 'Time of day', 'Client', 'Phone', 'Customer ID', 'Make', 'Model', 'Year', 'Colour', 'Plate', 'Vehicle type', 'Services', 'Amount (NGN)', 'Paid by', 'Washer', 'Logged by', 'Status', 'Void reason' ) );
+	fputcsv( $f, array( 'Date', 'Time of day', 'Client', 'Phone', 'Customer ID', 'Make', 'Model', 'Year', 'Colour', 'Plate', 'Vehicle type', 'Services', 'Amount (NGN)', 'Paid by', 'Washer', 'Remark', 'Logged by', 'Status', 'Void reason' ) );
 	foreach ( $rows as $w ) {
 		$by = get_userdata( $w->recorded_by );
-		fputcsv( $f, c1904_csv_safe( array( $w->created_at, c1904_label( c1904_times_of_day(), $w->time_of_day ), $w->client_name, $w->client_phone, $w->customer_id ? c1904_customer_code( $w->customer_id ) : '', $w->make, $w->model, $w->year, $w->color, $w->plate, $w->vehicle_type, $w->wash_name, $w->amount, c1904_label( c1904_payment_labels(), $w->payment_method ), $w->washer_name, $by ? $by->display_name : '', $w->status, $w->void_reason ) ) );
+		fputcsv( $f, c1904_csv_safe( array( $w->created_at, c1904_label( c1904_times_of_day(), $w->time_of_day ), $w->client_name, $w->client_phone, $w->customer_id ? c1904_customer_code( $w->customer_id ) : '', $w->make, $w->model, $w->year, $w->color, $w->plate, $w->vehicle_type, $w->wash_name, $w->amount, c1904_label( c1904_payment_labels(), $w->payment_method ), $w->washer_name, $w->remark ?? '', $by ? $by->display_name : '', $w->status, $w->void_reason ) ) );
 	}
 	fclose( $f );
 	exit;

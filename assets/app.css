@@ -1161,3 +1161,19 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 @keyframes ui-toast-time{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.ui-toast .ui-i path{stroke-dashoffset:0}.ui-progress::before{left:30%}}
 .ui-toast.is-error.is-out{animation:ui-toast-out .35s ease forwards}
+
+/* Daily remarks and per-wash remarks (0.11.0) */
+.ui-cta--daily>.ui-i:first-child{background:var(--accent);color:#fff}
+.ui--staff .ui-cta--daily>.ui-i:first-child{background:var(--sun);color:var(--deep)}
+.ui-cta--daily.is-due{box-shadow:0 0 0 1.5px var(--accent) inset,var(--shadow)}
+.ui--staff .ui-cta--daily.is-due{box-shadow:0 0 0 1.5px var(--sun) inset,var(--shadow)}
+.ui-remarkform{display:grid;gap:8px;padding:12px 14px;background:var(--card);border-top:1px solid var(--line)}
+.ui-remarkform textarea{min-height:0}
+.ui-remarkform .ui-btn{justify-self:start}
+.ui-wash__remark{display:flex;gap:9px;align-items:flex-start;margin:0;padding:12px 14px;background:var(--card);color:var(--muted);font-size:13.5px}
+.ui-wash__remark .ui-i{flex:none;width:18px;height:18px;margin-top:2px}
+.ui-remark{display:grid;gap:9px}
+.ui-remark__head{display:flex;align-items:center;gap:10px}
+.ui-remark__head span{display:grid;gap:1px}
+.ui-remark__head small{color:var(--muted);font-size:13px}
+.ui-remark__body{margin:0;white-space:pre-wrap;font-size:14.5px;line-height:1.5}

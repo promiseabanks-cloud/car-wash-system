@@ -73,6 +73,7 @@ function c1904_record_wash( array $in, $actor ) {
 	$d['amount']       = $total;
 	$d['recorded_by'] = (int) $actor;
 	$d['created_at']  = c1904_now();
+	$d['remark']      = sanitize_textarea_field( $in['remark'] ?? '' ); // Clerk's note on the wash (0.11.0).
 
 	// Washer: who physically washed the car. Required once washers are on the list (0.10.0).
 	$d['washer_id']   = (int) ( $in['washer_id'] ?? 0 );
@@ -129,6 +130,17 @@ function c1904_get_wash( $id ) {
 	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'washes' ) . ' WHERE id = %d', $id ) );
 }
 
+/** Add or update the remark on a logged wash (0.11.0). Any staff member can leave a closing note. */
+function c1904_set_wash_remark( $id, $remark ) {
+	global $wpdb;
+	$w = c1904_get_wash( $id );
+	if ( ! $w ) {
+		return new WP_Error( 'c1904_wash', 'Wash not found.' );
+	}
+	$wpdb->update( c1904_table( 'washes' ), array( 'remark' => sanitize_textarea_field( $remark ) ), array( 'id' => (int) $id ) );
+	return true;
+}
+
 function c1904_notify_wash( $id ) {
 	$w = c1904_get_wash( $id );
 	if ( ! $w ) {
@@ -149,6 +161,9 @@ function c1904_notify_wash( $id ) {
 	);
 	if ( $w->washer_name ) {
 		$rows['Washer'] = $w->washer_name;
+	}
+	if ( ! empty( $w->remark ) ) {
+		$rows['Remark'] = $w->remark;
 	}
 	if ( $w->customer_id ) {
 		$rows['Customer ID'] = c1904_customer_code( $w->customer_id );

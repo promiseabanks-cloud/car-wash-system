@@ -151,6 +151,7 @@ function c1904_shell() {
 		$screens = array(
 			'log'       => 'Log a wash',
 			'today'     => 'Today',
+			'daily'     => 'Daily remark',
 			'bookings'  => 'Bookings',
 			'customers' => 'Customers',
 			'more'      => 'More',
@@ -204,13 +205,16 @@ function c1904_shell() {
 			if ( 'expense' === $screen ) {
 				$s['back'] = c1904_staff_link( 'expenses' );
 			}
+			if ( 'daily' === $screen ) {
+				$s['back'] = c1904_staff_link( 'today' );
+			}
 			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ) {
 				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
 			}
 		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 		$s['screen'] = $screen;
-		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : $screen );
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
 		$s['render'] = 'c1904_staff_screen_' . $screen;
 		return $s;
 	}

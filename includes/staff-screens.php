@@ -81,6 +81,7 @@ function c1904_staff_screen_log() {
 		$ids = array_map( 'intval', (array) $posted['wash_type_ids'] );
 	}
 	$agreed   = array_map( 'sanitize_text_field', (array) ( $posted['amounts'] ?? array() ) );
+	$remark   = isset( $posted['remark'] ) ? sanitize_textarea_field( $posted['remark'] ) : '';
 	$customer = $v['customer_id'] ? c1904_customer_summary( (int) $v['customer_id'] ) : null;
 	$me       = wp_get_current_user();
 	if ( ! $v['booking_id'] && ! $posted ) {
@@ -152,6 +153,11 @@ function c1904_staff_screen_log() {
 			<p class="ui-fine" data-wallet-hint><?php echo $customer ? '' : 'Wallet works once you pick a registered customer above.'; ?></p>
 		</section>
 
+		<section class="ui-step">
+			<h3><span>6</span>Remark <small>optional</small></h3>
+			<label class="ui-field"><span>Anything to note about this wash?</span><textarea name="remark" rows="2" placeholder="e.g. heavy stains, customer running late, scratch noticed on bumper…" maxlength="1000"><?php echo esc_textarea( $remark ); ?></textarea></label>
+		</section>
+
 		<div class="ui-dock" data-dock>
 			<div class="ui-dock__sum"><small data-sum-count>Pick a service</small><b data-sum>₦0</b></div>
 			<button class="ui-btn" type="submit">Save wash</button>
@@ -198,6 +204,17 @@ function c1904_staff_wash_cards( $rows ) {
 				<dt>Logged by</dt><dd><?php echo esc_html( $by ? $by->display_name : '' ); ?></dd>
 				<?php if ( $void ) : ?><dt>Voided</dt><dd><?php echo esc_html( $w->void_reason ); ?></dd><?php endif; ?>
 			</dl>
+			<?php $rem = isset( $w->remark ) ? (string) $w->remark : ''; ?>
+			<?php if ( $void ) : ?>
+				<?php if ( '' !== trim( $rem ) ) : ?><p class="ui-wash__remark"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?><span><?php echo nl2br( esc_html( $rem ) ); ?></span></p><?php endif; ?>
+			<?php else : ?>
+				<form method="post" class="ui-remarkform" data-busy>
+					<?php echo c1904_s_nonce( 'wash_remark' ); // phpcs:ignore ?>
+					<input type="hidden" name="wash_id" value="<?php echo (int) $w->id; ?>">
+					<label class="ui-field"><span>Remark <small>optional</small></span><textarea name="remark" rows="2" placeholder="Closing remark, what you observed, anything to escalate…" maxlength="1000"><?php echo esc_textarea( $rem ); ?></textarea></label>
+					<button class="ui-btn ui-btn--sm ui-btn--ghost"><?php echo '' !== trim( $rem ) ? 'Update remark' : 'Add remark'; ?></button>
+				</form>
+			<?php endif; ?>
 			<?php if ( $manage && ! $void ) : ?>
 				<form method="post" class="ui-voidform" data-void>
 					<?php echo c1904_s_nonce( 'void_wash' ); // phpcs:ignore ?>
@@ -216,6 +233,7 @@ function c1904_staff_screen_today() {
 	$all = c1904_washes_between( c1904_today(), c1904_today() );
 	$ok  = array_filter( $all, fn( $w ) => 'OK' === $w->status );
 	echo '<p class="ui-date">' . esc_html( current_time( 'l j F' ) ) . '</p>';
+	c1904_daily_banner();
 	c1904_staff_stats( $ok );
 	$n = count( c1904_bookings_for_date( c1904_today() ) );
 	if ( $n ) {

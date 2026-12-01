@@ -119,6 +119,7 @@ function c1904_install() {
 		washer_name varchar(120) NOT NULL DEFAULT '',
 		status varchar(10) NOT NULL DEFAULT 'OK',
 		void_reason varchar(255) NOT NULL DEFAULT '',
+		remark text NULL,
 		created_at datetime NOT NULL,
 		PRIMARY KEY  (id),
 		KEY created_at (created_at),
@@ -139,6 +140,21 @@ function c1904_install() {
 		created_at datetime NOT NULL,
 		PRIMARY KEY  (id),
 		KEY active (active)
+		) $c;"
+	);
+
+	// v8: daily remarks. One short end-of-day note per staff member per day.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'daily_remarks' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		staff_id bigint(20) unsigned NOT NULL,
+		remark_date date NOT NULL,
+		body text NOT NULL,
+		created_at datetime NOT NULL,
+		updated_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY staff_day (staff_id,remark_date),
+		KEY remark_date (remark_date)
 		) $c;"
 	);
 
