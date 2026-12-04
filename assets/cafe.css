@@ -106,3 +106,4 @@
 
 /* The order sheet must sit above the tab bar, so this screen's main area cannot hold a stacking context. */
 .ui-screen-cafe .ui-main,.ui-screen-cafe .ui-main>*{animation:none!important}
+.cafe-dock .ui-dock__sum b{color:var(--ink,#16181d);opacity:1}

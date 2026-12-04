@@ -14,6 +14,39 @@
     clear: function () { try { sessionStorage.removeItem(KEY); } catch (e) {} }
   };
 
+  /* ---------- Customer screen link (per device) ---------- */
+  var SKEY = 'c1904-cafe-screen';
+  function screenCode() { try { return localStorage.getItem(SKEY) || ''; } catch (e) { return ''; } }
+  function setScreenCode(v) { try { if (v) localStorage.setItem(SKEY, v); else localStorage.removeItem(SKEY); } catch (e) {} }
+  function api(path, body) {
+    return fetch(C.rest + 'cafe-screen/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': C.nonce, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, data: j }; }); });
+  }
+
+  var linker = $('[data-cafe-linker]');
+  if (linker) {
+    var lf = $('[data-cafe-linkform]', linker), ld = $('[data-cafe-linked]', linker), lc = $('[data-cafe-linked-code]', linker), lm = $('[data-cafe-link-msg]', linker), li = $('[data-cafe-code]', linker);
+    var paintLink = function () {
+      var c = screenCode();
+      lf.hidden = !!c; ld.hidden = !c; lc.textContent = c ? 'Code ' + c : '';
+    };
+    li.addEventListener('input', function () { li.value = li.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    $('[data-cafe-link]', linker).addEventListener('click', function () {
+      var code = li.value.trim(); lm.textContent = '';
+      if (code.length !== 6) { lm.textContent = 'The code has 6 letters and numbers.'; return; }
+      api('pair', { code: code }).then(function (r) {
+        if (r.ok && r.data && r.data.ok) { setScreenCode(r.data.code); li.value = ''; lm.textContent = 'Linked. The customer screen now follows this counter.'; paintLink(); }
+        else { lm.textContent = (r.data && r.data.message) || 'Could not link. Try again.'; }
+      }).catch(function () { lm.textContent = 'Could not reach the server. Check the connection.'; });
+    });
+    $('[data-cafe-unlink]', linker).addEventListener('click', function () {
+      var c = screenCode();
+      api('unpair', { code: c }).then(function () { setScreenCode(''); lm.textContent = 'Unlinked. The screen will show a new code.'; paintLink(); });
+    });
+    paintLink();
+    return;
+  }
+
   /* ---------- Receipt screen ---------- */
   var rec = $('#cafe-receipt');
   if (rec) {
@@ -50,6 +83,20 @@
   var walletHint = $('[data-cafe-wallet-hint]', form);
   var given = $('[data-cafe-given]', form), change = $('[data-cafe-change]', form);
   var balance = null;
+  var chip = $('[data-cafe-screen-chip] span', form), scField = $('[data-cafe-screen-code]', form), pushT = null;
+  if (chip) chip.textContent = screenCode() ? 'Customer screen: linked' : 'Customer screen: not linked';
+  if (chip && screenCode()) chip.parentNode.classList.add('is-on');
+  function queuePush() {
+    var c = screenCode(); if (!c) return;
+    clearTimeout(pushT);
+    pushT = setTimeout(function () {
+      api('push', { code: c, cart: cart }).then(function (r) {
+        if (r.data && r.data.linked === false) { // The screen was reset: forget the link so the cashier is not misled.
+          setScreenCode(''); if (chip) { chip.textContent = 'Customer screen: not linked'; chip.parentNode.classList.remove('is-on'); }
+        }
+      }).catch(function () {});
+    }, 250);
+  }
 
   function sum() {
     var n = 0, t = 0;
@@ -74,6 +121,7 @@
     renderLines();
     gate();
     cashChange();
+    queuePush();
     if (!s.n && !sheet.hidden) closeSheet();
   }
 
@@ -175,6 +223,7 @@
   /* Take payment: confirm the total and the way it was paid, then submit once. */
   var okToSend = false;
   form.addEventListener('submit', function (e) {
+    if (scField) scField.value = screenCode();
     if (okToSend) { store.clear(); return; }
     e.preventDefault();
     var s = sum(); if (!s.n) return;

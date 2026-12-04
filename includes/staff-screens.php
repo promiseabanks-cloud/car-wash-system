@@ -18,7 +18,7 @@ function c1904_staff_screen_login() {
 		<div class="ui-welcome__card">
 			<form method="post" class="ui-form" data-busy>
 				<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
-				<input type="hidden" name="redirect" value="<?php echo esc_url( home_url( '/' ) ); ?>">
+				<input type="hidden" name="redirect" value="<?php echo esc_url( 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ) ); // phpcs:ignore WordPress.Security.NonceVerification ?>">
 				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email"></label>
 				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password"><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
 				<button class="ui-btn ui-btn--block" type="submit">Log in</button>
@@ -426,11 +426,7 @@ function c1904_staff_screen_more() {
 		echo '<a href="' . esc_url( c1904_staff_link( 'concerns' ) ) . '">' . c1904_icon( 'flag' ) . '<span>Staff reports <small>Private</small></span>' . ( $new ? '<span class="ui-badge">' . $new . ' new</span>' : '' ) . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( c1904_cafe_enabled() ) {
-		echo '<a href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>Cafe counter <small>Take an order and print a receipt</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
-		if ( current_user_can( 'c1904_manage' ) ) {
-			echo '<a href="' . esc_url( c1904_staff_link( 'cafe_menu' ) ) . '">' . c1904_icon( 'tag' ) . '<span>Cafe menu <small>Items, prices, photos, sold out</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
-			echo '<a href="' . esc_url( c1904_staff_link( 'cafe_sales' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Cafe sales <small>Daily records and Excel export</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
-		}
+		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>Counter, orders' . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( current_user_can( 'c1904_manage' ) ) {
 		echo '<a href="' . esc_url( c1904_staff_link( 'dashboard' ) ) . '">' . c1904_icon( 'spark' ) . '<span>Dashboard and highs</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore

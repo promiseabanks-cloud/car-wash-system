@@ -32,7 +32,9 @@ function c1904_staff_screen_cafe() {
 		<input type="hidden" name="order_key" value="<?php echo esc_attr( wp_generate_password( 24, false ) ); ?>">
 		<input type="hidden" name="customer_id" value="0" data-cafe-customer-id>
 
-		<p class="cafe-mine"><b><?php echo count( $mine ); ?></b> <?php echo 1 === count( $mine ) ? 'order' : 'orders'; ?> by you today · <b><?php echo esc_html( c1904_naira( $sum ) ); ?></b></p>
+		<input type="hidden" name="screen_code" value="" data-cafe-screen-code>
+		<div class="cafe-left">
+		<p class="cafe-mine"><span><b><?php echo count( $mine ); ?></b> <?php echo 1 === count( $mine ) ? 'order' : 'orders'; ?> by you today · <b><?php echo esc_html( c1904_naira( $sum ) ); ?></b></span><a class="cafe-link" href="<?php echo esc_url( c1904_staff_link( 'cafe_screen' ) ); ?>" data-cafe-screen-chip><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?><span>Customer screen: not linked</span></a></p>
 
 		<div class="cafe-bar">
 			<label class="ui-search"><?php echo c1904_icon( 'search' ); // phpcs:ignore ?><input type="search" placeholder="Find an item" aria-label="Find an item" data-cafe-search></label>
@@ -60,6 +62,7 @@ function c1904_staff_screen_cafe() {
 			</section>
 		<?php endforeach; ?>
 		<p class="ui-fine cafe-none" data-cafe-none hidden>No item matches that.</p>
+		</div>
 
 		<div class="ui-dock cafe-dock" data-cafe-dock>
 			<div class="ui-dock__sum"><small data-cafe-count>Tap items to start</small><b data-cafe-total>₦0</b></div>
@@ -302,9 +305,16 @@ function c1904_staff_screen_cafe_sales() {
 
 	echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( add_query_arg( array( 'c1904_cafe_csv' => 1, 'from' => $from, 'to' => $to, '_c1904' => wp_create_nonce( 'c1904_cafe_csv' ) ), home_url( '/' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download for Excel (CSV)</a>'; // phpcs:ignore
 
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All orders</h3></div><div class="ui-list">';
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All orders</h3></div>';
+	c1904_cafe_order_list( $orders, true );
+	echo '</section>';
+}
+
+/** Order cards: tap one for its items, the receipt and (managers) a void form. */
+function c1904_cafe_order_list( array $orders, $manage ) {
+	echo '<div class="ui-list">';
 	if ( ! $orders ) {
-		echo c1904_empty( 'cup', 'No cafe orders in this period', 'Orders taken at the counter show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' ); // phpcs:ignore
+		echo c1904_empty( 'cup', 'No cafe orders here yet', 'Orders taken at the counter show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' ); // phpcs:ignore
 	}
 	foreach ( array_slice( $orders, 0, 150 ) as $o ) {
 		$void = 'VOID' === $o->status;
@@ -324,7 +334,7 @@ function c1904_staff_screen_cafe_sales() {
 				<?php if ( $void ) : ?><dt>Voided</dt><dd><?php echo esc_html( $o->void_reason ); ?></dd><?php endif; ?>
 			</dl>
 			<p class="cafe-sales__links"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="<?php echo esc_url( c1904_staff_link( 'cafe_receipt', array( 'id' => $o->id ) ) ); ?>">Open receipt</a></p>
-			<?php if ( ! $void ) : ?>
+			<?php if ( ! $void && $manage ) : ?>
 				<form method="post" class="ui-voidform" data-confirm="Void this order<?php echo 'WALLET' === $o->payment_method ? ' and refund the customer\'s wallet' : ''; ?>?" data-confirm-title="Void order" data-confirm-ok="Void" data-tone="danger">
 					<?php echo c1904_s_nonce( 'cafe_void' ); // phpcs:ignore ?>
 					<input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>">
@@ -335,5 +345,54 @@ function c1904_staff_screen_cafe_sales() {
 		</details>
 		<?php
 	}
-	echo '</div></section>';
+	echo '</div>';
+}
+
+/* ---------- Orders (today) ---------- */
+
+function c1904_staff_screen_cafe_orders() {
+	$orders = c1904_cafe_orders_between( c1904_today(), c1904_today() );
+	$t      = c1904_cafe_totals( $orders );
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Taken today</span><b data-count="' . (int) $t['total'] . '">' . esc_html( c1904_naira( $t['total'] ) ) . '</b><small>' . (int) $t['orders'] . ' ' . ( 1 === $t['orders'] ? 'order' : 'orders' ) . '</small></div></div>'; // phpcs:ignore
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Today\'s orders</h3></div>';
+	c1904_cafe_order_list( $orders, current_user_can( 'c1904_manage' ) );
+	echo '</section>';
+}
+
+/* ---------- Customer screen: link and messages ---------- */
+
+function c1904_staff_screen_cafe_screen() {
+	$url    = c1904_staff_url( '/?cafe_display=1' );
+	$manage = current_user_can( 'c1904_manage' );
+	?>
+	<section class="ui-sec cafe-link-sec" data-cafe-linker>
+		<div class="ui-sec__head"><h3>Link a customer screen</h3></div>
+		<div class="ui-card ui-form">
+			<ol class="cafe-steps">
+				<li><b>On the tablet or monitor facing the customer</b>, open this address in the browser, then tap the screen once to go full screen:<br><code class="cafe-url"><?php echo esc_html( preg_replace( '#^https?://#', '', $url ) ); ?></code></li>
+				<li>The screen shows a <b>6-character code</b>.</li>
+				<li>Type that code here.</li>
+			</ol>
+			<div data-cafe-linked hidden class="cafe-linked"><?php echo c1904_icon( 'check' ); // phpcs:ignore ?><span><b>Linked to this counter.</b> <small data-cafe-linked-code></small></span><button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-cafe-unlink>Unlink</button></div>
+			<div data-cafe-linkform>
+				<label class="ui-field"><span>Code on the screen</span><input type="text" maxlength="6" autocapitalize="characters" autocomplete="off" class="ui-plate cafe-code" placeholder="ABC123" data-cafe-code></label>
+				<button type="button" class="ui-btn ui-btn--block" data-cafe-link>Link the screen</button>
+			</div>
+			<p class="ui-fine" data-cafe-link-msg></p>
+			<a class="ui-btn ui-btn--ghost ui-btn--block" href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener"><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>Open the customer screen on this device</a>
+		</div>
+		<p class="ui-fine">The link belongs to the device you type it on, so each counter links its own screen. While linked, the customer sees the items and the total as you tap, then a thank-you after payment.</p>
+	</section>
+	<?php if ( $manage ) : ?>
+	<section class="ui-sec">
+		<div class="ui-sec__head"><h3>Screen messages</h3></div>
+		<form method="post" class="ui-card ui-form" data-busy>
+			<?php echo c1904_s_nonce( 'cafe_promos_save' ); // phpcs:ignore ?>
+			<label class="ui-field"><span>Messages shown when nobody is ordering</span><textarea name="promos" rows="5" maxlength="1200" placeholder="Fresh pastries baked daily&#10;Pay from your 1904 wallet and skip the change&#10;Ask about our coffee of the day"><?php echo esc_textarea( c1904_cafe_promos_raw() ); ?></textarea></label>
+			<p class="ui-fine" style="margin-top:0!important">One message per line. They take turns on the screen, between slides of the menu.</p>
+			<button class="ui-btn ui-btn--block">Save messages</button>
+		</form>
+	</section>
+	<?php endif; ?>
+	<?php
 }

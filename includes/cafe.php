@@ -572,6 +572,9 @@ function c1904_cafe_handle( $action, array $post, $me ) {
 		if ( is_wp_error( $r ) ) {
 			c1904_redirect_with( c1904_staff_link( 'cafe' ), $r->get_error_message(), true );
 		}
+		if ( ! empty( $post['screen_code'] ) ) {
+			c1904_cafe_screen_thanks( $post['screen_code'], c1904_cafe_get_order( $r ) ); // Customer screen says thank you.
+		}
 		wp_safe_redirect( c1904_staff_link( 'cafe_receipt', array( 'id' => $r, 'new' => 1 ) ) );
 		exit;
 	}
@@ -589,6 +592,10 @@ function c1904_cafe_handle( $action, array $post, $me ) {
 		c1904_redirect_with( c1904_staff_link( 'cafe' ), 'Only a manager can do that.', true );
 	}
 	switch ( $action ) {
+		case 'cafe_promos_save':
+			update_site_option( 'c1904_cafe_promos', sanitize_textarea_field( $post['promos'] ?? '' ) );
+			c1904_redirect_with( c1904_staff_link( 'cafe_screen' ), 'Screen messages saved.' );
+			break;
 		case 'cafe_cat_add':
 			$r = c1904_cafe_add_category( $post['cat_name'] ?? '' );
 			c1904_redirect_with( $menu, is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );

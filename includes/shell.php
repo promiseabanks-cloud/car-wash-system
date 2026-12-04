@@ -17,7 +17,7 @@ add_filter(
 	function ( $template ) {
 		if ( c1904_is_shell_site() && ! is_feed() && ! is_robots() ) {
 			status_header( 200 );
-			return C1904_DIR . 'templates/shell.php';
+			return C1904_DIR . ( c1904_is_staff_site() && ! empty( c1904_shell()['cafe'] ) ? 'templates/cafe-shell.php' : 'templates/shell.php' );
 		}
 		return $template;
 	},
@@ -33,9 +33,26 @@ add_action(
 		}
 		if ( isset( $_GET['c1904_manifest'] ) ) {
 			$staff = c1904_is_staff_site();
+			$cafe  = $staff && 'cafe' === sanitize_key( $_GET['c1904_manifest'] ); // The cafe installs as its own app.
 			header( 'Content-Type: application/manifest+json; charset=utf-8' );
 			echo wp_json_encode(
-				array(
+				$cafe ? array(
+					'id'               => '/?app=cafe',
+					'name'             => '1904 Cafe',
+					'short_name'       => '1904 Cafe',
+					'description'      => 'Counter, menu and sales for 1904 Cafe.',
+					'start_url'        => home_url( '/?app=cafe&source=pwa' ),
+					'scope'            => home_url( '/' ),
+					'display'          => 'standalone',
+					'orientation'      => 'any',
+					'background_color' => '#F6F3EC',
+					'theme_color'      => '#16302A',
+					'icons'            => array(
+						array( 'src' => C1904_URL . 'assets/icon-cafe-192.png', 'sizes' => '192x192', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/icon-cafe-512.png', 'sizes' => '512x512', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/icon-cafe-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
+					),
+				) : array(
 					'name'             => $staff ? '1904 Staff' : '1904 Car Wash',
 					'short_name'       => $staff ? '1904 Staff' : '1904',
 					'description'      => $staff ? 'Log washes, bookings and wallet top-ups.' : 'Book washes, keep your cars on file and pay from your wallet.',
@@ -87,8 +104,9 @@ add_action(
 		wp_enqueue_style( 'c1904-fonts', 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap', array(), null );
 		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), C1904_VERSION );
 		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), C1904_VERSION, true );
-		if ( c1904_is_staff_site() && 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ) {
+		if ( c1904_is_staff_site() && ! empty( c1904_shell()['cafe'] ) ) {
 			wp_enqueue_style( 'c1904-cafe', C1904_URL . 'assets/cafe.css', array( 'c1904-app' ), C1904_VERSION );
+			wp_enqueue_style( 'c1904-cafe-app', C1904_URL . 'assets/cafe-app.css', array( 'c1904-cafe' ), C1904_VERSION );
 			wp_enqueue_script( 'c1904-cafe', C1904_URL . 'assets/cafe.js', array( 'c1904-app' ), C1904_VERSION, true );
 		}
 		wp_localize_script(
@@ -113,15 +131,16 @@ add_action(
 			return;
 		}
 		$staff = c1904_is_staff_site();
-		echo '<meta name="theme-color" content="' . ( $staff ? '#0E1B3D' : '#F5F3EE' ) . '">' . "\n";
+		$cafe  = $staff && ! empty( c1904_shell()['cafe'] );
+		echo '<meta name="theme-color" content="' . ( $cafe ? '#16302A' : ( $staff ? '#0E1B3D' : '#F5F3EE' ) ) . '">' . "\n";
 		// Set the theme before first paint so dark mode never flashes white.
-		echo '<script>(function(){var d=document.documentElement,m=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)"),s=' . ( $staff ? 1 : 0 ) . ';function p(){try{return localStorage.getItem("c1904-theme")||"auto"}catch(e){return"auto"}}window.c1904Theme=function(v){if(v){try{v==="auto"?localStorage.removeItem("c1904-theme"):localStorage.setItem("c1904-theme",v)}catch(e){}}var q=p(),t=q==="auto"?(m&&m.matches?"dark":"light"):q;d.setAttribute("data-theme",t);d.setAttribute("data-theme-pref",q);var c=document.querySelector("meta[name=theme-color]");if(c)c.content=t==="dark"?"#0B1220":(s?"#0E1B3D":"#F5F3EE");return t};c1904Theme();if(m&&m.addEventListener)m.addEventListener("change",function(){c1904Theme()})})();</script>' . "\n";
+		echo '<script>(function(){var d=document.documentElement,m=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)"),s=' . ( $staff ? 1 : 0 ) . ';function p(){try{return localStorage.getItem("c1904-theme")||"auto"}catch(e){return"auto"}}window.c1904Theme=function(v){if(v){try{v==="auto"?localStorage.removeItem("c1904-theme"):localStorage.setItem("c1904-theme",v)}catch(e){}}var q=p(),t=q==="auto"?(m&&m.matches?"dark":"light"):q;d.setAttribute("data-theme",t);d.setAttribute("data-theme-pref",q);var c=document.querySelector("meta[name=theme-color]");if(c)c.content=t==="dark"?"#0B1220":(s?"' . ( $cafe ? '#16302A' : '#0E1B3D' ) . '":"#F5F3EE");return t};c1904Theme();if(m&&m.addEventListener)m.addEventListener("change",function(){c1904Theme()})})();</script>' . "\n";
 		echo '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' . "\n";
 		echo '<meta name="apple-mobile-web-app-status-bar-style" content="' . ( $staff ? 'black-translucent' : 'default' ) . '">' . "\n";
-		echo '<meta name="apple-mobile-web-app-title" content="' . ( $staff ? '1904 Staff' : '1904' ) . '">' . "\n";
-		echo '<link rel="manifest" href="' . esc_url( home_url( '/?c1904_manifest=1' ) ) . '">' . "\n";
-		echo '<link rel="apple-touch-icon" href="' . esc_url( C1904_URL . 'assets/icon-180.png' ) . '">' . "\n";
-		echo '<link rel="icon" href="' . esc_url( C1904_URL . 'assets/icon-192.png' ) . '">' . "\n";
+		echo '<meta name="apple-mobile-web-app-title" content="' . ( $cafe ? '1904 Cafe' : ( $staff ? '1904 Staff' : '1904' ) ) . '">' . "\n";
+		echo '<link rel="manifest" href="' . esc_url( home_url( $cafe ? '/?c1904_manifest=cafe' : '/?c1904_manifest=1' ) ) . '">' . "\n";
+		echo '<link rel="apple-touch-icon" href="' . esc_url( C1904_URL . ( $cafe ? 'assets/icon-cafe-180.png' : 'assets/icon-180.png' ) ) . '">' . "\n";
+		echo '<link rel="icon" href="' . esc_url( C1904_URL . ( $cafe ? 'assets/icon-cafe-192.png' : 'assets/icon-192.png' ) ) . '">' . "\n";
 	},
 	1
 );
@@ -134,7 +153,7 @@ add_filter(
 	function ( $parts ) {
 		if ( c1904_is_shell_site() ) {
 			$s     = c1904_shell();
-			$parts = array( 'title' => $s['title'], 'site' => c1904_is_staff_site() ? '1904 Staff' : '1904 Car Wash' );
+			$parts = array( 'title' => $s['title'], 'site' => ! empty( $s['cafe'] ) ? '1904 Cafe' : ( c1904_is_staff_site() ? '1904 Staff' : '1904 Car Wash' ) );
 		}
 		return $parts;
 	}
@@ -149,7 +168,10 @@ function c1904_shell() {
 	$staff  = c1904_is_staff_site();
 	$path   = trim( (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '/' ), PHP_URL_PATH ), '/' );
 	$screen = sanitize_key( $_GET['tab'] ?? '' );
-	$s      = array( 'staff' => $staff, 'back' => '', 'nav' => array() );
+	if ( $staff && '' === $screen && 'cafe' === sanitize_key( $_GET['app'] ?? '' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$screen = 'cafe'; // The cafe app's own front door.
+	}
+	$s      = array( 'staff' => $staff, 'back' => '', 'nav' => array(), 'cafe' => false );
 
 	if ( $staff ) {
 		$screens = array(
@@ -175,6 +197,8 @@ function c1904_shell() {
 			'cafe_menu'    => 'Cafe menu',
 			'cafe_item'    => 'Menu item',
 			'cafe_sales'   => 'Cafe sales',
+			'cafe_orders'  => 'Orders today',
+			'cafe_screen'  => 'Customer screen',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -203,29 +227,35 @@ function c1904_shell() {
 			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
 			}
-			$s['nav'] = array(
-				'log'       => array( 'Log', 'plus' ),
-				'today'     => array( 'Today', 'list' ),
-				'dashboard' => array( 'Stats', 'chart' ),
-				'bookings'  => array( 'Bookings', 'calendar' ),
-				'customers' => array( 'Customers', 'users' ),
-				'expenses'  => array( 'Expenses', 'receipt' ),
-				'more'      => array( 'More', 'more' ),
-			);
-			if ( ! current_user_can( 'c1904_manage' ) ) {
-				unset( $s['nav']['dashboard'] );
-			}
-			if ( ! current_user_can( 'c1904_expenses' ) ) {
-				unset( $s['nav']['expenses'] );
+			if ( 0 === strpos( $screen, 'cafe' ) ) {
+				// The cafe is its own app: its own tabs, no car wash tab bar.
+				$s['cafe'] = true;
+				$s['nav']  = array();
+				foreach ( c1904_cafe_nav() as $k => $n ) {
+					$s['nav'][ $k ] = array( $n[0], $n[1] );
+				}
+			} else {
+				$s['nav'] = array(
+					'log'       => array( 'Log', 'plus' ),
+					'today'     => array( 'Today', 'list' ),
+					'dashboard' => array( 'Stats', 'chart' ),
+					'bookings'  => array( 'Bookings', 'calendar' ),
+					'customers' => array( 'Customers', 'users' ),
+					'expenses'  => array( 'Expenses', 'receipt' ),
+					'more'      => array( 'More', 'more' ),
+				);
+				if ( ! current_user_can( 'c1904_manage' ) ) {
+					unset( $s['nav']['dashboard'] );
+				}
+				if ( ! current_user_can( 'c1904_expenses' ) ) {
+					unset( $s['nav']['expenses'] );
+				}
 			}
 			if ( 'expense' === $screen ) {
 				$s['back'] = c1904_staff_link( 'expenses' );
 			}
 			if ( 'daily' === $screen ) {
 				$s['back'] = c1904_staff_link( 'today' );
-			}
-			if ( in_array( $screen, array( 'cafe', 'cafe_menu', 'cafe_sales' ), true ) ) {
-				$s['back'] = c1904_staff_link( 'more' );
 			}
 			if ( 'cafe_receipt' === $screen ) {
 				$s['back'] = c1904_staff_link( 'cafe' );
@@ -239,7 +269,10 @@ function c1904_shell() {
 		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 		$s['screen'] = $screen;
-		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns', 'cafe', 'cafe_receipt', 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
+		if ( $s['cafe'] ) {
+			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu' )[ $screen ] ?? $screen;
+		}
 		$s['render'] = 'c1904_staff_screen_' . $screen;
 		return $s;
 	}
