@@ -87,6 +87,10 @@ add_action(
 		wp_enqueue_style( 'c1904-fonts', 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap', array(), null );
 		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), C1904_VERSION );
 		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), C1904_VERSION, true );
+		if ( c1904_is_staff_site() && 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ) {
+			wp_enqueue_style( 'c1904-cafe', C1904_URL . 'assets/cafe.css', array( 'c1904-app' ), C1904_VERSION );
+			wp_enqueue_script( 'c1904-cafe', C1904_URL . 'assets/cafe.js', array( 'c1904-app' ), C1904_VERSION, true );
+		}
 		wp_localize_script(
 			'c1904-app',
 			'C1904',
@@ -166,6 +170,11 @@ function c1904_shell() {
 			'profile'   => 'Edit profile',
 			'report'    => 'Report a concern',
 			'concerns'  => 'Staff reports',
+			'cafe'         => 'Cafe counter',
+			'cafe_receipt' => 'Receipt',
+			'cafe_menu'    => 'Cafe menu',
+			'cafe_item'    => 'Menu item',
+			'cafe_sales'   => 'Cafe sales',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -186,6 +195,13 @@ function c1904_shell() {
 			}
 			if ( 'concerns' === $screen && ! current_user_can( 'c1904_ceo' ) ) {
 				$screen = 'more';
+			}
+			// Cafe (0.13.0): switched on by a super admin; menu and sales are for managers.
+			if ( 0 === strpos( $screen, 'cafe' ) && ! c1904_cafe_enabled() ) {
+				$screen = 'more';
+			}
+			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
+				$screen = 'cafe';
 			}
 			$s['nav'] = array(
 				'log'       => array( 'Log', 'plus' ),
@@ -208,13 +224,22 @@ function c1904_shell() {
 			if ( 'daily' === $screen ) {
 				$s['back'] = c1904_staff_link( 'today' );
 			}
+			if ( in_array( $screen, array( 'cafe', 'cafe_menu', 'cafe_sales' ), true ) ) {
+				$s['back'] = c1904_staff_link( 'more' );
+			}
+			if ( 'cafe_receipt' === $screen ) {
+				$s['back'] = c1904_staff_link( 'cafe' );
+			}
+			if ( 'cafe_item' === $screen ) {
+				$s['back'] = c1904_staff_link( 'cafe_menu' );
+			}
 			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ) {
 				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
 			}
 		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 		$s['screen'] = $screen;
-		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns', 'cafe', 'cafe_receipt', 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
 		$s['render'] = 'c1904_staff_screen_' . $screen;
 		return $s;
 	}

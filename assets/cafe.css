@@ -1,0 +1,108 @@
+/* 1904 Cafe (0.13.0): flat, black buttons, no shadows, like the rest of the staff app. */
+.cafe-mine{margin:4px 0 12px;color:var(--muted);font-size:14px}
+.cafe-mine b{color:var(--ink)}
+.cafe-bar{margin:0 0 10px}
+.cafe-cats{margin-bottom:6px}
+.cafe-cats .ui-chip{cursor:pointer}
+.cafe-group{margin-top:18px}
+.cafe-group__t{font-size:1.1rem;margin:0 0 10px}
+.cafe-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:520px){.cafe-grid{grid-template-columns:repeat(3,1fr)}}
+.cafe-tile{position:relative;display:grid;gap:4px;align-content:start;text-align:left;padding:8px 8px 12px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:none;transition:border-color .2s,background .2s,transform .2s}
+.cafe-tile:active{transform:scale(.97)}
+.cafe-tile.is-in{border-color:var(--ink)}
+.cafe-tile.is-out{opacity:.5;cursor:not-allowed}
+.cafe-tile__name{font-weight:700;font-size:14.5px;line-height:1.25;padding:4px 4px 0}
+.cafe-tile__price{font:800 1rem/1.2 var(--head);padding:0 4px;color:var(--muted)}
+.cafe-tile__qty{position:absolute;top:14px;right:14px;min-width:28px;height:28px;padding:0 8px;border-radius:999px;background:var(--ink);color:var(--bg);font:800 14px/28px var(--body);font-style:normal;text-align:center}
+.cafe-tile__tag{position:absolute;top:14px;left:14px;padding:3px 9px;border-radius:999px;background:var(--ink);color:var(--bg);font:700 11.5px/1.4 var(--body);font-style:normal}
+.cafe-thumb{display:block;aspect-ratio:4/3;border-radius:11px;overflow:hidden;background:var(--soft)}
+.cafe-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cafe-thumb.is-none{display:grid;place-items:center;color:#A9AEB8}
+.cafe-thumb.is-none .ui-i{width:34px;height:34px;stroke-width:1.4}
+.cafe-thumb--lg{width:132px;aspect-ratio:1}
+.cafe-none{text-align:center;margin-top:24px!important}
+.cafe-dock .ui-btn:disabled{opacity:.35}
+.cafe-dock .ui-dock__sum b.is-bump{animation:ui-pop .35s}
+
+/* Order sheet */
+.cafe-sheet{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center}
+.cafe-sheet[hidden]{display:none}
+.cafe-sheet__scrim{position:absolute;inset:0;background:rgba(8,13,26,.5);animation:ui-in .2s both}
+.cafe-sheet__panel{position:relative;width:min(560px,100%);max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:14px;padding:18px 16px calc(18px + var(--sb));border-radius:24px 24px 0 0;background:var(--bg);animation:cafe-up .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cafe-up{from{transform:translateY(40px);opacity:0}}
+.cafe-sheet__head{display:flex;align-items:center;justify-content:space-between}
+.cafe-sheet__head b{font:800 1.25rem var(--head)}
+.cafe-lines{display:grid;gap:2px}
+.cafe-line{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--soft)}
+.cafe-line__name{flex:1;min-width:0;display:grid}
+.cafe-line__name b{font-weight:700;font-size:15px}
+.cafe-line__name small{color:var(--muted);font-size:12.5px}
+.cafe-line__sum{min-width:72px;text-align:right;font-size:15px}
+.cafe-qty{display:inline-flex;align-items:center;gap:2px;border:1.5px solid var(--line);border-radius:999px;background:var(--card)}
+.cafe-qty b{min-width:26px;text-align:center;font-size:15px}
+.cafe-qty button{width:38px;height:38px;border:0;border-radius:50%;background:none;font:700 20px/1 var(--body);color:var(--ink);cursor:pointer}
+.cafe-qty button:active{background:var(--soft)}
+.cafe-total{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0}
+.cafe-total span{font-weight:700;color:var(--muted)}
+.cafe-total b{font:800 1.9rem var(--head)}
+.cafe-pay{display:grid;gap:10px}
+.cafe-pay__t{font-weight:700;font-size:14px}
+.cafe-cash{margin:0;display:grid;gap:8px}
+.cafe-cash[hidden]{display:none}
+.cafe-change{font-weight:700;font-size:15px;color:#1B7F5E}
+.cafe-change.is-short{color:#C2410C}
+[data-theme=dark] .cafe-change{color:#5FD8AE}
+[data-theme=dark] .cafe-change.is-short{color:#FF8C7C}
+.cafe-wallet{display:grid;gap:8px}
+.cafe-wallet .ui-fine.is-bad{color:#C2410C}
+.cafe-wallet .ui-chosen{display:flex}
+.cafe-sheet__go{display:grid;grid-template-columns:auto 1fr;gap:10px}
+.cafe-sheet__go .ui-btn:disabled{opacity:.35}
+
+/* Receipt */
+.cafe-done{display:flex;align-items:center;gap:10px;margin:6px 0 14px;padding:12px 14px;border-radius:14px;background:var(--soft);font-size:15px}
+.cafe-done .ui-i{color:#1B7F5E;flex:none}
+.cafe-receipt{max-width:360px;margin:8px auto 18px;padding:22px 20px;background:#fff;color:#14181F;border:1px solid #E6E2D9;border-radius:6px;font:13.5px/1.5 ui-monospace,Menlo,Consolas,"Courier New",monospace;display:grid;gap:12px}
+.cafe-receipt header,.cafe-receipt footer{display:grid;gap:2px;text-align:center}
+.cafe-receipt__brand{font:800 1.35rem/1.2 var(--head);letter-spacing:.08em}
+.cafe-receipt__meta{display:grid;gap:1px;padding:10px 0;border-top:1px dashed #9AA0AC;border-bottom:1px dashed #9AA0AC}
+.cafe-receipt__lines{width:100%;border-collapse:collapse}
+.cafe-receipt__lines td{padding:4px 0;vertical-align:top}
+.cafe-receipt__lines td.q{width:34px;white-space:nowrap}
+.cafe-receipt__lines td.p{text-align:right;white-space:nowrap;padding-left:8px}
+.cafe-receipt__lines small{display:block;color:#5A6170;font-size:11.5px}
+.cafe-receipt__total{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0 0;border-top:1px dashed #9AA0AC;font-size:1.05rem}
+.cafe-receipt__total b{font-size:1.45rem}
+.cafe-receipt__pay{display:flex;justify-content:space-between}
+.cafe-receipt__note{margin:0;color:#5A6170}
+.cafe-receipt__void{margin:0;padding:8px;border:2px solid #C2410C;color:#C2410C;text-align:center;font-weight:800;letter-spacing:.1em}
+.cafe-receipt footer{padding-top:10px;border-top:1px dashed #9AA0AC;color:#5A6170}
+.cafe-actions{display:grid;gap:10px;max-width:360px;margin:0 auto}
+.cafe-email{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.cafe-email .ui-btn{min-height:50px}
+
+/* Menu manager */
+.cafe-count{font:600 .8rem var(--body);color:var(--muted);margin-left:4px}
+.cafe-row .cafe-thumb{width:52px;flex:none;aspect-ratio:1}
+.cafe-row.is-out .ui-item__body b{text-decoration:line-through;text-decoration-thickness:1px}
+.cafe-row .ui-item__body{color:var(--ink)!important}
+.cafe-photo{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.cafe-file{font:inherit;padding:10px;border:1.5px dashed var(--line);border-radius:12px;background:var(--card);width:100%}
+.cafe-remove{margin-top:14px}
+.cafe-sales__links{margin:10px 0 0}
+
+/* Print: only the receipt, sized for an 80 mm roll (also fine on A4). */
+@media print{
+	@page{size:80mm auto;margin:4mm}
+	html,body.ui{background:#fff!important;color:#000!important}
+	.ui-top,.ui-tabbar,.ui-scene,.no-print,.ui-toast,.ui-dock,.ui-install,.ui-installbar,.ui-sheet,.ui-dlg,.ui-progress{display:none!important}
+	.ui-app{display:block!important;max-width:none!important}
+	.ui-main{padding:0!important;animation:none!important}
+	.cafe-receipt{max-width:none;margin:0;padding:0;border:0;border-radius:0;color:#000;font-size:12px}
+	.cafe-receipt *{color:#000!important}
+	.cafe-receipt__meta,.cafe-receipt__total,.cafe-receipt footer{border-color:#000}
+}
+
+/* The order sheet must sit above the tab bar, so this screen's main area cannot hold a stacking context. */
+.ui-screen-cafe .ui-main,.ui-screen-cafe .ui-main>*{animation:none!important}

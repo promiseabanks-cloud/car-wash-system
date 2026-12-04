@@ -226,6 +226,68 @@ function c1904_install() {
 		) $c;"
 	);
 
+	// v9: 1904 Cafe. Menu categories, menu items and the orders rung up at the counter.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_categories' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		name varchar(80) NOT NULL,
+		sort_order int(11) NOT NULL DEFAULT 0,
+		active tinyint(1) NOT NULL DEFAULT 1,
+		PRIMARY KEY  (id)
+		) $c;"
+	);
+
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_items' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		category_id bigint(20) unsigned NOT NULL,
+		name varchar(120) NOT NULL,
+		description varchar(255) NOT NULL DEFAULT '',
+		price bigint(20) NOT NULL DEFAULT 0,
+		photo_url varchar(255) NOT NULL DEFAULT '',
+		photo_file varchar(255) NOT NULL DEFAULT '',
+		sold_out tinyint(1) NOT NULL DEFAULT 0,
+		active tinyint(1) NOT NULL DEFAULT 1,
+		sort_order int(11) NOT NULL DEFAULT 0,
+		created_at datetime NULL,
+		PRIMARY KEY  (id),
+		KEY category_id (category_id)
+		) $c;"
+	);
+
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_orders' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		order_key varchar(40) NOT NULL,
+		items text NOT NULL,
+		item_count int(11) NOT NULL DEFAULT 0,
+		amount bigint(20) NOT NULL,
+		payment_method varchar(12) NOT NULL,
+		customer_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		customer_name varchar(120) NOT NULL DEFAULT '',
+		wallet_tx_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		note varchar(255) NOT NULL DEFAULT '',
+		cashier_id bigint(20) unsigned NOT NULL,
+		cashier_name varchar(120) NOT NULL DEFAULT '',
+		status varchar(10) NOT NULL DEFAULT 'OK',
+		void_reason varchar(255) NOT NULL DEFAULT '',
+		voided_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		created_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY order_key (order_key),
+		KEY created_at (created_at),
+		KEY cashier_id (cashier_id)
+		) $c;"
+	);
+
+	// Starter categories for a brand new cafe menu. Items and prices are the manager's to add.
+	$cc = c1904_table( 'cafe_categories' );
+	if ( ! (int) $wpdb->get_var( "SELECT COUNT(*) FROM $cc" ) ) { // phpcs:ignore
+		foreach ( array( 'Hot drinks', 'Cold drinks', 'Food', 'Snacks' ) as $i => $n ) {
+			$wpdb->insert( $cc, array( 'name' => $n, 'sort_order' => $i + 1, 'active' => 1 ) );
+		}
+	}
+
 	// 1904 price list (October 2026). price_max above price = a range; the clerk enters the agreed amount.
 	$t = c1904_table( 'wash_types' );
 	if ( ! (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t" ) ) { // phpcs:ignore

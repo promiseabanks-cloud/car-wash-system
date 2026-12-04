@@ -17,6 +17,9 @@ function c1904_staff_handle_post() {
 	if ( isset( $_GET['c1904_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_csv' ) ) {
 		c1904_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
+	if ( isset( $_GET['c1904_cafe_csv'] ) && c1904_cafe_enabled() && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_cafe_csv' ) ) {
+		c1904_cafe_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
+	}
 	if ( isset( $_GET['c1904_washer_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_washer_csv' ) ) {
 		c1904_export_washer_pay_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
@@ -31,6 +34,11 @@ function c1904_staff_handle_post() {
 	$post = wp_unslash( $_POST );
 	$me   = get_current_user_id();
 	$base = remove_query_arg( array( 'c1904_msg', 'c1904_err', 'booking' ), c1904_back_url( home_url( '/' ) ) );
+
+	if ( 0 === strpos( $action, 'cafe_' ) ) {
+		c1904_cafe_handle( $action, $post, $me );
+		return;
+	}
 
 	switch ( $action ) {
 		case 'log_wash':
@@ -215,6 +223,7 @@ function c1904_staff_handle_post() {
 			}
 			update_site_option( 'c1904_notify_emails', sanitize_textarea_field( $post['notify_emails'] ?? '' ) );
 			update_site_option( 'c1904_min_topup', max( 100, (int) ( $post['min_topup'] ?? 1000 ) ) );
+			update_site_option( 'c1904_cafe_on', empty( $post['cafe_on'] ) ? '0' : '1' );
 			update_site_option( 'c1904_paystack_public', sanitize_text_field( $post['paystack_public'] ?? '' ) );
 			$secret = sanitize_text_field( $post['paystack_secret'] ?? '' );
 			if ( '' !== $secret ) {

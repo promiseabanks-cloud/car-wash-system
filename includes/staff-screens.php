@@ -425,6 +425,13 @@ function c1904_staff_screen_more() {
 		$new  = (int) $open['NEW'];
 		echo '<a href="' . esc_url( c1904_staff_link( 'concerns' ) ) . '">' . c1904_icon( 'flag' ) . '<span>Staff reports <small>Private</small></span>' . ( $new ? '<span class="ui-badge">' . $new . ' new</span>' : '' ) . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
+	if ( c1904_cafe_enabled() ) {
+		echo '<a href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>Cafe counter <small>Take an order and print a receipt</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+		if ( current_user_can( 'c1904_manage' ) ) {
+			echo '<a href="' . esc_url( c1904_staff_link( 'cafe_menu' ) ) . '">' . c1904_icon( 'tag' ) . '<span>Cafe menu <small>Items, prices, photos, sold out</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+			echo '<a href="' . esc_url( c1904_staff_link( 'cafe_sales' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Cafe sales <small>Daily records and Excel export</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+		}
+	}
 	if ( current_user_can( 'c1904_manage' ) ) {
 		echo '<a href="' . esc_url( c1904_staff_link( 'dashboard' ) ) . '">' . c1904_icon( 'spark' ) . '<span>Dashboard and highs</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 		if ( current_user_can( 'c1904_expenses' ) ) {
@@ -674,6 +681,7 @@ function c1904_staff_screen_settings() {
 			<?php echo c1904_s_nonce( 'save_settings' ); // phpcs:ignore ?>
 			<label class="ui-field"><span>Wash alert emails</span><textarea name="notify_emails" rows="2" placeholder="owner@example.com, manager@example.com"><?php echo esc_textarea( (string) get_site_option( 'c1904_notify_emails', '' ) ); ?></textarea></label>
 			<p class="ui-fine" style="margin-top:0!important">Daily 9pm summaries and counter top-up alerts go here. Separate addresses with commas.</p>
+			<label class="ui-check"><input type="checkbox" name="cafe_on" value="1" <?php checked( c1904_cafe_enabled() ); ?>><span><b>Show the 1904 Cafe</b> (menu manager, counter and sales) to the team</span></label>
 			<label class="ui-field"><span>Minimum online top-up (₦)</span><input type="number" name="min_topup" value="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" inputmode="numeric"></label>
 			<label class="ui-field"><span>Paystack public key</span><input type="text" name="paystack_public" value="<?php echo esc_attr( (string) get_site_option( 'c1904_paystack_public', '' ) ); ?>" placeholder="pk_test_..." autocapitalize="none" autocomplete="off"></label>
 			<label class="ui-field"><span>Paystack secret key</span><input type="password" name="paystack_secret" autocomplete="off" placeholder="<?php echo $secret ? esc_attr( 'Saved (' . substr( $secret, 0, 8 ) . '…). Leave blank to keep.' ) : 'sk_test_...'; ?>"></label>
