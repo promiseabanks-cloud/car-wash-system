@@ -237,7 +237,13 @@ function c1904_shell() {
 				$screen = 'cafe';
 			}
 			if ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
-				$s['nav'] = array(); // Full screen, no tab bar: these are where you pick a side.
+				$s['nav'] = array(
+					'hub'       => array( 'Home', 'home' ),
+					'dashboard' => array( 'Car Wash', 'car' ),
+					'cafe_dash' => array( 'Cafe', 'cup' ),
+					'combined'  => array( 'Both', 'chart' ),
+					'more'      => array( 'More', 'more' ),
+				);
 			} elseif ( 0 === strpos( $screen, 'cafe' ) || ( 'profile' === $screen && ! c1904_in_unit( 'carwash' ) ) ) {
 				// The cafe is its own app: its own tabs, no car wash tab bar.
 				$s['cafe'] = true;
@@ -261,9 +267,6 @@ function c1904_shell() {
 				if ( ! current_user_can( 'c1904_expenses' ) ) {
 					unset( $s['nav']['expenses'] );
 				}
-			}
-			if ( 'combined' === $screen ) {
-				$s['back'] = c1904_staff_link( 'hub' );
 			}
 			if ( 'expense' === $screen ) {
 				$s['back'] = c1904_staff_link( 'expenses' );

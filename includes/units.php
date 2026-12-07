@@ -144,83 +144,69 @@ function c1904_unit_figures( $unit ) {
 
 /* ---------- Screens ---------- */
 
-/** After log-in for people on both sides: pick a dashboard. */
-function c1904_staff_screen_hub() {
-	$me    = wp_get_current_user();
-	$cw    = c1904_unit_figures( 'carwash' );
-	$cf    = c1904_unit_figures( 'cafe' );
-	$total = $cw['today'][1] + $cf['today'][1];
-	echo '<p class="ui-date">' . esc_html( current_time( 'l j F' ) ) . '</p>';
-	echo '<div class="ui-kpis"><div class="ui-kpi ui-kpi--hero"><span>Both together today</span><b>' . esc_html( c1904_naira( $total ) ) . '</b><small>' . (int) ( $cw['today'][0] + $cf['today'][0] ) . ' sales in all</small></div></div>'; // phpcs:ignore
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Choose a dashboard</h3></div><nav class="ui-menu ui-hub">';
-	$cards = array(
-		array( 'dashboard', 'car', 'Car Wash', $cw['today'][0] . ' ' . ( 1 === $cw['today'][0] ? 'car' : 'cars' ) . ' · ' . c1904_naira( $cw['today'][1] ) . ' today' ),
-		array( 'cafe_dash', 'cup', 'Cafe', $cf['today'][0] . ' ' . ( 1 === $cf['today'][0] ? 'order' : 'orders' ) . ' · ' . c1904_naira( $cf['today'][1] ) . ' today' ),
-		array( 'combined', 'chart', 'Combined', 'How both are doing together' ),
-	);
-	foreach ( $cards as $c ) {
-		echo '<a class="ui-hub__card" href="' . esc_url( c1904_staff_link( $c[0] ) ) . '">' . c1904_icon( $c[1] ) . '<span><b>' . esc_html( $c[2] ) . '</b><small>' . esc_html( $c[3] ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
-	}
-	echo '</nav><p class="ui-fine">Want to log a wash or sell at the counter? Open a dashboard, then use its tabs.</p></section>';
-	unset( $me );
+/** Soft-tint stat tile in the app's flat style (.ui-stat): label, big number, small line. */
+function c1904_stat_tile( $label, $amount, $small = '', $extra = '' ) {
+	return '<div class="ui-stat"><span>' . esc_html( $label ) . '</span><b data-count="' . (int) $amount . '">' . esc_html( c1904_naira( $amount ) ) . '</b>' . ( $small ? '<small>' . esc_html( $small ) . '</small>' : '' ) . $extra . '</div>'; // phpcs:ignore
 }
 
-/** Both sides side by side. */
-function c1904_staff_screen_combined() {
-	$cw  = c1904_unit_figures( 'carwash' );
-	$cf  = c1904_unit_figures( 'cafe' );
-	echo c1904_unit_switcher( 'combined' ); // phpcs:ignore
-	echo '<p class="ui-date">' . esc_html( current_time( 'l j F' ) ) . '</p>';
-	$rows = array(
-		'today' => 'Today',
-		'yday'  => 'Yesterday',
-		'week'  => 'This week',
-		'month' => 'This month',
+/** After log-in for people on both sides: the same greeting as everywhere, then three tiles to pick from. */
+function c1904_staff_screen_hub() {
+	$me = wp_get_current_user();
+	$cw = c1904_unit_figures( 'carwash' );
+	$cf = c1904_unit_figures( 'cafe' );
+	c1904_hello( $me, c1904_role_label( $me ) );
+	$all = $cw['today'][1] + $cf['today'][1];
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Dashboards</h3></div><div class="ui-units">';
+	$tiles = array(
+		array( 'carwash', 'dashboard', 'car', 'Car Wash', $cw['today'][1], $cw['today'][0] . ' ' . ( 1 === $cw['today'][0] ? 'car' : 'cars' ) . ' today' ),
+		array( 'cafe', 'cafe_dash', 'cup', 'Cafe', $cf['today'][1], $cf['today'][0] . ' ' . ( 1 === $cf['today'][0] ? 'order' : 'orders' ) . ' today' ),
+		array( 'both', 'combined', 'chart', 'Combined', $all, 'Both together today' ),
 	);
-	echo '<div class="ui-kpis">';
-	$first = true;
-	foreach ( $rows as $k => $label ) {
-		$all  = $cw[ $k ][1] + $cf[ $k ][1];
-		$cnt  = $cw[ $k ][0] + $cf[ $k ][0];
-		echo '<div class="ui-kpi' . ( $first ? ' ui-kpi--hero' : '' ) . '"><span>' . esc_html( $label ) . '</span><b>' . esc_html( c1904_naira( $all ) ) . '</b><small>' . (int) $cnt . ' sales</small>'; // phpcs:ignore
-		if ( 'week' === $k ) {
-			echo c1904_delta( $all, $cw['lweek'][1] + $cf['lweek'][1], 'last week' ); // phpcs:ignore
-		}
-		echo '</div>';
-		$first = false;
+	foreach ( $tiles as $t ) {
+		echo '<a class="ui-unit ui-unit--' . esc_attr( $t[0] ) . '" href="' . esc_url( c1904_staff_link( $t[1] ) ) . '"><span class="ui-unit__ic">' . c1904_icon( $t[2] ) . '</span><span class="ui-unit__txt"><small>' . esc_html( $t[3] ) . '</small><b data-count="' . (int) $t[4] . '">' . esc_html( c1904_naira( $t[4] ) ) . '</b><em>' . esc_html( $t[5] ) . '</em></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
+	echo '</div></section>';
+}
+
+/** Both sides together, with the same tiles, bars and column chart as the Stats screens. */
+function c1904_staff_screen_combined() {
+	$cw = c1904_unit_figures( 'carwash' );
+	$cf = c1904_unit_figures( 'cafe' );
+	echo c1904_unit_switcher( 'combined' ); // phpcs:ignore
+	$n = fn( $k ) => $cw[ $k ][0] + $cf[ $k ][0];
+	$m = fn( $k ) => $cw[ $k ][1] + $cf[ $k ][1];
+	$s = fn( $c ) => $c . ' ' . ( 1 === $c ? 'sale' : 'sales' );
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Both together today</span><b data-count="' . (int) $m( 'today' ) . '">' . esc_html( c1904_naira( $m( 'today' ) ) ) . '</b><small>' . esc_html( $s( $n( 'today' ) ) ) . '</small></div>'; // phpcs:ignore
+	echo c1904_stat_tile( 'Yesterday', $m( 'yday' ), $s( $n( 'yday' ) ) ); // phpcs:ignore
+	echo c1904_stat_tile( 'This week', $m( 'week' ), $s( $n( 'week' ) ), c1904_delta( $m( 'week' ), $m( 'lweek' ), 'last week' ) ); // phpcs:ignore
+	echo c1904_stat_tile( 'This month', $m( 'month' ), $s( $n( 'month' ) ) ); // phpcs:ignore
 	echo '</div>';
 
-	// Who earned what, this month.
-	$m_all = max( 1, $cw['month'][1] + $cf['month'][1] );
-	$cwp   = round( $cw['month'][1] / $m_all * 100 );
+	$tot = max( 1, $m( 'month' ) );
+	$cwp = (int) round( $cw['month'][1] / $tot * 100 );
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>This month, side by side</h3></div><div class="ui-card ui-bars">';
 	foreach ( array( array( 'Car Wash', $cw['month'], $cwp ), array( 'Cafe', $cf['month'], 100 - $cwp ) ) as $b ) {
-		echo '<div class="ui-bar"><span>' . esc_html( $b[0] ) . ' <small>' . (int) $b[1][0] . ' sales · ' . (int) $b[2] . '%</small></span><b>' . esc_html( c1904_naira( $b[1][1] ) ) . '</b><i style="width:' . esc_attr( max( 3, (int) $b[2] ) ) . '%"></i></div>'; // phpcs:ignore
+		echo '<div class="ui-bar"><span>' . esc_html( $b[0] ) . ' <small>' . esc_html( $s( $b[1][0] ) ) . ' · ' . (int) $b[2] . '%</small></span><b>' . esc_html( c1904_naira( $b[1][1] ) ) . '</b><i style="width:' . esc_attr( max( 3, $b[2] ) ) . '%"></i></div>'; // phpcs:ignore
 	}
 	echo '</div></section>';
 
-	// Seven days of takings, both sides added.
 	$cols = array();
 	foreach ( $cw['last7'] as $d => $t ) {
-		$sum    = $t[1] + $cf['last7'][ $d ][1];
-		$cols[] = array( mysql2date( 'D', $d . ' 12:00:00' ), $sum, mysql2date( 'D j M', $d . ' 12:00:00' ) . ' · Car wash ' . c1904_naira( $t[1] ) . ' · Cafe ' . c1904_naira( $cf['last7'][ $d ][1] ) );
+		$cols[] = array( mysql2date( 'D', $d . ' 12:00:00' ), $t[1] + $cf['last7'][ $d ][1], mysql2date( 'D j M', $d . ' 12:00:00' ) . ' · Car wash ' . c1904_naira( $t[1] ) . ' · Cafe ' . c1904_naira( $cf['last7'][ $d ][1] ) );
 	}
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Last 7 days, both together</h3></div><div class="ui-card">' . c1904_column_chart( $cols ) . '</div></section>'; // phpcs:ignore
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Last 7 days</h3></div><div class="ui-card">' . c1904_column_chart( $cols ) . '</div></section>'; // phpcs:ignore
 	echo '<p class="ui-fine">Takings are what customers paid at each side. Car wash expenses and washer pay are on the Car Wash dashboard.</p>';
 }
 
-/** Cafe dashboard: takings, last 7 days, best sellers today. Managers, CEO, super admin. */
+/** Cafe dashboard: takings, last 7 days, selling today. Managers, CEO, super admin. */
 function c1904_staff_screen_cafe_dash() {
-	$f = c1904_unit_figures( 'cafe' );
+	$f   = c1904_unit_figures( 'cafe' );
+	$ord = fn( $c ) => $c . ' ' . ( 1 === $c ? 'order' : 'orders' );
 	echo c1904_unit_switcher( 'cafe' ); // phpcs:ignore
-	echo '<p class="ui-date">' . esc_html( current_time( 'l j F' ) ) . '</p>';
-	$ord = fn( $n ) => $n . ' ' . ( 1 === $n ? 'order' : 'orders' );
-	echo '<div class="ui-kpis">';
-	echo '<div class="ui-kpi ui-kpi--hero"><span>Today</span><b>' . esc_html( c1904_naira( $f['today'][1] ) ) . '</b><small>' . esc_html( $ord( $f['today'][0] ) ) . '</small>' . c1904_delta( $f['today'][1], $f['yday'][1], 'yesterday' ) . '</div>'; // phpcs:ignore
-	echo '<div class="ui-kpi"><span>Yesterday</span><b>' . esc_html( c1904_naira( $f['yday'][1] ) ) . '</b><small>' . esc_html( $ord( $f['yday'][0] ) ) . '</small></div>'; // phpcs:ignore
-	echo '<div class="ui-kpi"><span>This week</span><b>' . esc_html( c1904_naira( $f['week'][1] ) ) . '</b><small>' . esc_html( $ord( $f['week'][0] ) ) . '</small>' . c1904_delta( $f['week'][1], $f['lweek'][1], 'last week' ) . '</div>'; // phpcs:ignore
-	echo '<div class="ui-kpi"><span>This month</span><b>' . esc_html( c1904_naira( $f['month'][1] ) ) . '</b><small>' . esc_html( $ord( $f['month'][0] ) ) . '</small></div>'; // phpcs:ignore
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Today</span><b data-count="' . (int) $f['today'][1] . '">' . esc_html( c1904_naira( $f['today'][1] ) ) . '</b><small>' . esc_html( $ord( $f['today'][0] ) ) . '</small></div>'; // phpcs:ignore
+	echo c1904_stat_tile( 'Yesterday', $f['yday'][1], $ord( $f['yday'][0] ) ); // phpcs:ignore
+	echo c1904_stat_tile( 'This week', $f['week'][1], $ord( $f['week'][0] ), c1904_delta( $f['week'][1], $f['lweek'][1], 'last week' ) ); // phpcs:ignore
+	echo c1904_stat_tile( 'This month', $f['month'][1], $ord( $f['month'][0] ) ); // phpcs:ignore
 	echo '</div>';
 
 	$cols = array();
@@ -230,16 +216,18 @@ function c1904_staff_screen_cafe_dash() {
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Last 7 days</h3></div><div class="ui-card">' . c1904_column_chart( $cols ) . '</div></section>'; // phpcs:ignore
 
 	$t = c1904_cafe_totals( c1904_cafe_orders_between( c1904_today(), c1904_today() ) );
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Selling today</h3></div>';
 	if ( $t['by_item'] ) {
 		$max = max( array_column( $t['by_item'], 1 ) );
-		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Selling today</h3></div><div class="ui-card ui-bars">';
+		echo '<div class="ui-card ui-bars">';
 		foreach ( array_slice( $t['by_item'], 0, 6, true ) as $name => $v ) {
 			echo '<div class="ui-bar"><span>' . esc_html( $name ) . ' <small>× ' . (int) $v[0] . '</small></span><b>' . esc_html( c1904_naira( $v[1] ) ) . '</b><i style="width:' . esc_attr( max( 3, round( $v[1] / max( 1, $max ) * 100 ) ) ) . '%"></i></div>'; // phpcs:ignore
 		}
-		echo '</div></section>';
+		echo '</div>';
 	} else {
 		echo c1904_empty( 'cup', 'No cafe sales yet today', 'Sales rung up at the counter show here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' ); // phpcs:ignore
 	}
+	echo '</section>';
 }
 
 /** Keeps each person on their own side: returns the screen they may open (or their home screen). */
