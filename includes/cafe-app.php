@@ -23,6 +23,7 @@ function c1904_cafe_mode() {
 /** Tabs of the cafe app: key => [ label, icon, needs manager ]. */
 function c1904_cafe_nav() {
 	$nav = array(
+		'cafe_dash'   => array( 'Stats', 'spark', true ),
 		'cafe'        => array( 'Counter', 'cup', false ),
 		'cafe_orders' => array( 'Orders', 'receipt', false ),
 		'cafe_menu'   => array( 'Menu', 'tag', true ),
@@ -33,6 +34,9 @@ function c1904_cafe_nav() {
 		if ( $n[2] && ! current_user_can( 'c1904_manage' ) ) {
 			unset( $nav[ $k ] );
 		}
+	}
+	if ( ! c1904_multi_unit() ) {
+		$nav['profile'] = array( 'Me', 'user', false ); // Cafe-only staff have no More tab.
 	}
 	return $nav;
 }
@@ -159,7 +163,7 @@ add_action(
 	'rest_api_init',
 	function () {
 		$ns    = 'c1904/v1';
-		$staff = fn() => c1904_is_staff_site() && current_user_can( 'c1904_staff' ) && c1904_cafe_enabled();
+		$staff = fn() => c1904_is_staff_site() && current_user_can( 'c1904_staff' ) && c1904_in_unit( 'cafe' );
 		$open  = fn() => c1904_is_staff_site() && c1904_cafe_enabled();
 
 		// The customer screen asks for a code (or keeps the one it has).

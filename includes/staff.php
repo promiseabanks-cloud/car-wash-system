@@ -17,7 +17,7 @@ function c1904_staff_handle_post() {
 	if ( isset( $_GET['c1904_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_csv' ) ) {
 		c1904_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
-	if ( isset( $_GET['c1904_cafe_csv'] ) && c1904_cafe_enabled() && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_cafe_csv' ) ) {
+	if ( isset( $_GET['c1904_cafe_csv'] ) && c1904_in_unit( 'cafe' ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_cafe_csv' ) ) {
 		c1904_cafe_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
 	if ( isset( $_GET['c1904_washer_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_washer_csv' ) ) {
@@ -38,6 +38,10 @@ function c1904_staff_handle_post() {
 	if ( 0 === strpos( $action, 'cafe_' ) ) {
 		c1904_cafe_handle( $action, $post, $me );
 		return;
+	}
+	if ( ! c1904_in_unit( 'carwash' ) ) {
+		// Cafe-only staff have no car wash actions.
+		c1904_redirect_with( c1904_staff_link( c1904_home_screen() ), 'That is part of the car wash app.', true );
 	}
 
 	switch ( $action ) {
@@ -135,9 +139,19 @@ function c1904_staff_handle_post() {
 				}
 				add_user_to_blog( get_current_blog_id(), $uid, $role );
 			}
+			$unit = sanitize_key( $post['unit'] ?? 'carwash' );
+			if ( ! in_array( $unit, array( 'carwash', 'cafe', 'both' ), true ) || ( 'both' === $unit && 'c1904_clerk' === $role ) ) {
+				$unit = 'c1904_clerk' === $role ? 'carwash' : 'both';
+			}
+			update_user_meta( $uid, 'c1904_unit', $unit );
 			c1904_send_staff_welcome( $uid, $role, $me, $new );
 			c1904_send_staff_added_alerts( $uid, $role, $me );
 			c1904_redirect_with( $base, $name . ' is on the team. We emailed them a welcome guide.' );
+			break;
+
+		case 'set_unit':
+			$r = c1904_set_unit( (int) ( $post['user_id'] ?? 0 ), sanitize_key( $post['unit'] ?? '' ), $me );
+			c1904_redirect_with( $base, is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
 			break;
 
 		case 'change_role':
@@ -223,7 +237,6 @@ function c1904_staff_handle_post() {
 			}
 			update_site_option( 'c1904_notify_emails', sanitize_textarea_field( $post['notify_emails'] ?? '' ) );
 			update_site_option( 'c1904_min_topup', max( 100, (int) ( $post['min_topup'] ?? 1000 ) ) );
-			update_site_option( 'c1904_cafe_on', empty( $post['cafe_on'] ) ? '0' : '1' );
 			update_site_option( 'c1904_paystack_public', sanitize_text_field( $post['paystack_public'] ?? '' ) );
 			$secret = sanitize_text_field( $post['paystack_secret'] ?? '' );
 			if ( '' !== $secret ) {

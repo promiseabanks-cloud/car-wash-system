@@ -169,7 +169,7 @@ function c1904_shell() {
 	$path   = trim( (string) wp_parse_url( (string) ( $_SERVER['REQUEST_URI'] ?? '/' ), PHP_URL_PATH ), '/' );
 	$screen = sanitize_key( $_GET['tab'] ?? '' );
 	if ( $staff && '' === $screen && 'cafe' === sanitize_key( $_GET['app'] ?? '' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
-		$screen = 'cafe'; // The cafe app's own front door.
+		$screen = 'cafe_front'; // The cafe app's own front door (sorted out below).
 	}
 	$s      = array( 'staff' => $staff, 'back' => '', 'nav' => array(), 'cafe' => false );
 
@@ -192,6 +192,10 @@ function c1904_shell() {
 			'profile'   => 'Edit profile',
 			'report'    => 'Report a concern',
 			'concerns'  => 'Staff reports',
+			'hub'          => 'Dashboards',
+			'combined'     => 'Both together',
+			'cafe_dash'    => 'Cafe dashboard',
+			'cafe_front'   => 'Cafe',
 			'cafe'         => 'Cafe counter',
 			'cafe_receipt' => 'Receipt',
 			'cafe_menu'    => 'Cafe menu',
@@ -207,12 +211,20 @@ function c1904_shell() {
 		} elseif ( ! c1904_is_staff() ) {
 			$screen = 'denied';
 		} else {
-			$screen = isset( $screens[ $screen ] ) ? $screen : 'log';
+			if ( '' === $screen ) {
+				$screen = c1904_home_screen(); // Each person starts on their own side (see units.php).
+			}
+			if ( 'cafe_front' === $screen ) {
+				$screen = c1904_in_unit( 'cafe' ) ? ( current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe' ) : c1904_home_screen();
+			}
+			$screen = isset( $screens[ $screen ] ) ? $screen : c1904_home_screen();
+			$screen = c1904_unit_gate( $screen );
+
 				if ( 'settings' === $screen && ! current_user_can( 'manage_network_options' ) ) {
 					$screen = 'more';
 				}
-			if ( in_array( $screen, array( 'reports', 'team', 'dashboard', 'washers', 'pay' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
-				$screen = 'more';
+			if ( in_array( $screen, array( 'reports', 'team', 'dashboard', 'washers', 'pay', 'combined', 'cafe_dash' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
+				$screen = c1904_home_screen();
 			}
 			if ( in_array( $screen, array( 'expenses', 'expense' ), true ) && ! current_user_can( 'c1904_expenses' ) ) {
 				$screen = 'more';
@@ -220,14 +232,13 @@ function c1904_shell() {
 			if ( 'concerns' === $screen && ! current_user_can( 'c1904_ceo' ) ) {
 				$screen = 'more';
 			}
-			// Cafe (0.13.0): switched on by a super admin; menu and sales are for managers.
-			if ( 0 === strpos( $screen, 'cafe' ) && ! c1904_cafe_enabled() ) {
-				$screen = 'more';
-			}
+			$screen = c1904_unit_gate( $screen );
 			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
 			}
-			if ( 0 === strpos( $screen, 'cafe' ) ) {
+			if ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
+				$s['nav'] = array(); // Full screen, no tab bar: these are where you pick a side.
+			} elseif ( 0 === strpos( $screen, 'cafe' ) || ( 'profile' === $screen && ! c1904_in_unit( 'carwash' ) ) ) {
 				// The cafe is its own app: its own tabs, no car wash tab bar.
 				$s['cafe'] = true;
 				$s['nav']  = array();
@@ -251,6 +262,9 @@ function c1904_shell() {
 					unset( $s['nav']['expenses'] );
 				}
 			}
+			if ( 'combined' === $screen ) {
+				$s['back'] = c1904_staff_link( 'hub' );
+			}
 			if ( 'expense' === $screen ) {
 				$s['back'] = c1904_staff_link( 'expenses' );
 			}
@@ -263,7 +277,7 @@ function c1904_shell() {
 			if ( 'cafe_item' === $screen ) {
 				$s['back'] = c1904_staff_link( 'cafe_menu' );
 			}
-			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ) {
+			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) && ! ( $s['cafe'] && 'profile' === $screen ) ) {
 				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
 			}
 		}

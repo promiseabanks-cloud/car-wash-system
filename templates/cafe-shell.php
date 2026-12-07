@@ -33,7 +33,9 @@ $body = ob_get_clean();
 		</nav>
 		<div class="cx-rail__foot">
 			<div class="cx-me"><?php echo c1904_avatar( $me ); // phpcs:ignore ?><span><b><?php echo esc_html( c1904_first_name( $me ) ); ?></b><small><?php echo esc_html( c1904_role_label( $me ) ); ?></small></span></div>
-			<a class="cx-foot" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?><span>Car wash app</span></a>
+			<?php if ( c1904_multi_unit() ) : ?>
+			<a class="cx-foot" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>"><?php echo c1904_icon( 'chart' ); // phpcs:ignore ?><span>Switch dashboard</span></a>
+			<?php endif; ?>
 			<a class="cx-foot" href="<?php echo esc_url( wp_logout_url( home_url( '/?app=cafe' ) ) ); ?>"><?php echo c1904_icon( 'logout' ); // phpcs:ignore ?><span>Log out</span></a>
 		</div>
 	</aside>
@@ -43,7 +45,7 @@ $body = ob_get_clean();
 			<h1><?php echo esc_html( $s['title'] ); ?></h1>
 			<span class="cx-top__meta"><b data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b><small><?php echo esc_html( current_time( 'D j M' ) ); ?></small></span>
 			<?php echo c1904_theme_toggle(); // phpcs:ignore ?>
-			<a class="cx-top__car" href="<?php echo esc_url( home_url( '/' ) ); ?>" aria-label="Car wash app"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></a>
+			<?php if ( c1904_multi_unit() ) : ?><a class="cx-top__car" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>" aria-label="Switch dashboard"><?php echo c1904_icon( 'chart' ); // phpcs:ignore ?></a><?php endif; ?>
 		</header>
 		<?php echo c1904_toast(); // phpcs:ignore ?>
 		<main class="ui-main cx-main" id="main"><?php echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- screens escape their own output. ?></main>

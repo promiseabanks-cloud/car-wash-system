@@ -1275,3 +1275,10 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 /* stop decorative animations that loop forever and keep the GPU busy at idle */
 .ui-hello__icon .ui-i{animation:none}
 .ui-wallet::before,.ui-wallet::after{animation:none}
+
+/* 0.15.0 dashboards picker + switcher */
+.ui-hub{display:grid;gap:12px}
+.ui-hub__card{min-height:84px;padding:18px 18px!important}
+.ui-hub__card b{font-size:18px;display:block}
+.ui-hub__card small{display:block;margin-top:3px}
+.ui-unitswitch{margin-bottom:4px}

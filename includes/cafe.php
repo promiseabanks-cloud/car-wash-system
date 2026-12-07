@@ -13,9 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Prices are always read from the menu on the server; the browser only sends item ids and quantities.
  */
 
-/** Whether the cafe module is switched on (super admin setting, off by default). */
+/**
+ * The cafe is always part of the system (0.15.0). Who sees it is decided by each person's side
+ * (Car Wash, Cafe or Both, see units.php), not by a switch in settings.
+ */
 function c1904_cafe_enabled() {
-	return '1' === (string) get_site_option( 'c1904_cafe_on', '0' );
+	return true;
 }
 
 /* ---------- Menu: categories and items ---------- */
@@ -562,8 +565,8 @@ add_action( C1904_SUMMARY_HOOK, 'c1904_cafe_daily_summary' );
  */
 function c1904_cafe_handle( $action, array $post, $me ) {
 	$menu = c1904_staff_link( 'cafe_menu' );
-	if ( ! c1904_cafe_enabled() ) {
-		c1904_redirect_with( c1904_staff_link( 'more' ), 'The cafe is switched off. A super admin can turn it on in Prices and settings.', true );
+	if ( ! c1904_in_unit( 'cafe' ) ) {
+		c1904_redirect_with( c1904_staff_link( c1904_home_screen() ), 'You are not set up for the cafe. Ask a manager to add you.', true );
 	}
 	$manage = current_user_can( 'c1904_manage' );
 

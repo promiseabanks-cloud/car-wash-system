@@ -425,7 +425,10 @@ function c1904_staff_screen_more() {
 		$new  = (int) $open['NEW'];
 		echo '<a href="' . esc_url( c1904_staff_link( 'concerns' ) ) . '">' . c1904_icon( 'flag' ) . '<span>Staff reports <small>Private</small></span>' . ( $new ? '<span class="ui-badge">' . $new . ' new</span>' : '' ) . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
-	if ( c1904_cafe_enabled() ) {
+	if ( c1904_multi_unit() ) {
+		echo '<a href="' . esc_url( c1904_staff_link( 'hub' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Switch dashboard <small>Car Wash, Cafe or Combined</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
+	if ( c1904_in_unit( 'cafe' ) ) {
 		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>Counter, orders' . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( current_user_can( 'c1904_manage' ) ) {
@@ -531,6 +534,20 @@ function c1904_staff_screen_team() {
 			}
 			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Change role</button></form>';
 		}
+		if ( ! is_super_admin( $u->ID ) && ! user_can( $u, 'c1904_ceo' ) && ( $boss || ! user_can( $u, 'c1904_manage' ) ) ) {
+			// Which side they work at (Car Wash, Cafe, or Both for managers).
+			$unit = c1904_unit_of( $u->ID );
+			echo '<form method="post" class="ui-roleform" data-busy>' . c1904_s_nonce( 'set_unit' ) . '<input type="hidden" name="user_id" value="' . (int) $u->ID . '"><label><select name="unit" aria-label="Works at, ' . esc_attr( $u->display_name ) . '">'; // phpcs:ignore
+			foreach ( c1904_unit_labels() as $k => $l ) {
+				if ( 'both' === $k && ! user_can( $u, 'c1904_manage' ) ) {
+					continue;
+				}
+				echo '<option value="' . esc_attr( $k ) . '"' . selected( $unit, $k, false ) . '>' . esc_html( $l ) . '</option>';
+			}
+			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Save side</button></form>';
+		} else {
+			echo '<small>Works at: Car Wash and Cafe</small>';
+		}
 		echo '</span>';
 		if ( ! $boss && ( user_can( $u, 'c1904_manage' ) || user_can( $u, 'c1904_ceo' ) ) ) { // Managers can only remove clerks.
 			echo '</div>';
@@ -553,6 +570,12 @@ function c1904_staff_screen_team() {
 				<label><input type="radio" name="role" value="c1904_manager"><span>Manager</span></label>
 				<label><input type="radio" name="role" value="c1904_ceo"><span>CEO</span></label>
 				<?php endif; ?>
+			</div>
+			<p class="ui-fine" style="margin-bottom:6px!important">Works at</p>
+			<div class="ui-seg ui-seg--chips">
+				<label><input type="radio" name="unit" value="carwash" checked><span>Car Wash</span></label>
+				<label><input type="radio" name="unit" value="cafe"><span>Cafe</span></label>
+				<?php if ( $boss ) : ?><label><input type="radio" name="unit" value="both"><span>Both</span></label><?php endif; ?>
 			</div>
 			<p class="ui-fine"><?php echo $boss ? 'Clerks log washes, bookings and top-ups. Managers can also see reports, void washes, add clerks and log expenses. The CEO sees everything a manager does, can add managers and CEOs, and can change anyone&rsquo;s role from the team list above.' : 'Clerks log washes, bookings and top-ups. Only the CEO can add managers.'; ?> We email them a welcome guide with a link to set their own password, and let you know once they are added.</p>
 			<button class="ui-btn ui-btn--block">Add staff</button>
@@ -677,7 +700,6 @@ function c1904_staff_screen_settings() {
 			<?php echo c1904_s_nonce( 'save_settings' ); // phpcs:ignore ?>
 			<label class="ui-field"><span>Wash alert emails</span><textarea name="notify_emails" rows="2" placeholder="owner@example.com, manager@example.com"><?php echo esc_textarea( (string) get_site_option( 'c1904_notify_emails', '' ) ); ?></textarea></label>
 			<p class="ui-fine" style="margin-top:0!important">Daily 9pm summaries and counter top-up alerts go here. Separate addresses with commas.</p>
-			<label class="ui-check"><input type="checkbox" name="cafe_on" value="1" <?php checked( c1904_cafe_enabled() ); ?>><span><b>Show the 1904 Cafe</b> (menu manager, counter and sales) to the team</span></label>
 			<label class="ui-field"><span>Minimum online top-up (₦)</span><input type="number" name="min_topup" value="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" inputmode="numeric"></label>
 			<label class="ui-field"><span>Paystack public key</span><input type="text" name="paystack_public" value="<?php echo esc_attr( (string) get_site_option( 'c1904_paystack_public', '' ) ); ?>" placeholder="pk_test_..." autocapitalize="none" autocomplete="off"></label>
 			<label class="ui-field"><span>Paystack secret key</span><input type="password" name="paystack_secret" autocomplete="off" placeholder="<?php echo $secret ? esc_attr( 'Saved (' . substr( $secret, 0, 8 ) . '…). Leave blank to keep.' ) : 'sk_test_...'; ?>"></label>
