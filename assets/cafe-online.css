@@ -1,0 +1,87 @@
+/* 1904 Cafe online ordering (v0.18.0). Flat, no shadows under buttons. */
+
+/* Menu steppers */
+.co-step{display:inline-flex;align-items:center;gap:2px;margin-top:6px}
+.co-step__add,.co-step__btn{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:var(--accent);color:#fff;font:800 20px/1 var(--body);cursor:pointer;padding:0;transition:transform .15s}
+.co-step__add .ui-i{width:20px;height:20px}
+.co-step__btn{background:var(--accent-s);color:var(--accent)}
+.co-step__add:active,.co-step__btn:active{transform:scale(.9)}
+.co-step__q{min-width:28px;text-align:center;font:800 16px/1 var(--head)}
+.sd-mi .ui-item__end{display:flex;flex-direction:column;align-items:flex-end}
+.co-dock{z-index:36}
+.co-dock[hidden]{display:none}
+.co-orderslink{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:var(--r);background:var(--card);color:var(--ink)!important;font-weight:700}
+.co-orderslink span{flex:1}
+.co-orderslink .ui-i:first-child{color:var(--accent)}
+.co-cta{color:#F1ECE0!important;text-decoration:none}
+
+/* Checkout */
+.co-lines .co-line{align-items:center}
+.co-line__end .co-step{margin-top:4px}
+.co-total{display:flex;justify-content:space-between;align-items:baseline;margin:12px 4px 0;font-weight:700}
+.co-total b{font:800 1.5rem/1 var(--head)}
+.co-eta{display:flex;gap:12px;align-items:flex-start;margin:16px 0;padding:14px 16px;border-radius:var(--r);background:var(--accent-s);color:var(--ink)}
+.co-eta .ui-i{flex:none;width:26px;height:26px;color:var(--accent)}
+.co-eta b{display:block;font:800 1.02rem/1.25 var(--head)}
+.co-eta i{font-style:normal}
+.co-eta small{display:block;margin-top:2px;color:var(--muted);font-size:13.5px}
+.co-pay{display:grid;gap:10px}
+.co-pay__opt{position:relative;display:block;cursor:pointer}
+.co-pay__opt input{position:absolute;opacity:0;pointer-events:none}
+.co-pay__body{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--r);background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);transition:box-shadow .25s,background .25s}
+.co-pay__body .ui-i{flex:none;width:26px;height:26px;color:var(--accent)}
+.co-pay__body b{display:block}
+.co-pay__body small{color:var(--muted)}
+.co-pay__body em{font-style:normal;color:var(--coral);font-weight:700}
+.co-pay__opt input:checked+.co-pay__body{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-s)}
+.co-pay__opt.is-off{opacity:.5;pointer-events:none}
+.co-go{margin-top:16px}
+.co-actions{margin-top:12px}
+
+/* Status cards */
+.co-card{margin:0 0 14px;padding:16px;border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);position:relative}
+.co-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.co-card header small{display:block;color:var(--muted);font-weight:600;font-size:13px}
+.co-card header b{font:800 1.25rem/1.2 var(--head)}
+.co-card__amt{font:800 1.1rem/1.2 var(--head)}
+.co-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:16px 0 10px;padding:0}
+.co-steps li{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;font-size:12px;font-weight:700;color:var(--muted)}
+.co-steps li::before{content:"";position:absolute;top:13px;left:-50%;width:100%;height:3px;background:var(--soft);z-index:0}
+.co-steps li:first-child::before{display:none}
+.co-steps li i{position:relative;z-index:1;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--muted);font:800 13px/1 var(--body);font-style:normal}
+.co-steps li i .ui-i{width:16px;height:16px}
+.co-steps li.is-done i,.co-steps li.is-now i{background:var(--accent);color:#fff}
+.co-steps li.is-done::before,.co-steps li.is-now::before{background:var(--accent)}
+.co-steps li.is-now{color:var(--ink)}
+.co-steps li.is-now i{animation:co-pulse 1.8s ease-in-out infinite}
+@keyframes co-pulse{0%,100%{box-shadow:0 0 0 0 rgba(47,93,80,.45)}50%{box-shadow:0 0 0 8px rgba(47,93,80,0)}}
+.co-now{margin:8px 0 6px;padding:10px 12px;border-radius:12px;background:var(--accent-s);font-size:14.5px}
+.co-card--ready .co-now{background:var(--accent);color:#fff}
+.co-items{margin:6px 0 0;color:var(--muted);font-size:14.5px}
+.co-card--void,.co-card--pending{opacity:.92}
+.co-card--void header b{color:var(--coral)}
+.co-card__more{display:inline-flex;align-items:center;gap:4px;margin-top:10px;font-weight:700;color:var(--accent)!important}
+.co-card__more .ui-i{width:16px;height:16px}
+
+/* Staff board */
+.co-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;border-radius:var(--r);background:var(--soft)}
+.co-switch>span{display:flex;gap:12px;align-items:center}
+.co-switch>span>.ui-i{width:26px;height:26px;color:var(--muted)}
+.co-switch.is-on>span>.ui-i{color:var(--mint)}
+.co-switch b{display:block}
+.co-switch small{color:var(--muted)}
+.co-job{margin:0 0 12px;padding:14px;border-radius:var(--r);background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line)}
+.co-job--new{box-shadow:inset 0 0 0 2px var(--sun)}
+.co-job--ready{box-shadow:inset 0 0 0 2px var(--mint)}
+.co-job header{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.co-job header b{display:block}
+.co-job header small{color:var(--muted)}
+.co-job__eta{flex:none;padding:6px 12px;border-radius:999px;background:var(--soft);font-weight:800;font-size:14px}
+.co-job ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:4px;font-size:15.5px}
+.co-job__note{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#FFF6D6;color:#5A4500;font-weight:600;font-size:14px}
+.co-job__note .ui-i{flex:none;width:18px;height:18px}
+.co-job__meta{display:flex;justify-content:space-between;gap:10px;margin:0 0 10px;font-size:14px;color:var(--muted)}
+.co-job__meta a{display:inline-flex;gap:6px;align-items:center;font-weight:700}
+.co-job__meta .ui-i{width:16px;height:16px}
+.co-job__btns{display:flex;flex-wrap:wrap;gap:8px}
+.co-job .ui-voidform{margin-top:10px}

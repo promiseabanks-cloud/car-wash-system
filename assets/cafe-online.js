@@ -1,0 +1,120 @@
+/* 1904 Cafe online ordering: basket, checkout and live refresh. No libraries. */
+(function () {
+	'use strict';
+	var KEY = 'c1904_co_cart';
+	var D = window.C1904CO || null;
+
+	function load() {
+		try { var c = JSON.parse(localStorage.getItem(KEY) || '{}'); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; }
+	}
+	function save(c) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} }
+	function naira(n) { return '₦' + Number(n).toLocaleString('en-NG'); }
+	function clean(c) {
+		var out = {};
+		if (!D) return out;
+		Object.keys(c).forEach(function (id) {
+			var it = D.items[id], q = parseInt(c[id], 10) || 0;
+			if (it && !it.o && q > 0) out[id] = Math.min(20, q);
+		});
+		return out;
+	}
+	function totals(c) {
+		var n = 0, t = 0, m = 0;
+		Object.keys(c).forEach(function (id) { var it = D.items[id]; n += c[id]; t += it.p * c[id]; m = Math.max(m, it.m); });
+		return { n: n, t: t, eta: Math.max(5, Math.ceil((m + (D.wait || 0)) / 5) * 5) };
+	}
+	function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+	/* ---- Menu: steppers and the basket bar ---- */
+	function renderSteps(c) {
+		document.querySelectorAll('[data-co-step]').forEach(function (box) {
+			var id = box.getAttribute('data-co-step'), q = c[id] || 0;
+			box.innerHTML = '';
+			if (!q) {
+				var add = el('button', 'co-step__add'); add.type = 'button'; add.setAttribute('aria-label', 'Add');
+				add.innerHTML = '<svg viewBox="0 0 24 24" class="ui-i" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+				add.onclick = function () { change(id, 1); };
+				box.appendChild(add);
+			} else {
+				var minus = el('button', 'co-step__btn', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'Remove one'); minus.onclick = function () { change(id, -1); };
+				var plus = el('button', 'co-step__btn', '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'Add one'); plus.onclick = function () { change(id, 1); };
+				box.appendChild(minus); box.appendChild(el('b', 'co-step__q', String(q))); box.appendChild(plus);
+			}
+		});
+		var dock = document.querySelector('[data-co-dock]');
+		if (dock) {
+			var t = totals(c);
+			dock.hidden = !t.n;
+			var cnt = dock.querySelector('[data-co-count]'), tot = dock.querySelector('[data-co-total]');
+			if (cnt) cnt.textContent = t.n + (t.n === 1 ? ' item' : ' items') + ' · ready in about ' + t.eta + ' min';
+			if (tot) tot.textContent = naira(t.t);
+		}
+	}
+	function change(id, d) {
+		var c = clean(load());
+		c[id] = Math.max(0, Math.min(20, (c[id] || 0) + d));
+		if (!c[id]) delete c[id];
+		save(c); renderAll();
+	}
+
+	/* ---- Checkout ---- */
+	function renderCheckout(c) {
+		var form = document.querySelector('[data-co-form]');
+		if (!form) return;
+		var empty = document.querySelector('[data-co-empty]'), t = totals(c), has = t.n > 0;
+		form.hidden = !has; if (empty) empty.hidden = has;
+		if (!has) return;
+		var list = form.querySelector('[data-co-lines]'); list.innerHTML = '';
+		Object.keys(c).forEach(function (id) {
+			var it = D.items[id], row = el('div', 'ui-item co-line');
+			var body = el('span', 'ui-item__body'); body.appendChild(el('b', '', it.n)); body.appendChild(el('small', '', naira(it.p) + ' each'));
+			var end = el('span', 'ui-item__end co-line__end'); end.appendChild(el('b', '', naira(it.p * c[id])));
+			var box = el('span', 'co-step'); box.setAttribute('data-co-step', id); end.appendChild(box);
+			row.appendChild(body); row.appendChild(end); list.appendChild(row);
+		});
+		renderSteps(c);
+		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(t.t); });
+		var eta = form.querySelector('[data-co-eta]'); if (eta) eta.textContent = t.eta;
+		form.querySelector('[data-co-cart]').value = JSON.stringify(c);
+		var bal = parseInt(form.getAttribute('data-bal') || '-1', 10);
+		var go = form.querySelector('[data-co-go]'); var pay = (form.querySelector('[name=pay]:checked') || {}).value;
+		go.textContent = 'Place order · ' + naira(t.t);
+		var short = false, wallet = form.querySelector('[data-co-pay=WALLET]');
+		if (wallet && wallet.checked && bal >= 0 && bal < t.t) short = true;
+		var s = form.querySelector('[data-co-short]'); if (s) s.hidden = !(bal >= 0 && bal < t.t);
+		go.hidden = short; var tu = document.querySelector('[data-co-topup]'); if (tu) tu.hidden = !short;
+	}
+
+	function renderAll() {
+		if (!D) return;
+		var c = clean(load()); save(c);
+		renderSteps(c); renderCheckout(c);
+	}
+
+	// A placed order (wallet) or a return from Paystack empties the basket.
+	if (/[?&]tab=track/.test(location.search) && /[?&](new=1|reference=|trxref=)/.test(location.search)) { try { localStorage.removeItem(KEY); } catch (e) {} }
+
+	if (D) {
+		var form = document.querySelector('[data-co-form]');
+		if (form) {
+			var w = form.querySelector('[data-co-pay=WALLET]');
+			var m = form.querySelector('.co-pay__body small');
+			var txt = m ? m.textContent : '';
+			var mm = /₦([\d,]+)/.exec(txt); form.setAttribute('data-bal', mm ? mm[1].replace(/,/g, '') : '-1');
+			form.querySelectorAll('[name=pay]').forEach(function (r) { r.addEventListener('change', renderAll); });
+		}
+		renderAll();
+	}
+
+	/* ---- Live refresh for status pages and the staff board (skips while someone is typing) ---- */
+	var box = document.querySelector('[data-co-refresh]');
+	if (box) {
+		var secs = Math.max(10, parseInt(box.getAttribute('data-co-refresh'), 10) || 25);
+		setInterval(function () {
+			var a = document.activeElement;
+			if (document.hidden || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+			if (document.querySelector('.ui-dialog,[data-dialog-open]')) return;
+			location.reload();
+		}, secs * 1000);
+	}
+})();
