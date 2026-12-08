@@ -176,7 +176,7 @@ function c1904_cafe_save_item( $id, array $in, $file ) {
 		'description' => sanitize_text_field( $in['description'] ?? '' ),
 		'price'       => $price,
 		'sold_out'    => empty( $in['sold_out'] ) ? 0 : 1,
-		'prep_minutes' => max( 0, min( 180, (int) ( $in['prep_minutes'] ?? 0 ) ) ),
+		'prep_minutes' => ! empty( $in['ready_now'] ) ? -1 : max( 0, min( 180, (int) ( $in['prep_minutes'] ?? 0 ) ) ),
 	);
 	$old = $id ? c1904_cafe_item( $id ) : null;
 	if ( $id && ! $old ) {

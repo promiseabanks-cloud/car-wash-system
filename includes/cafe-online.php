@@ -57,11 +57,21 @@ function c1904_co_on() {
 	return (bool) get_site_option( 'c1904_cafe_online', 0 );
 }
 
+/** Everything is made to order: 30 minutes at most (Promise, 2026-12-08). */
 function c1904_co_default_prep() {
-	return max( 1, (int) get_site_option( 'c1904_cafe_prep', 15 ) );
+	return max( 1, (int) get_site_option( 'c1904_cafe_prep', 30 ) );
 }
 
+/** Items kept ready on the shelf (pastries) are stored as prep_minutes = -1. */
+function c1904_co_ready_now( $it ) {
+	return (int) ( $it->prep_minutes ?? 0 ) < 0;
+}
+
+/** Minutes to make an item: 5 for ready-now items (just bagging), its own time, or the 30 minute default. */
 function c1904_co_item_prep( $it ) {
+	if ( c1904_co_ready_now( $it ) ) {
+		return 5;
+	}
 	return (int) ( $it->prep_minutes ?? 0 ) > 0 ? (int) $it->prep_minutes : c1904_co_default_prep();
 }
 
@@ -213,7 +223,7 @@ function c1904_co_place( $uid, array $post ) {
 	}
 	update_user_meta( $uid, 'c1904_phone', $phone );
 
-	$mins  = c1904_co_round( $cart['prep'] + c1904_co_wait() );
+	$mins  = min( 30, c1904_co_round( $cart['prep'] + c1904_co_wait() ) ); // Never promise more than 30 minutes.
 	$order = array(
 		'order_key'      => $key,
 		'items'          => wp_json_encode( $cart['lines'] ),
@@ -404,7 +414,7 @@ function c1904_co_announce( $o ) {
 			'Note'      => $o->note ? $o->note : '—',
 			'Paid by'   => 'WALLET' === $o->payment_method ? 'Wallet' : 'Card (Paystack)',
 			'Total'     => c1904_naira( $o->amount ),
-			'Ready by'  => mysql2date( 'g:i a', $o->eta_at ),
+			'Pickup by' => mysql2date( 'g:i a', $o->eta_at ),
 		),
 		'A customer ordered ahead from the app. Open the Orders board in the cafe app to start it.'
 	);
@@ -418,7 +428,8 @@ function c1904_co_mail_customer( $o, $kind ) {
 	$no   = c1904_cafe_receipt_no( $o );
 	$rows = array( 'Order' => $no, 'Items' => c1904_co_items_text( $o ), 'Total' => c1904_naira( $o->amount ) );
 	if ( 'received' === $kind ) {
-		$rows['Ready in about'] = c1904_co_left( $o ) . ' minutes (around ' . mysql2date( 'g:i a', $o->eta_at ) . ')';
+		$rows['Pickup time'] = 'Around ' . mysql2date( 'g:i a', $o->eta_at ) . ' (about ' . max( 1, c1904_co_left( $o ) ) . ' minutes from now)';
+		$rows['Good to know'] = 'Your food is made fresh to order. We will email you again the moment it is ready.';
 		$rows['Collect at']     = c1904_cafe_address();
 		c1904_mail( array( $u->user_email ), 'We have your 1904 Cafe order ' . $no, $rows, 'Thank you, ' . c1904_first_name( $u ) . '. Your order is paid and the kitchen has it. Show this order number when you collect.' );
 	} elseif ( 'ready' === $kind ) {
@@ -535,7 +546,7 @@ function c1904_co_menu_json() {
 		if ( (int) $it->price < 1 ) {
 			continue;
 		}
-		$out[ (int) $it->id ] = array( 'n' => $it->name, 'p' => (int) $it->price, 'm' => c1904_co_item_prep( $it ), 'o' => (int) $it->sold_out );
+		$out[ (int) $it->id ] = array( 'n' => $it->name, 'p' => (int) $it->price, 'm' => c1904_co_item_prep( $it ), 'r' => c1904_co_ready_now( $it ) ? 1 : 0, 'o' => (int) $it->sold_out );
 	}
 	return array( 'items' => $out, 'wait' => c1904_co_wait(), 'on' => c1904_co_on(), 'checkout' => c1904_app_link( 'checkout' ), 'menu' => c1904_app_link( 'menu' ) );
 }
@@ -579,7 +590,7 @@ function c1904_app_screen_checkout() {
 		</section>
 		<div class="co-eta">
 			<?php echo c1904_icon( 'clock' ); // phpcs:ignore ?>
-			<span><b>Ready in about <i data-co-eta>15</i> minutes</b><small>Collect at the cafe, <?php echo esc_html( c1904_cafe_address() ); ?>. Pickup only for now, no delivery yet.</small></span>
+			<span><b><i data-co-kind>Made to order</i>, ready in about <i data-co-eta>30</i> minutes</b><small>Everything is made fresh when you order, up to 30 minutes. Pastries are ready now. Collect at the cafe, <?php echo esc_html( c1904_cafe_address() ); ?>. Pickup only for now, no delivery yet.</small></span>
 		</div>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3>Who is collecting</h3></div>

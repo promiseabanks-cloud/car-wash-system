@@ -85,3 +85,7 @@
 .co-job__meta .ui-i{width:16px;height:16px}
 .co-job__btns{display:flex;flex-wrap:wrap;gap:8px}
 .co-job .ui-voidform{margin-top:10px}
+
+/* Ready now / made to order tags */
+.co-tag{display:inline-block;margin-top:4px;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--muted);font:700 12px/1.3 var(--body);font-style:normal}
+.co-tag.is-ready{background:var(--accent-s);color:var(--accent)}
