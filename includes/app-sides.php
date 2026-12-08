@@ -428,7 +428,7 @@ function c1904_app_screen_menu() {
 			if ( $co && ! $soon && ! $it->sold_out ) { // Online ordering: a + button on every item that can be bought.
 				$step = '<span class="co-step sd-card__step" data-co-step="' . (int) $it->id . '"><button type="button" class="co-step__add" data-co-add aria-label="Add ' . esc_attr( $it->name ) . '">' . c1904_icon( 'plus' ) . '</button></span>';
 			}
-			echo '<article class="sd-card sd-pop' . ( ! $soon && $it->sold_out ? ' is-out' : '' ) . '" id="i' . (int) $it->id . '" style="--d:' . (int) ( $k % 4 ) . '">' . c1904_dish_face( $it, $st, 'sd-card__img' ) . c1904_price_sticker( $it ) . '<b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . $step . '</article>'; // phpcs:ignore
+			echo '<article class="sd-card sd-mi sd-pop' . ( ! $soon && $it->sold_out ? ' is-out' : '' ) . '" id="i' . (int) $it->id . '" style="--d:' . (int) ( $k % 4 ) . '">' . c1904_dish_face( $it, $st, 'sd-card__img' ) . c1904_price_sticker( $it ) . '<span class="ui-item__body"><b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . '</span>' . $step . '</article>'; // phpcs:ignore
 		}
 		echo '</div></section>';
 	}
