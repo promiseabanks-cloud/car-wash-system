@@ -48,7 +48,7 @@ function c1904_multi_unit() {
 /** Where a person starts: the picker for people on both sides, else their own side. */
 function c1904_home_screen() {
 	if ( function_exists( 'c1904_finance_only' ) && c1904_finance_only() ) {
-		return 'fin_today';
+		return current_user_can( 'c1904_cfo' ) ? 'fin_cockpit' : 'fin_today';
 	}
 	if ( c1904_multi_unit() ) {
 		return 'hub';
@@ -237,13 +237,13 @@ function c1904_staff_screen_cafe_dash() {
 function c1904_unit_gate( $screen ) {
 	if ( 0 === strpos( $screen, 'fin_' ) ) {
 		// Finance screens: Accountant, CFO, CEO and super admins. The audit trail is for the CFO and CEO only.
-		if ( ! current_user_can( 'c1904_finance' ) || ( 'fin_audit' === $screen && ! current_user_can( 'c1904_cfo' ) ) ) {
+		if ( ! current_user_can( 'c1904_finance' ) || ( in_array( $screen, array( 'fin_audit', 'fin_cockpit', 'fin_budgets' ), true ) && ! current_user_can( 'c1904_cfo' ) ) ) {
 			return c1904_home_screen();
 		}
 		return $screen;
 	}
 	if ( c1904_finance_only() ) {
-		return in_array( $screen, array( 'more', 'profile', 'report' ), true ) ? $screen : 'fin_today';
+		return in_array( $screen, array( 'more', 'profile', 'report' ), true ) ? $screen : ( current_user_can( 'c1904_cfo' ) ? 'fin_cockpit' : 'fin_today' );
 	}
 	$is_cafe = 0 === strpos( $screen, 'cafe' );
 	if ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {

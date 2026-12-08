@@ -210,6 +210,11 @@ function c1904_shell() {
 			'fin_run'      => 'Salary run',
 			'fin_profile'  => 'Pay profile',
 			'fin_payslip'  => 'Payslip',
+			'fin_cockpit'  => 'CFO cockpit',
+			'fin_recon'    => 'Reconcile',
+			'fin_expenses' => 'Expense review',
+			'fin_costs'    => 'Cafe costs',
+			'fin_budgets'  => 'Budgets',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -276,6 +281,9 @@ function c1904_shell() {
 				if ( ! current_user_can( 'c1904_expenses' ) ) {
 					unset( $s['nav']['expenses'] );
 				}
+			}
+			if ( in_array( $screen, array( 'fin_costs', 'fin_budgets', 'fin_audit', 'fin_pnl' ), true ) ) {
+				$s['back'] = c1904_staff_link( current_user_can( 'c1904_cfo' ) ? 'fin_cockpit' : 'fin_today' );
 			}
 			if ( in_array( $screen, array( 'fin_run', 'fin_profile' ), true ) ) {
 				$s['back'] = c1904_staff_link( 'fin_payroll' );

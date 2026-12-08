@@ -152,6 +152,17 @@ function c1904_fin_pnl( $from, $to ) {
 		$etot               += (int) $e->amount;
 	}
 	arsort( $exp );
+	$cogs     = c1904_fin_cogs( $from, $to );
+	$salaries = 0;
+	$run_id   = null;
+	if ( '01' === substr( $from, 8, 2 ) ) {
+		global $wpdb;
+		$run = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'pay_runs' ) . " WHERE period = %s AND status <> 'DRAFT'", substr( $from, 0, 7 ) ) ); // phpcs:ignore
+		if ( $run ) {
+			$salaries = (int) $run->total;
+			$run_id   = (int) $run->id;
+		}
+	}
 	$cw_after = $m['carwash']['total'] - $washer;
 	return array(
 		'money'       => $m,
@@ -160,22 +171,27 @@ function c1904_fin_pnl( $from, $to ) {
 		'cafe'        => $m['cafe']['total'],
 		'expenses'    => $etot,
 		'exp_by'      => $exp,
-		'net'         => $cw_after + $m['cafe']['total'] - $etot,
+		'cogs'        => $cogs['cost'],
+		'cogs_missing' => $cogs['missing'],
+		'salaries'    => $salaries,
+		'net'         => $cw_after + $m['cafe']['total'] - $cogs['cost'] - $etot - $salaries,
 	);
 }
 
 /* ---------- Pieces ---------- */
 
 function c1904_fin_nav() {
-	$n = array(
-		'fin_today' => array( 'Today', 'chart' ),
-		'fin_pnl'   => array( 'Profit', 'spark' ),
-		'fin_payroll' => array( 'Payroll', 'wallet' ),
-	);
-	if ( current_user_can( 'c1904_ceo' ) || current_user_can( 'c1904_cfo' ) ) {
-		$n['fin_audit'] = array( 'Audit', 'lock' );
+	$n = array();
+	if ( current_user_can( 'c1904_cfo' ) ) {
+		$n['fin_cockpit'] = array( 'Cockpit', 'spark' );
+		$n['fin_today']   = array( 'Today', 'chart' );
+	} else {
+		$n['fin_today'] = array( 'Today', 'chart' );
+		$n['fin_recon'] = array( 'Reconcile', 'check' );
 	}
-	$n['more'] = array( 'More', 'more' );
+	$n['fin_expenses'] = array( 'Expenses', 'receipt' );
+	$n['fin_payroll']  = array( 'Payroll', 'wallet' );
+	$n['more']         = array( 'More', 'more' );
 	return $n;
 }
 
@@ -236,7 +252,16 @@ function c1904_staff_screen_fin_today() {
 		echo '<div class="ui-bars"><div class="ui-bar"><span>' . esc_html( $lab ) . ' <small>' . (int) $m[ $u ]['count'] . ' ' . ( 'carwash' === $u ? 'cars' : 'orders' ) . '</small></span><b>' . esc_html( c1904_naira( $m[ $u ]['total'] ) ) . '</b><i style="width:' . (int) $bar . '%"></i></div></div>'; // phpcs:ignore
 	}
 	echo '</div></section></div>';
-	echo '<p class="ui-fine">Voided sales are left out. Counting cash against the till, matching POS and transfers, and closing the day come in the next update.</p>';
+	echo '<nav class="ui-menu" style="margin-top:16px">';
+	$links = array( array( 'fin_pnl', 'spark', 'Profit and loss', array( 'range' => 'month' ) ), array( 'fin_recon', 'check', 'Reconcile and close days', array() ), array( 'fin_costs', 'cup', 'Cafe ingredient costs', array() ) );
+	if ( current_user_can( 'c1904_cfo' ) ) {
+		$links[] = array( 'fin_budgets', 'tag', 'Budgets', array() );
+		$links[] = array( 'fin_audit', 'lock', 'Audit trail', array() );
+	}
+	foreach ( $links as $l ) {
+		echo '<a href="' . esc_url( c1904_staff_link( $l[0], $l[3] ) ) . '">' . c1904_icon( $l[1] ) . '<span>' . esc_html( $l[2] ) . '</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
+	echo '</nav><p class="ui-fine">Voided sales are left out.</p>';
 }
 
 function c1904_staff_screen_fin_pnl() {
@@ -248,7 +273,7 @@ function c1904_staff_screen_fin_pnl() {
 	$neg = $p['net'] < 0;
 	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Net profit, ' . esc_html( strtolower( $l ) ) . '</span><b>' . esc_html( ( $neg ? '-' : '' ) . c1904_naira( abs( $p['net'] ) ) ) . '</b><small>' . esc_html( $f === $t ? mysql2date( 'j M Y', $f ) : mysql2date( 'j M', $f ) . ' to ' . mysql2date( 'j M Y', $t ) ) . '</small></div>'; // phpcs:ignore
 	echo c1904_stat_tile( 'Money in', $m['total'], 'Both businesses' ); // phpcs:ignore
-	echo c1904_stat_tile( 'Money out', $p['washer'] + $p['expenses'], 'Washer pay and expenses' ); // phpcs:ignore
+	echo c1904_stat_tile( 'Money out', $p['washer'] + $p['expenses'] + $p['cogs'] + $p['salaries'], 'Washers, expenses, ingredients, salaries' ); // phpcs:ignore
 	echo '</div><div class="fin-grid">';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Car Wash</h3></div><div class="ui-card fin-pnl">';
 	echo c1904_fin_row( 'Takings', $m['carwash']['total'], $m['carwash']['count'] . ' cars' ); // phpcs:ignore
@@ -257,7 +282,8 @@ function c1904_staff_screen_fin_pnl() {
 	echo '</div></section>';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Cafe</h3></div><div class="ui-card fin-pnl">';
 	echo c1904_fin_row( 'Takings', $m['cafe']['total'], $m['cafe']['count'] . ' orders' ); // phpcs:ignore
-	echo '<div class="fin-note">Ingredient costs are not recorded yet, so cafe profit shows takings only.</div>';
+	echo c1904_fin_row( 'Ingredients', -$p['cogs'], $p['cogs_missing'] ? $p['cogs_missing'] . ' items sold have no cost entered' : 'From the costs you entered' ); // phpcs:ignore
+	echo c1904_fin_row( 'After ingredients', $m['cafe']['total'] - $p['cogs'], '', 'is-total' ); // phpcs:ignore
 	echo '</div></section></div>';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Expenses</h3></div><div class="ui-card fin-pnl">';
 	if ( ! $p['exp_by'] ) {
@@ -268,8 +294,11 @@ function c1904_staff_screen_fin_pnl() {
 	}
 	echo c1904_fin_row( 'Total expenses', -$p['expenses'], '', 'is-total' ); // phpcs:ignore
 	echo '</div></section>';
-	echo '<section class="ui-sec"><div class="ui-card fin-pnl">' . c1904_fin_row( 'Net profit', $p['net'], 'After washer pay and all expenses', 'is-total is-net' ) . '</div></section>'; // phpcs:ignore
-	echo '<p class="ui-fine">Expenses are not split by business yet, so they are taken off the total. Washer pay follows the weekly 40% rule.</p>';
+	if ( $p['salaries'] ) {
+		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Salaries</h3></div><div class="ui-card fin-pnl">' . c1904_fin_row( 'Salary run for ' . gmdate( 'F Y', strtotime( $f . ' 12:00:00' ) ), -$p['salaries'], 'From the monthly payroll' ) . '</div></section>'; // phpcs:ignore
+	}
+	echo '<section class="ui-sec"><div class="ui-card fin-pnl">' . c1904_fin_row( 'Net profit', $p['net'], 'After washers, ingredients, expenses and salaries', 'is-total is-net' ) . '</div></section>'; // phpcs:ignore
+	echo '<p class="ui-fine">Expenses are not split by business yet, so they are taken off the total. Washer pay follows the weekly 40% rule. Salaries appear for a month once its run is submitted.</p>';
 }
 
 function c1904_staff_screen_fin_audit() {
