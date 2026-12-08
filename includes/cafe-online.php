@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * in sales) until Paystack confirms it, then becomes OK and stage NEW. Wallet orders start as OK/NEW.
  */
 
-const C1904_CO_DB = '1';
+const C1904_CO_DB = '2';
 
 /* ---------- Schema (own migration, so it never fights db.php) ---------- */
 
@@ -45,6 +45,7 @@ add_action(
 		$add( $orders, 'pay_ref', "varchar(60) NOT NULL DEFAULT ''" );
 		$add( $orders, 'ready_at', 'datetime NULL' );
 		$add( $orders, 'done_at', 'datetime NULL' );
+		$add( $orders, 'staff_note', "varchar(255) NOT NULL DEFAULT ''" );
 		update_site_option( 'c1904_cafe_online_db', C1904_CO_DB );
 	},
 	6
@@ -268,6 +269,17 @@ function c1904_co_place( $uid, array $post ) {
 	return $id;
 }
 
+/** A card order nobody paid within 20 minutes is released (a late Paystack payment still revives it, see c1904_co_settle). */
+function c1904_co_expire_unpaid() {
+	global $wpdb;
+	if ( get_site_transient( 'c1904_co_exp' ) ) {
+		return;
+	}
+	set_site_transient( 'c1904_co_exp', 1, 60 );
+	$t = c1904_table( 'cafe_orders' );
+	$wpdb->query( $wpdb->prepare( "UPDATE $t SET status = 'VOID', stage = 'CANCELLED', void_reason = 'Not paid' WHERE source = 'ONLINE' AND status = 'PENDING' AND created_at < %s", gmdate( 'Y-m-d H:i:s', strtotime( c1904_now() ) - 1200 ) ) ); // phpcs:ignore
+}
+
 /** Starts Paystack for a waiting card order. @return string|WP_Error checkout URL */
 function c1904_co_pay_url( $o ) {
 	global $wpdb;
@@ -306,7 +318,8 @@ function c1904_co_settle( $reference ) {
 	if ( ! $o ) {
 		return new WP_Error( 'c1904_unknown', 'Unknown payment reference.' );
 	}
-	if ( 'PENDING' !== $o->status ) {
+	$late = ( 'VOID' === $o->status && 'Not paid' === $o->void_reason ); // Released after 20 minutes, but the customer did pay.
+	if ( 'PENDING' !== $o->status && ! $late ) {
 		return true; // Already confirmed (or cancelled).
 	}
 	$data = c1904_paystack_request( 'GET', '/transaction/verify/' . rawurlencode( $reference ) );
@@ -318,6 +331,9 @@ function c1904_co_settle( $reference ) {
 	}
 	if ( (int) $data['amount'] !== (int) $o->amount * 100 || 'NGN' !== ( $data['currency'] ?? '' ) ) {
 		return new WP_Error( 'c1904_mismatch', 'Payment amount does not match. Please contact 1904.' );
+	}
+	if ( $late ) {
+		$wpdb->update( $t, array( 'status' => 'PENDING', 'stage' => '', 'void_reason' => '' ), array( 'id' => (int) $o->id, 'status' => 'VOID' ) );
 	}
 	$mins = max( 1, (int) ceil( ( c1904_co_ts( $o->eta_at ) - c1904_co_ts( $o->created_at ) ) / 60 ) ); // The same wait that was promised at checkout, counted from payment.
 	$n    = $wpdb->update(
@@ -420,6 +436,13 @@ function c1904_co_announce( $o ) {
 	);
 }
 
+/** Email wording: the manager's own text (Orders board) or the default. {name} {order} {time} are filled in. */
+function c1904_co_text( $kind, $default, $o, $u ) {
+	$mine = trim( (string) get_site_option( 'c1904_cafe_mail_' . $kind, '' ) );
+	$txt  = '' !== $mine ? $mine : $default;
+	return strtr( $txt, array( '{name}' => c1904_first_name( $u ), '{order}' => c1904_cafe_receipt_no( $o ), '{time}' => $o->eta_at ? mysql2date( 'g:i a', $o->eta_at ) : '' ) );
+}
+
 function c1904_co_mail_customer( $o, $kind ) {
 	$u = get_userdata( (int) $o->customer_id );
 	if ( ! $u || ! is_email( $u->user_email ) ) {
@@ -431,13 +454,13 @@ function c1904_co_mail_customer( $o, $kind ) {
 		$rows['Pickup time'] = 'Around ' . mysql2date( 'g:i a', $o->eta_at ) . ' (about ' . max( 1, c1904_co_left( $o ) ) . ' minutes from now)';
 		$rows['Good to know'] = 'Your food is made fresh to order. We will email you again the moment it is ready.';
 		$rows['Collect at']     = c1904_cafe_address();
-		c1904_mail( array( $u->user_email ), 'We have your 1904 Cafe order ' . $no, $rows, 'Thank you, ' . c1904_first_name( $u ) . '. Your order is paid and the kitchen has it. Show this order number when you collect.' );
+		c1904_mail( array( $u->user_email ), 'We have your 1904 Cafe order ' . $no, $rows, c1904_co_text( 'received', 'Thank you, {name}. Your order is paid and the kitchen has it. Show this order number when you collect.', $o, $u ) );
 	} elseif ( 'ready' === $kind ) {
 		$rows['Collect at'] = c1904_cafe_address();
-		c1904_mail( array( $u->user_email ), 'Your 1904 Cafe order is ready', $rows, 'Your order ' . $no . ' is ready to collect now.' );
+		c1904_mail( array( $u->user_email ), 'Your 1904 Cafe order is ready', $rows, c1904_co_text( 'ready', 'Your order {order} is ready to collect now.', $o, $u ) );
 	} elseif ( 'cancelled' === $kind ) {
 		$rows['Reason'] = $o->void_reason ? $o->void_reason : '—';
-		c1904_mail( array( $u->user_email ), 'Your 1904 Cafe order ' . $no . ' was cancelled', $rows, 'WALLET' === $o->payment_method ? 'Sorry about that. The money is back in your 1904 wallet.' : 'Sorry about that. Your card payment will be refunded by 1904. Call us if you do not see it in a few days.' );
+		c1904_mail( array( $u->user_email ), 'Your 1904 Cafe order ' . $no . ' was cancelled', $rows, c1904_co_text( 'cancelled', 'WALLET' === $o->payment_method ? 'Sorry about that. The money is back in your 1904 wallet.' : 'Sorry about that. Your card payment will be refunded by 1904. Call us if you do not see it in a few days.', $o, $u ) );
 	}
 }
 
@@ -517,7 +540,21 @@ function c1904_co_staff_handle( $action, array $post, $me ) {
 		update_site_option( 'c1904_cafe_online', $on ? 1 : 0 );
 		c1904_redirect_with( $orders, $on ? 'Online ordering is ON. Customers can order from the app.' : 'Online ordering is paused. Customers see the menu only.' );
 	}
+	if ( 'cafe_online_texts' === $action ) {
+		if ( ! current_user_can( 'c1904_manage' ) ) {
+			c1904_redirect_with( $orders, 'Only a manager can change the email wording.', true );
+		}
+		foreach ( array( 'received', 'ready', 'cancelled' ) as $k ) {
+			update_site_option( 'c1904_cafe_mail_' . $k, sanitize_textarea_field( mb_substr( (string) ( $post[ 'txt_' . $k ] ?? '' ), 0, 400 ) ) );
+		}
+		c1904_redirect_with( $orders, 'Email wording saved. Leave a box empty to use the standard text.' );
+	}
 	$id = (int) ( $post['order_id'] ?? 0 );
+	if ( 'cafe_online_note' === $action ) {
+		global $wpdb;
+		$wpdb->update( c1904_table( 'cafe_orders' ), array( 'staff_note' => sanitize_text_field( mb_substr( (string) ( $post['staff_note'] ?? '' ), 0, 250 ) ) ), array( 'id' => $id, 'source' => 'ONLINE' ) );
+		c1904_redirect_with( $orders, 'Note saved on the order.' );
+	}
 	if ( 'cafe_online_stage' === $action ) {
 		$r = c1904_co_set_stage( $id, strtoupper( sanitize_key( $post['stage'] ?? '' ) ), $me );
 		c1904_redirect_with( $orders, is_wp_error( $r ) ? $r->get_error_message() : ( 'READY' === $r->stage ? 'Marked ready. The customer has been emailed.' : 'Order updated.' ), is_wp_error( $r ) );
@@ -584,16 +621,17 @@ function c1904_app_screen_checkout() {
 		<input type="hidden" name="cart" value="" data-co-cart>
 		<input type="hidden" name="order_key" value="<?php echo esc_attr( wp_generate_password( 20, false ) ); ?>">
 		<section class="ui-sec">
-			<div class="ui-sec__head"><h3>Your basket</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Add more</a></div>
+			<div class="ui-sec__head"><h3><i class="co-n">1</i>Your basket</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Add more</a></div>
 			<div class="ui-list co-lines" data-co-lines></div>
 			<p class="co-total"><span>Total</span><b data-co-total>₦0</b></p>
 		</section>
+		<div class="co-notice" data-co-notice hidden></div>
 		<div class="co-eta">
 			<?php echo c1904_icon( 'clock' ); // phpcs:ignore ?>
 			<span><b><i data-co-kind>Made to order</i>, ready in about <i data-co-eta>30</i> minutes</b><small>Everything is made fresh when you order, up to 30 minutes. Pastries are ready now. Collect at the cafe, <?php echo esc_html( c1904_cafe_address() ); ?>. Pickup only for now, no delivery yet.</small></span>
 		</div>
 		<section class="ui-sec">
-			<div class="ui-sec__head"><h3>Who is collecting</h3></div>
+			<div class="ui-sec__head"><h3><i class="co-n">2</i>Who is collecting</h3></div>
 			<div class="ui-card ui-form">
 				<label class="ui-field"><span>Name</span><input type="text" name="name" required maxlength="80" value="<?php echo esc_attr( $name ); ?>" autocomplete="name"></label>
 				<label class="ui-field"><span>Phone number</span><input type="tel" name="phone" required maxlength="20" inputmode="tel" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel" placeholder="08012345678"></label>
@@ -601,7 +639,7 @@ function c1904_app_screen_checkout() {
 			</div>
 		</section>
 		<section class="ui-sec">
-			<div class="ui-sec__head"><h3>Pay with</h3></div>
+			<div class="ui-sec__head"><h3><i class="co-n">3</i>Pay with</h3></div>
 			<div class="co-pay">
 				<label class="co-pay__opt <?php echo $bal ? '' : 'is-low'; ?>">
 					<input type="radio" name="pay" value="WALLET" <?php checked( 'CARD' !== $pay ); ?> data-co-pay="WALLET">
@@ -648,12 +686,22 @@ function c1904_co_status_card( $o, $full = true ) {
 		<p class="co-items"><?php echo esc_html( c1904_co_items_text( $o ) ); ?></p>
 		<?php if ( $o->note ) : ?><p class="co-items"><em>Note: <?php echo esc_html( $o->note ); ?></em></p><?php endif; ?>
 		<?php if ( 'VOID' === $o->status && $o->void_reason ) : ?><p class="co-items"><em><?php echo esc_html( $o->void_reason ); ?></em></p><?php endif; ?>
+		<?php
+		$again = array();
+		foreach ( c1904_cafe_lines( $o ) as $l ) {
+			$again[ (int) $l['id'] ] = (int) $l['qty'];
+		}
+		if ( $again && ( 'COLLECTED' === $o->stage || 'VOID' === $o->status ) && c1904_co_on() ) :
+			?>
+			<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost co-again" data-co-again="<?php echo esc_attr( wp_json_encode( $again ) ); ?>" data-href="<?php echo esc_url( c1904_app_link( 'checkout' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?>Order again</button>
+		<?php endif; ?>
 		<?php if ( ! $full ) : ?><a class="co-card__more" href="<?php echo esc_url( c1904_app_link( 'track', array( 'id' => (int) $o->id ) ) ); ?>">Open <?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a><?php endif; ?>
 	</article>
 	<?php
 }
 
 function c1904_app_screen_track() {
+	c1904_co_expire_unpaid();
 	$uid = get_current_user_id();
 	$o   = c1904_co_get( (int) ( $_GET['id'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	if ( ! $o || (int) $o->customer_id !== $uid ) {
@@ -681,6 +729,7 @@ function c1904_app_screen_track() {
 }
 
 function c1904_app_screen_orders() {
+	c1904_co_expire_unpaid();
 	$uid  = get_current_user_id();
 	$rows = array_values( array_filter( c1904_co_my_orders( $uid ), fn( $o ) => 'VOID' !== $o->status || 'Not paid' !== $o->void_reason ) );
 	c1904_side_switch( 'cafe' );
@@ -701,6 +750,7 @@ function c1904_app_screen_orders() {
 
 /** Banner for the cafe home: orders in progress, or the order-now invitation. */
 function c1904_co_home_banner() {
+	c1904_co_expire_unpaid();
 	$uid    = get_current_user_id();
 	$active = c1904_co_active_for( $uid );
 	if ( $active ) {
@@ -722,6 +772,7 @@ function c1904_co_home_banner() {
 
 function c1904_co_board() {
 	global $wpdb;
+	c1904_co_expire_unpaid();
 	$t      = c1904_table( 'cafe_orders' );
 	$active = $wpdb->get_results( "SELECT * FROM $t WHERE source = 'ONLINE' AND status = 'OK' AND stage IN ('NEW','PREPARING','READY') ORDER BY FIELD(stage,'READY','NEW','PREPARING'), eta_at, id" ); // phpcs:ignore
 	$on     = c1904_co_on();
@@ -745,6 +796,7 @@ function c1904_co_board() {
 			</header>
 			<ul><?php foreach ( c1904_cafe_lines( $o ) as $l ) : ?><li><b><?php echo (int) $l['qty']; ?>×</b> <?php echo esc_html( $l['name'] ); ?></li><?php endforeach; ?></ul>
 			<?php if ( $o->note ) : ?><p class="co-job__note"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><?php echo esc_html( $o->note ); ?></p><?php endif; ?>
+			<form method="post" class="co-job__staffnote" data-busy><?php echo c1904_s_nonce( 'cafe_online_note' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="text" name="staff_note" maxlength="250" value="<?php echo esc_attr( $o->staff_note ?? '' ); ?>" placeholder="Staff note (only the team sees it)" aria-label="Staff note"><button class="ui-btn ui-btn--sm ui-btn--ghost">Save</button></form>
 			<p class="co-job__meta"><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $o->phone ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><?php echo esc_html( $o->phone ); ?></a><span><?php echo esc_html( c1904_naira( $o->amount ) . ' · ' . ( 'WALLET' === $o->payment_method ? 'Wallet' : 'Card, paid' ) ); ?></span></p>
 			<div class="co-job__btns">
 				<?php if ( 'NEW' === $o->stage ) : ?>
@@ -766,6 +818,15 @@ function c1904_co_board() {
 			</form>
 		</article>
 		<?php
+	}
+	if ( $manage ) {
+		$def = array( 'received' => 'Thank you, {name}. Your order is paid and the kitchen has it. Show this order number when you collect.', 'ready' => 'Your order {order} is ready to collect now.', 'cancelled' => 'Sorry about that. The money is back in your 1904 wallet.' );
+		$lab = array( 'received' => 'Order received', 'ready' => 'Order ready', 'cancelled' => 'Order cancelled' );
+		echo '<details class="co-texts"><summary>Email wording</summary><form method="post" data-busy>' . c1904_s_nonce( 'cafe_online_texts' ) . '<p class="ui-fine">The opening line of each email to customers. You can use {name}, {order} and {time}. Leave a box empty for the standard text.</p>'; // phpcs:ignore
+		foreach ( $def as $k => $d ) {
+			echo '<label class="ui-field"><span>' . esc_html( $lab[ $k ] ) . '</span><textarea name="txt_' . esc_attr( $k ) . '" rows="3" maxlength="400" placeholder="' . esc_attr( $d ) . '">' . esc_textarea( get_site_option( 'c1904_cafe_mail_' . $k, '' ) ) . '</textarea></label>'; // phpcs:ignore
+		}
+		echo '<button class="ui-btn ui-btn--sm">Save wording</button></form></details>';
 	}
 	echo '</section>';
 }

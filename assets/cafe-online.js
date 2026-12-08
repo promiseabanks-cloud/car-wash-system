@@ -9,12 +9,14 @@
 	}
 	function save(c) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) {} }
 	function naira(n) { return '₦' + Number(n).toLocaleString('en-NG'); }
+	var dropped = [];
 	function clean(c) {
 		var out = {};
 		if (!D) return out;
 		Object.keys(c).forEach(function (id) {
 			var it = D.items[id], q = parseInt(c[id], 10) || 0;
 			if (it && !it.o && q > 0) out[id] = Math.min(20, q);
+			else if (q > 0) { var nm = it ? it.n : 'An item'; if (dropped.indexOf(nm) < 0) dropped.push(nm); }
 		});
 		return out;
 	}
@@ -102,7 +104,21 @@
 		if (!D) return;
 		var c = clean(load()); save(c);
 		renderSteps(c); renderCheckout(c); tagItems();
+		var nt = document.querySelector('[data-co-notice]');
+		if (nt && dropped.length) { nt.textContent = dropped.join(', ') + (dropped.length === 1 ? ' is' : ' are') + ' not available right now, so we took ' + (dropped.length === 1 ? 'it' : 'them') + ' out of your basket.'; nt.hidden = false; }
 	}
+
+	/* ---- Order again: refill the basket from a past order ---- */
+	document.addEventListener('click', function (e) {
+		var b = e.target.closest && e.target.closest('[data-co-again]');
+		if (!b) return;
+		try {
+			var add = JSON.parse(b.getAttribute('data-co-again')), c = load();
+			Object.keys(add).forEach(function (id) { c[id] = Math.min(20, (c[id] || 0) + add[id]); });
+			save(c);
+		} catch (x) {}
+		location.href = b.getAttribute('data-href');
+	});
 
 	// A placed order (wallet) or a return from Paystack empties the basket.
 	if (/[?&]tab=track/.test(location.search) && /[?&](new=1|reference=|trxref=)/.test(location.search)) { try { localStorage.removeItem(KEY); } catch (e) {} }
