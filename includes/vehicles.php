@@ -10,13 +10,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 
 function c1904_vehicle_types() {
-	return array( 'Sedan', 'SUV', 'Bus', 'Truck' );
+	return array( 'Sedan', 'SUV', 'SUV plus', 'Bus', 'Truck' );
 }
 
 function c1904_vehicle_blurb( $type ) {
 	$b = array(
 		'Sedan' => 'Cars, hatchbacks, coupes',
 		'SUV'   => 'SUVs, jeeps, pickups, minivans',
+		'SUV plus' => 'Bigger than an SUV, not a truck',
 		'Bus'   => 'Vans, buses, coaches',
 		'Truck' => 'Lorries, tippers, trailers',
 	);
@@ -140,7 +141,7 @@ function c1904_row_items( $row ) {
 }
 
 function c1904_items_label( $items ) {
-	return implode( ' + ', array_map( fn( $i ) => preg_replace( array( '/ · (Sedan|SUV|Bus|Truck|Bus or truck)$/', '/^Rugs? · /' ), '', $i['name'] ), $items ) );
+	return implode( ' + ', array_map( fn( $i ) => preg_replace( array( '/ · (Sedan|SUV plus|SUV|Bus|Truck|Bus or truck)$/', '/^Rugs? · /' ), '', $i['name'] ), $items ) );
 }
 
 /** Estimated total for a booking: fixed prices plus "from" prices for ranges. */

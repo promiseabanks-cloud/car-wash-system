@@ -51,6 +51,7 @@ function c1904_icon( $name, $class = '' ) {
 		'rug'      => '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h8M5 4 3.5 2.5M19 4l1.5-1.5M5 20l-1.5 1.5M19 20l1.5 1.5"/>',
 		'Sedan'    => '<path d="M2.5 15.5v-2.8c0-.7.5-1.3 1.2-1.5L7 10.5l2.8-3h6.4l3.3 3.6c1.2.2 2 1.2 2 2.4v2"/><path d="M2.5 15.5h19"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/>',
 		'SUV'      => '<path d="M2.5 16V10.5l2-4.5h12l3 4.5 2 1V16"/><path d="M2.5 16h19M4.5 10.5h15"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M11 6v4.5"/>',
+		'SUV plus' => '<path d="M1.8 16.5V9.5l1.8-4h13.2l3.4 4 1.8 1V16.5"/><path d="M1.8 16.5h20.4M3.6 9.5h16.6M5 3.2h11M8.5 5.5v4M13 5.5v4"/><circle cx="6.5" cy="17" r="2.1"/><circle cx="17.5" cy="17" r="2.1"/>',
 		'Bus'      => '<rect x="2.5" y="5" width="19" height="11" rx="2"/><path d="M2.5 10.5h19M7 5v5.5M12 5v5.5M17 5v5.5"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="17.5" cy="17" r="1.8"/>',
 		'Truck'    => '<path d="M2.5 6h11v10h-11zM13.5 9.5h4l3 3.5V16h-7"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
 	);
@@ -180,7 +181,7 @@ function c1904_service_picker( $vehicle, $selected = array(), $agreed = array(),
 			$on   = $fits && in_array( $m['id'], $selected, true );
 			$name = $rugs ? $m['tier'] : $m['name'];
 			?>
-			<label class="ui-service" data-fits="<?php echo esc_attr( $rugs ? 'all' : implode( ' ', $m['fits'] ) ); ?>" data-price="<?php echo (int) $m['price']; ?>" data-max="<?php echo (int) $m['max']; ?>" <?php echo $fits ? '' : 'hidden'; ?>>
+			<label class="ui-service" data-fits="<?php echo esc_attr( $rugs ? 'all' : implode( ' ', array_map( fn( $f ) => str_replace( ' ', '_', $f ), $m['fits'] ) ) ); ?>" data-price="<?php echo (int) $m['price']; ?>" data-max="<?php echo (int) $m['max']; ?>" <?php echo $fits ? '' : 'hidden'; ?>>
 				<input type="checkbox" name="wash_type_ids[]" value="<?php echo (int) $m['id']; ?>" <?php checked( $on ); ?> <?php disabled( ! $fits ); ?>>
 				<span class="ui-service__body">
 					<span class="ui-service__tick"><?php echo c1904_icon( 'check' ); // phpcs:ignore ?></span>

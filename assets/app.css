@@ -1324,3 +1324,14 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 .fin-note{padding:10px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
 @media (min-width:900px){.fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fin-grid>.ui-sec{margin-top:24px}}
 @media (min-width:900px){.fin-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}.fin-stats .ui-stat--hero{grid-column:span 4!important}}
+
+/* 0.18.0: five vehicle tiles (Sedan, SUV, SUV plus, Bus, Truck) and wash editing */
+.ui-types{grid-template-columns:repeat(5,1fr);gap:6px}
+.ui-types .ui-type>span{padding-left:2px;padding-right:2px}
+.ui-types .ui-type b{white-space:nowrap}
+.ui-log--edit [data-clear],.ui-log--edit .ui-lookup>.ui-search,.ui-log--edit [data-results]{display:none!important}
+.ui-editnote{margin:0 0 12px}
+.ui-wash__edit{display:flex;gap:8px;margin:10px 0 0}
+.ui-wash__edit .ui-btn{flex:1;text-align:center}
+.ui-wash__trail{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.ui-wash__trail b{color:var(--ink);font-weight:600}

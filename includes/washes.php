@@ -315,3 +315,5 @@ function c1904_pick_items( array $in, $vehicle, $agreed, $need_amounts ) {
 	}
 	return c1904_resolve_items( $ids, $agreed, $need_amounts );
 }
+
+require_once C1904_DIR . 'includes/wash-edit.php';

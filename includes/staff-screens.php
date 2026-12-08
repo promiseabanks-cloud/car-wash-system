@@ -54,6 +54,33 @@ function c1904_staff_screen_log() {
 		'booking_id'     => 0,
 	);
 	$ids     = array();
+	// Edit mode (0.18.0): ?edit=<wash id> opens the form filled in with that wash.
+	$edit = isset( $_GET['edit'] ) ? c1904_get_wash( (int) $_GET['edit'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( $edit && ! c1904_can_edit_wash( $edit ) ) {
+		c1904_flash( 'You can only edit washes you logged yourself today. Ask a manager for older ones.', 'error' );
+		$edit = null;
+	}
+	$e_agreed = array();
+	$e_washer = 0;
+	if ( $edit ) {
+		$booking = null;
+		foreach ( array( 'client_name', 'client_phone', 'make', 'model', 'year', 'color', 'plate', 'vehicle_type', 'time_of_day', 'payment_method' ) as $k ) {
+			$v[ $k ] = (string) $edit->$k;
+		}
+		$v['customer_id'] = (int) $edit->customer_id;
+		$v['booking_id']  = 0;
+		if ( ! c1904_clean_vehicle( $v['vehicle_type'] ) ) {
+			$v['vehicle_type'] = c1904_guess_vehicle( $edit->make, $edit->model );
+		}
+		$items = c1904_row_items( $edit );
+		$ids   = array_column( $items, 'id' );
+		foreach ( $items as $it ) {
+			if ( ! empty( $it['range'] ) ) {
+				$e_agreed[ (int) $it['id'] ] = (int) $it['amount'];
+			}
+		}
+		$e_washer = (int) $edit->washer_id;
+	}
 	if ( $booking && 'BOOKED' === $booking->status ) {
 		$u   = get_userdata( $booking->user_id );
 		$v   = array_merge(
@@ -82,14 +109,23 @@ function c1904_staff_screen_log() {
 	}
 	$agreed   = array_map( 'sanitize_text_field', (array) ( $posted['amounts'] ?? array() ) );
 	$remark   = isset( $posted['remark'] ) ? sanitize_textarea_field( $posted['remark'] ) : '';
+	if ( $edit && ! $posted ) {
+		$agreed = $e_agreed;
+		$remark = (string) $edit->remark;
+	}
+	$credit = ( $edit && 'WALLET' === $edit->payment_method ) ? (int) $edit->amount : 0;
 	$customer = $v['customer_id'] ? c1904_customer_summary( (int) $v['customer_id'] ) : null;
 	$me       = wp_get_current_user();
-	if ( ! $v['booking_id'] && ! $posted ) {
+	if ( ! $v['booking_id'] && ! $posted && ! $edit ) {
 		c1904_hello( $me, c1904_role_label( $me ) );
 	}
 	?>
-	<form method="post" class="ui-form ui-log" id="c1904-log" autocomplete="off" data-log data-busy>
-		<?php echo c1904_s_nonce( 'log_wash' ); // phpcs:ignore ?>
+	<form method="post" class="ui-form ui-log<?php echo $edit ? ' ui-log--edit' : ''; ?>" id="c1904-log" autocomplete="off" data-log data-busy<?php echo $edit ? ' data-credit="' . (int) $credit . '"' : ''; ?>>
+		<?php echo c1904_s_nonce( $edit ? 'edit_wash' : 'log_wash' ); // phpcs:ignore ?>
+		<?php if ( $edit ) : ?>
+			<input type="hidden" name="wash_id" value="<?php echo (int) $edit->id; ?>">
+			<p class="ui-note ui-editnote"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?>Editing the wash for <?php echo esc_html( $edit->plate ); ?> (<?php echo esc_html( mysql2date( 'D j M, g:i a', $edit->created_at ) ); ?>). The change is recorded with your name.<?php echo $credit ? ' This wash was paid from the customer wallet; the wallet is adjusted by the difference.' : ''; ?> <a href="<?php echo esc_url( c1904_staff_link( 'today' ) ); ?>">Cancel</a></p>
+		<?php endif; ?>
 		<input type="hidden" name="booking_id" value="<?php echo (int) $v['booking_id']; ?>">
 		<input type="hidden" name="customer_id" value="<?php echo (int) $v['customer_id']; ?>" data-customer-id>
 		<?php if ( $v['booking_id'] ) : ?>
@@ -120,7 +156,7 @@ function c1904_staff_screen_log() {
 		<section class="ui-step">
 			<h3><span>2</span>Car</h3>
 			<?php echo c1904_car_fields( $v, array( 'color_required' => true ) ); // phpcs:ignore ?>
-			<label class="ui-check" data-save-car <?php echo $customer ? '' : 'hidden'; ?>><input type="checkbox" name="save_car" value="1" <?php checked( ! empty( $posted['save_car'] ) || ! $posted ); ?>><span>Save this car to the customer's garage if it is new</span></label>
+			<label class="ui-check" data-save-car <?php echo $customer && ! $edit ? '' : 'hidden'; ?>><input type="checkbox" name="save_car" value="1" <?php checked( ! empty( $posted['save_car'] ) || ! $posted ); ?>><span>Save this car to the customer's garage if it is new</span></label>
 		</section>
 
 		<section class="ui-step">
@@ -131,7 +167,7 @@ function c1904_staff_screen_log() {
 		<section class="ui-step">
 			<h3><span>4</span>Washer</h3>
 			<?php if ( c1904_has_washers() ) : ?>
-				<label class="ui-field"><span>Who washed the car?</span><select name="washer_id" required><?php echo c1904_washer_options( (int) ( $posted['washer_id'] ?? 0 ) ); // phpcs:ignore ?></select></label>
+				<label class="ui-field"><span>Who washed the car?</span><select name="washer_id" required><?php echo c1904_washer_options( (int) ( $posted['washer_id'] ?? $e_washer ) ); // phpcs:ignore ?><?php echo $edit && $e_washer && ! c1904_washer_is_listed( $e_washer ) ? '<option value="' . (int) $e_washer . '" selected>' . esc_html( $edit->washer_name ) . ' (removed)</option>' : ''; // phpcs:ignore ?></select></label>
 			<?php else : ?>
 				<input type="hidden" name="washer_id" value="">
 				<p class="ui-fine"><?php echo current_user_can( 'c1904_manage' ) ? 'No washers on the list yet. Add them under <b>More &rarr; Washers</b>, then you can pick who washed each car.' : 'No washers on the list yet. Ask a manager to add washers under More.'; // phpcs:ignore ?></p>
@@ -160,7 +196,7 @@ function c1904_staff_screen_log() {
 
 		<div class="ui-dock" data-dock>
 			<div class="ui-dock__sum"><small data-sum-count>Pick a service</small><b data-sum>₦0</b></div>
-			<button class="ui-btn" type="submit">Save wash</button>
+			<button class="ui-btn" type="submit"><?php echo $edit ? 'Save changes' : 'Save wash'; ?></button>
 		</div>
 	</form>
 	<?php
@@ -183,6 +219,7 @@ function c1904_staff_stats( $rows ) {
 
 function c1904_staff_wash_cards( $rows ) {
 	$manage = current_user_can( 'c1904_manage' );
+	$trail  = c1904_wash_edits_for( wp_list_pluck( (array) $rows, 'id' ) );
 	echo '<div class="ui-list">';
 	if ( ! $rows ) {
 		echo c1904_empty( 'drop', 'No washes yet', 'Logged washes show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">Log a wash</a>' ); // phpcs:ignore
@@ -214,6 +251,16 @@ function c1904_staff_wash_cards( $rows ) {
 					<label class="ui-field"><span>Remark <small>optional</small></span><textarea name="remark" rows="2" placeholder="Closing remark, what you observed, anything to escalate…" maxlength="1000"><?php echo esc_textarea( $rem ); ?></textarea></label>
 					<button class="ui-btn ui-btn--sm ui-btn--ghost"><?php echo '' !== trim( $rem ) ? 'Update remark' : 'Add remark'; ?></button>
 				</form>
+			<?php endif; ?>
+			<?php if ( c1904_can_edit_wash( $w ) ) : ?>
+				<p class="ui-wash__edit"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="<?php echo esc_url( c1904_staff_link( 'log', array( 'edit' => (int) $w->id ) ) ); ?>"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?>Edit this wash</a></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $trail[ (int) $w->id ] ) ) : $last = $trail[ (int) $w->id ][0]; ?>
+				<p class="ui-wash__trail"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?> Edited <?php echo count( $trail[ (int) $w->id ] ) > 1 ? count( $trail[ (int) $w->id ] ) . ' times' : 'once'; ?>, last by <b><?php echo esc_html( $last->editor_name ); ?></b> on <?php echo esc_html( mysql2date( 'j M, g:i a', $last->created_at ) ); ?>.
+				<?php if ( $manage ) : foreach ( $trail[ (int) $w->id ] as $t ) : ?>
+					<br><b><?php echo esc_html( $t->editor_name ); ?></b> · <?php echo esc_html( mysql2date( 'j M g:i a', $t->created_at ) ); ?>:
+					<?php foreach ( (array) json_decode( $t->changes, true ) as $c ) : ?><?php echo esc_html( $c[0] . ' ' . $c[1] . ' → ' . $c[2] ); ?>; <?php endforeach; ?>
+				<?php endforeach; endif; ?></p>
 			<?php endif; ?>
 			<?php if ( $manage && ! $void ) : ?>
 				<form method="post" class="ui-voidform" data-void>

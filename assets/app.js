@@ -328,7 +328,7 @@
       $('[data-tier]', box).textContent = veh + ' prices';
       $$('[data-tier-icon]', box).forEach(function (i) { i.hidden = i.getAttribute('data-tier-icon') !== veh; });
       $$('.ui-service', box).forEach(function (s) {
-        var fits = s.getAttribute('data-fits'); var ok = fits === 'all' || (' ' + fits + ' ').indexOf(' ' + veh + ' ') > -1;
+        var fits = s.getAttribute('data-fits'); var ok = fits === 'all' || (' ' + fits + ' ').indexOf(' ' + veh.replace(/ /g, '_') + ' ') > -1;
         var cb = $('input[type=checkbox]', s);
         s.hidden = !ok; cb.disabled = !ok; if (!ok) cb.checked = false;
       });
@@ -589,11 +589,12 @@
       if (!walletRadio) return;
       var has = idField.value && idField.value !== '0';
       var price = lastSum;
+      var credit = +log.getAttribute('data-credit') || 0; // Edit mode: what this wash already took from the wallet.
       if (!has) { walletRadio.disabled = true; walletRadio.checked = false; hint.textContent = 'Wallet works once you pick a registered customer above.'; return; }
-      if (price && balance !== null && price > balance) {
+      if (price && balance !== null && price > balance + credit) {
         walletRadio.checked = false; walletRadio.disabled = true;
-        hint.textContent = 'Wallet has ' + naira(balance) + ', not enough for ' + naira(price) + '. Top up first or pick another payment.';
-      } else { walletRadio.disabled = false; hint.textContent = 'Wallet balance: ' + naira(balance); }
+        hint.textContent = 'Wallet has ' + naira(balance + credit) + ', not enough for ' + naira(price) + '. Top up first or pick another payment.';
+      } else { walletRadio.disabled = false; hint.textContent = 'Wallet balance: ' + naira(balance) + (credit ? ' (plus ' + naira(credit) + ' already taken for this wash)' : ''); }
     }
     log.addEventListener('c1904:total', function (e) { lastSum = e.detail.sum; checkWallet(); });
 

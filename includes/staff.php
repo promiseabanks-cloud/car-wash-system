@@ -58,6 +58,15 @@ function c1904_staff_handle_post() {
 			c1904_redirect_with( c1904_staff_link( 'today' ), sprintf( 'Saved: %s %s · %s · %s. Alert sent.', $w->make, $w->plate, c1904_naira( $w->amount ), c1904_label( c1904_payment_labels(), $w->payment_method ) ) );
 			break;
 
+		case 'edit_wash':
+			$r = c1904_update_wash( (int) ( $post['wash_id'] ?? 0 ), $post, $me );
+			if ( is_wp_error( $r ) ) {
+				c1904_flash( $r->get_error_message(), 'error' ); // Keep the form filled in.
+				return;
+			}
+			c1904_redirect_with( c1904_staff_link( 'today' ), 'Wash updated. The change is on record.' );
+			break;
+
 		case 'void_wash':
 			if ( ! current_user_can( 'c1904_manage' ) ) {
 				return;
