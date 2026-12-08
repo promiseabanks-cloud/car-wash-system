@@ -92,17 +92,28 @@
 			row.appendChild(img); row.appendChild(body); row.appendChild(end); list.appendChild(row);
 		});
 		renderSteps(c);
-		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(t.t); });
+		var fr = form.querySelector('[name=fulfil]:checked') || form.querySelector('[name=fulfil][type=hidden]');
+		var deliver = !!(fr && fr.value === 'DELIVERY');
+		form.setAttribute('data-fulfil', deliver ? 'delivery' : 'pickup');
+		var zsel = form.querySelector('[data-co-zone]'), zone = null;
+		if (deliver && zsel && D.zones) D.zones.forEach(function (z) { if (z.id === zsel.value) zone = z; });
+		var fee = zone ? zone.f : 0, grand = t.t + fee;
+		var zn = form.querySelector('[data-co-zone-name]'); if (zn) zn.textContent = zone ? zone.n + ': delivery ' + naira(zone.f) + '.' : 'Pick your area below.';
+		var sub = form.querySelector('[data-co-sub]'); if (sub) sub.textContent = naira(t.t);
+		var fe = form.querySelector('[data-co-fee]'); if (fe) fe.textContent = zone ? naira(zone.f) : 'Choose area';
+		var ar = form.querySelector('[data-co-arrive]'); if (ar) ar.textContent = t.eta + (zone ? zone.m : 25);
+		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(grand); });
 		var eta = form.querySelector('[data-co-eta]'); if (eta) eta.textContent = t.eta;
 		var kind = form.querySelector('[data-co-kind]'); if (kind) kind.textContent = t.made ? 'Made to order' : 'Ready now';
 		form.querySelector('[data-co-cart]').value = JSON.stringify(c);
 		var bal = parseInt(form.getAttribute('data-bal') || '-1', 10);
 		var go = form.querySelector('[data-co-go]'); var pay = (form.querySelector('[name=pay]:checked') || {}).value;
-		go.textContent = 'Place order · ' + naira(t.t);
+		go.textContent = (deliver ? 'Order delivery' : 'Place order') + ' \u00B7 ' + naira(grand);
+		go.disabled = deliver && !zone; go.title = go.disabled ? 'Choose your delivery area first' : '';
 		var short = false, wallet = form.querySelector('[data-co-pay=WALLET]');
-		if (wallet && wallet.checked && bal >= 0 && bal < t.t) short = true;
-		var s = form.querySelector('[data-co-short]'); if (s) s.hidden = !(bal >= 0 && bal < t.t);
-		var af = form.querySelector('[data-co-after]'); if (af) { af.hidden = !(bal >= t.t); af.textContent = ' \u00B7 ' + naira(Math.max(0, bal - t.t)) + ' left after this order'; }
+		if (wallet && wallet.checked && bal >= 0 && bal < grand) short = true;
+		var s = form.querySelector('[data-co-short]'); if (s) s.hidden = !(bal >= 0 && bal < grand);
+		var af = form.querySelector('[data-co-after]'); if (af) { af.hidden = !(bal >= grand); af.textContent = ' \u00B7 ' + naira(Math.max(0, bal - grand)) + ' left after this order'; }
 		go.hidden = short; var tu = document.querySelector('[data-co-topup]'); if (tu) tu.hidden = !short;
 	}
 
@@ -136,7 +147,7 @@
 			var m = form.querySelector('.co-pay__body small');
 			var txt = m ? m.textContent : '';
 			var mm = /₦([\d,]+)/.exec(txt); form.setAttribute('data-bal', mm ? mm[1].replace(/,/g, '') : '-1');
-			form.querySelectorAll('[name=pay]').forEach(function (r) { r.addEventListener('change', renderAll); });
+			form.querySelectorAll('[name=pay],[name=fulfil],[data-co-zone]').forEach(function (r) { r.addEventListener('change', renderAll); });
 			var rider = form.querySelector('[data-co-rider]');
 			form.querySelectorAll('[name=collector]').forEach(function (r) {
 				r.addEventListener('change', function () { if (rider) rider.hidden = r.value !== 'DISPATCH' || !r.checked; });
