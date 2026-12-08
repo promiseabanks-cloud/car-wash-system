@@ -198,6 +198,62 @@ function c1904_install() {
 		) $c;"
 	);
 
+	// v11: payroll: pay profiles, monthly salary runs and their lines.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_profiles' ) . " (
+		user_id bigint(20) unsigned NOT NULL,
+		pay_type varchar(10) NOT NULL DEFAULT 'fixed',
+		salary bigint(20) NOT NULL DEFAULT 0,
+		start_date date NOT NULL,
+		bank_name varchar(80) NOT NULL DEFAULT '',
+		account_no varchar(20) NOT NULL DEFAULT '',
+		account_name varchar(120) NOT NULL DEFAULT '',
+		updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		updated_at datetime NOT NULL,
+		PRIMARY KEY  (user_id)
+		) $c;"
+	);
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_runs' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		period char(7) NOT NULL,
+		status varchar(10) NOT NULL DEFAULT 'DRAFT',
+		total bigint(20) NOT NULL DEFAULT 0,
+		note varchar(255) NOT NULL DEFAULT '',
+		created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		created_at datetime NOT NULL,
+		submitted_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		submitted_at datetime NULL,
+		approved_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		approved_at datetime NULL,
+		paid_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		paid_at datetime NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY period (period)
+		) $c;"
+	);
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_lines' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		run_id bigint(20) unsigned NOT NULL,
+		user_id bigint(20) unsigned NOT NULL,
+		name varchar(120) NOT NULL,
+		role varchar(30) NOT NULL DEFAULT '',
+		base bigint(20) NOT NULL DEFAULT 0,
+		days_worked int(11) NOT NULL DEFAULT 0,
+		days_in_month int(11) NOT NULL DEFAULT 0,
+		earned bigint(20) NOT NULL DEFAULT 0,
+		adjust bigint(20) NOT NULL DEFAULT 0,
+		adjust_note varchar(255) NOT NULL DEFAULT '',
+		net bigint(20) NOT NULL DEFAULT 0,
+		bank_name varchar(80) NOT NULL DEFAULT '',
+		account_no varchar(20) NOT NULL DEFAULT '',
+		account_name varchar(120) NOT NULL DEFAULT '',
+		PRIMARY KEY  (id),
+		KEY run_id (run_id)
+		) $c;"
+	);
+
 	// v5: private staff reports, read only by the CEO and super admins.
 	dbDelta(
 		'CREATE TABLE ' . c1904_table( 'concerns' ) . " (

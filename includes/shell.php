@@ -206,6 +206,10 @@ function c1904_shell() {
 			'fin_today'    => 'Finance desk',
 			'fin_pnl'      => 'Profit and loss',
 			'fin_audit'    => 'Audit trail',
+			'fin_payroll'  => 'Payroll',
+			'fin_run'      => 'Salary run',
+			'fin_profile'  => 'Pay profile',
+			'fin_payslip'  => 'Payslip',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -273,6 +277,12 @@ function c1904_shell() {
 					unset( $s['nav']['expenses'] );
 				}
 			}
+			if ( in_array( $screen, array( 'fin_run', 'fin_profile' ), true ) ) {
+				$s['back'] = c1904_staff_link( 'fin_payroll' );
+			}
+			if ( 'fin_payslip' === $screen ) {
+				$s['back'] = c1904_staff_link( 'fin_run', array( 'run' => (int) ( $_GET['run'] ?? 0 ) ) ); // phpcs:ignore
+			}
 			if ( 'expense' === $screen ) {
 				$s['back'] = c1904_staff_link( 'expenses' );
 			}
@@ -294,6 +304,9 @@ function c1904_shell() {
 		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
 		if ( $s['cafe'] ) {
 			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu' )[ $screen ] ?? $screen;
+		}
+		if ( in_array( $screen, array( 'fin_run', 'fin_profile', 'fin_payslip' ), true ) ) {
+			$s['tab'] = 'fin_payroll';
 		}
 		$s['render'] = 'c1904_staff_screen_' . $screen;
 		return $s;

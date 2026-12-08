@@ -170,6 +170,7 @@ function c1904_fin_nav() {
 	$n = array(
 		'fin_today' => array( 'Today', 'chart' ),
 		'fin_pnl'   => array( 'Profit', 'spark' ),
+		'fin_payroll' => array( 'Payroll', 'wallet' ),
 	);
 	if ( current_user_can( 'c1904_ceo' ) || current_user_can( 'c1904_cfo' ) ) {
 		$n['fin_audit'] = array( 'Audit', 'lock' );
