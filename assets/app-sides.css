@@ -313,3 +313,19 @@ body.ui--app.ui--bare{background:#141210}
 .ui--app.ui--bare .ui-welcome__card .ui-btn:not(.ui-btn--ghost){background:#fff;color:#14181F!important}
 .ui--app.ui--bare .ui-welcome__card input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #2A2621 inset}
 .ui--app.ui--bare .ui-welcome__card .ui-pass__eye,.ui--app.ui--bare .ui-welcome__card .ui-fine a{color:#FFD9A8!important}
+
+/* Keep text readable: the wallpaper softens and blurs behind words and boxes */
+.ui--app.ui--bare .ui-scene--backdrop::before{opacity:.1}
+.sd-welcome .ui-welcome__hero{isolation:isolate}
+.sd-welcome .ui-welcome__hero::before,.sd-pick__head::before{content:"";position:absolute;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(20,18,16,.92) 55%,rgba(20,18,16,0));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);-webkit-mask-image:radial-gradient(closest-side,#000 60%,transparent);mask-image:radial-gradient(closest-side,#000 60%,transparent)}
+.sd-welcome .ui-welcome__hero::before{left:-8%;right:-8%;bottom:-4%;height:82%}
+.sd-pick__head{position:relative;isolation:isolate}
+.sd-pick__head::before{inset:-40px -16px}
+.sd-pick,.sd-welcome{overflow-x:clip}
+@media (min-width:760px){.sd-pick__head::before{inset:-50px -60px}}
+.sd-xp__i{background:rgba(26,23,20,.78);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.ui--app.ui--bare .ui-welcome__card{background:rgba(24,21,18,.86)!important;-webkit-backdrop-filter:blur(22px) saturate(1.2);backdrop-filter:blur(22px) saturate(1.2)}
+.ui--app.ui--bare .ui-welcome__site,.sd-pick__foot{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ui--app.ui--bare .ui-welcome__site{background:rgba(26,23,20,.7)}
+.sd-pick__foot{justify-self:center;padding:8px 14px;border-radius:999px;background:rgba(26,23,20,.7)}
+@media (min-width:900px){.sd-welcome .ui-welcome__hero::before{left:-60px;right:auto;width:min(760px,90%);bottom:0;height:78%}}
