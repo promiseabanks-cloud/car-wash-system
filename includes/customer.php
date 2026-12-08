@@ -40,7 +40,11 @@ function c1904_customer_handle_post() {
 		wp_set_auth_cookie( $r, true );
 		wp_parse_str( (string) wp_parse_url( $next, PHP_URL_QUERY ), $q );
 		$then = array( 'then' => 'book' === ( $q['tab'] ?? '' ) ? 'book' : '', 'services' => $q['services'] ?? '', 'vehicle' => $q['vehicle'] ?? '' );
-		c1904_redirect_with( c1904_app_link( 'car', array_filter( $then ) ), 'Welcome to 1904! Add your car to get started.' );
+		c1904_set_side_cookie( '' );
+		if ( $then['then'] || in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+			c1904_redirect_with( $then['then'] ? c1904_app_link( 'car', array_filter( $then ) ) : c1904_app_link( (string) $q['tab'] ), 'Welcome to 1904! Your account is ready.' );
+		}
+		c1904_redirect_with( c1904_app_link( 'pick' ), 'Welcome to 1904! Where would you like to start?' );
 	}
 
 	if ( 'login' === $action ) {

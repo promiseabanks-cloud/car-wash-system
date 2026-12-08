@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $s     = c1904_shell();
 $staff = $s['staff'];
 $bare  = empty( $s['nav'] );
+$side  = $staff ? '' : ( $s['side'] ?? '' );
 ob_start();
 call_user_func( $s['render'] );
 $body = ob_get_clean();
@@ -18,7 +19,7 @@ $body = ob_get_clean();
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php wp_head(); ?>
 </head>
-<body class="ui <?php echo $staff ? 'ui--staff' : 'ui--app'; ?> <?php echo $bare ? 'ui--bare' : ''; ?> ui-screen-<?php echo esc_attr( $s['screen'] ); ?>">
+<body class="ui <?php echo $staff ? 'ui--staff' : 'ui--app'; ?> <?php echo $bare ? 'ui--bare' : ''; ?> ui-screen-<?php echo esc_attr( $s['screen'] ); ?><?php echo $side ? ' ui-side-' . esc_attr( $side ) : ''; ?>">
 <div class="ui-app">
 	<?php if ( ! $bare ) : ?>
 		<?php
@@ -30,13 +31,21 @@ $body = ob_get_clean();
 			);
 			$line     = 'Premium Car <em>Care.</em>';
 		} else {
-			$next  = c1904_upcoming_bookings( get_current_user_id() );
-			$next  = $next ? reset( $next ) : null;
-			$facts = array(
-				array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
-				array( $next ? ( c1904_today() === $next->booking_date ? 'Today' : mysql2date( 'D j M', $next->booking_date ) ) : 'None yet', 'next wash' ),
-			);
-			$line  = 'Book. Drive in. <em>Shine.</em>';
+			if ( 'cafe' === $side ) {
+				$facts = array(
+					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
+					array( c1904_customer_code( get_current_user_id() ), 'your customer ID' ),
+				);
+				$line  = 'Order. Sit. <em>Sip.</em>';
+			} else {
+				$next  = c1904_upcoming_bookings( get_current_user_id() );
+				$next  = $next ? reset( $next ) : null;
+				$facts = array(
+					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
+					array( $next ? ( c1904_today() === $next->booking_date ? 'Today' : mysql2date( 'D j M', $next->booking_date ) ) : 'None yet', 'next wash' ),
+				);
+				$line  = 'Book. Drive in. <em>Shine.</em>';
+			}
 		}
 		?>
 		<aside class="ui-scene <?php echo $staff ? '' : 'ui-scene--app'; ?>" aria-hidden="true">
@@ -45,7 +54,7 @@ $body = ob_get_clean();
 			<div class="ui-scene__drops"><?php echo str_repeat( '<i></i>', 7 ); // phpcs:ignore ?></div>
 			<div class="ui-scene__bubbles" data-scene-bubbles></div>
 			<div class="ui-scene__inner">
-				<p class="ui-scene__kicker"><span></span>1904 Car Wash · Ifako-Ijaiye</p>
+				<p class="ui-scene__kicker"><?php echo esc_html( ( $staff ? '1904 Car Wash' : c1904_side_name( $side ) ) . ' · Ifako-Ijaiye' ); ?></p>
 				<div class="ui-scene__mid">
 					<b class="ui-scene__clock" data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b>
 					<p class="ui-scene__date"><?php echo esc_html( current_time( 'l j F' ) ); ?></p>
@@ -70,7 +79,7 @@ $body = ob_get_clean();
 	<?php endif; ?>
 	<?php if ( ! $bare ) : ?>
 		<nav class="ui-tabbar ui-tabbar--n<?php echo (int) count( $s['nav'] ); ?>" aria-label="Main">
-			<a class="ui-tabbar__brand" href="<?php echo esc_url( home_url( '/' ) ); ?>"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="36" height="36"><span><?php echo $staff ? '1904 Staff' : '1904 Car Wash'; ?></span></a>
+			<a class="ui-tabbar__brand" href="<?php echo esc_url( home_url( '/' ) ); ?>"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="36" height="36"><span><?php echo esc_html( $staff ? '1904 Staff' : c1904_side_name( $side ) ); ?></span></a>
 			<?php foreach ( $s['nav'] as $k => $n ) : ?>
 				<a class="ui-tabbar__item <?php echo $k === $s['tab'] ? 'is-active' : ''; ?> <?php echo ( $staff && 'log' === $k ) ? 'is-primary' : ''; ?>" href="<?php echo esc_url( $staff ? c1904_staff_link( $k ) : c1904_app_link( $k ) ); ?>" <?php echo $k === $s['tab'] ? 'aria-current="page"' : ''; ?>>
 					<?php echo c1904_icon( $n[1] ); // phpcs:ignore ?><span><?php echo esc_html( $n[0] ); ?></span>
