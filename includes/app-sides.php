@@ -530,6 +530,10 @@ function c1904_app_screen_menu() {
 
 /** Co-working: plans, what is included and how to start. */
 function c1904_app_screen_desk() {
+	if ( function_exists( 'c1904_desk_app' ) ) {
+		c1904_desk_app(); // Booking and membership (cafe-desks.php).
+		return;
+	}
 	$plans = c1904_desk_plans();
 	$name  = c1904_first_name( wp_get_current_user() );
 	?>
