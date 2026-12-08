@@ -258,3 +258,29 @@
 .co-ovr{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#5b5147}
 .co-job__btns form:has(.co-codein){display:flex;flex-wrap:wrap;gap:8px 12px;width:100%;align-items:center}
 .co-job__btns .co-codein{flex:1 1 100%;width:100%}
+
+/* Online orders board, tidier cards */
+.co-job{padding:18px 16px 16px;margin:0 0 16px}
+.co-job header{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.co-job header b{font-size:17px;margin-bottom:3px}
+.co-job header small{font-size:13px}
+.co-job ul{margin:0 0 14px;gap:6px}
+.co-job__note{margin:0 0 14px;padding:10px 12px}
+.co-job__staffnote{margin:0 0 14px}
+.co-job__staffnote input{min-height:42px;font-size:14px}
+.co-job__staffnote .ui-btn{min-height:42px}
+.co-job__who{margin:0 0 14px;padding:11px 12px;border-radius:12px;background:var(--soft);line-height:1.4;align-items:flex-start}
+.co-job__who.is-dispatch{background:#FFF3D6}
+.co-job__who .ui-i{margin-top:2px}
+.co-job__meta{align-items:center;margin:0 0 16px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.co-job__meta a{padding:8px 12px;border-radius:999px;background:var(--soft);color:inherit}
+.co-job__pay{display:flex;align-items:baseline;gap:8px}
+.co-job__pay b{font-size:17px;color:var(--ink,#141210)}
+.co-job__pay em{font-style:normal;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#E3F3EA;color:#1B6B43}
+.co-job__btns{gap:10px}
+.co-job__btns .ui-btn{min-height:44px;padding-left:18px;padding-right:18px}
+.co-job__rider{gap:10px}
+.co-job__rider input{min-height:44px}
+.co-job .ui-voidform{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;gap:10px}
+.co-job .ui-voidform input{flex:1;min-width:0;min-height:40px;font-size:14px}
+.co-job .ui-voidform .ui-btn{min-height:40px}

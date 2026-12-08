@@ -1124,7 +1124,7 @@ function c1904_co_board() {
 			<?php else : ?>
 				<p class="co-job__who <?php echo 'DISPATCH' === ( $o->collector ?? '' ) ? 'is-dispatch' : ''; ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?>Collected by: <b><?php echo esc_html( c1904_co_collector_text( $o ) ); ?></b></p>
 			<?php endif; ?>
-			<p class="co-job__meta"><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $o->phone ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><?php echo esc_html( $o->phone ); ?></a><span><?php echo esc_html( c1904_naira( $o->amount ) . ' · ' . ( 'WALLET' === $o->payment_method ? 'Wallet' : 'Card, paid' ) ); ?></span></p>
+			<p class="co-job__meta"><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $o->phone ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><?php echo esc_html( $o->phone ); ?></a><span class="co-job__pay"><b><?php echo esc_html( c1904_naira( $o->amount ) ); ?></b><em><?php echo 'WALLET' === $o->payment_method ? 'Wallet' : 'Card · paid'; ?></em></span></p>
 			<div class="co-job__btns">
 				<?php if ( 'NEW' === $o->stage ) : ?>
 					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="PREPARING"><button class="ui-btn ui-btn--sm">Start preparing</button></form>
