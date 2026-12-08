@@ -130,7 +130,8 @@ add_action(
 	'wp_enqueue_scripts',
 	function () {
 		if ( function_exists( 'c1904_is_shell_site' ) && c1904_is_shell_site() && ! c1904_is_staff_site() ) {
-			wp_enqueue_style( 'c1904-sides', C1904_URL . 'assets/app-sides.css', array( 'c1904-app' ), C1904_VERSION );
+			wp_enqueue_style( 'c1904-sides', C1904_URL . 'assets/app-sides.css', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/app-sides.css' ) ); // File time busts the cache on every design change.
+			wp_enqueue_script( 'c1904-sides', C1904_URL . 'assets/app-sides.js', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/app-sides.js' ), true );
 		}
 	},
 	101
@@ -245,16 +246,122 @@ function c1904_side_art( $side ) {
 	return '<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" class="sd-art__bg"/><g class="sd-art__foam"><circle cx="36" cy="44" r="7"/><circle cx="50" cy="36" r="9"/><circle cx="68" cy="38" r="7"/><circle cx="82" cy="46" r="6"/></g><path class="sd-art__car" d="M24 78v-8l6-14h60l6 14v8z"/><path class="sd-art__glass" d="M36 64l4-8h40l4 8z"/><circle class="sd-art__wheel" cx="40" cy="80" r="7"/><circle class="sd-art__wheel" cx="80" cy="80" r="7"/></svg>';
 }
 
-/** Cafe home: greeting, wallet, order-ahead status, today's hours, menu highlights, desks. */
+/** Food doodles for the cafe side: the menu uses them wherever an item has no photo. */
+function c1904_food_art( $kind ) {
+	$a = array(
+		'wings'  => '<path d="M30 70c-8-8-6-24 6-34s30-12 38-2-2 26-14 34-22 10-30 2z" fill="#FFE2C2"/><path d="M34 64c-4-6-2-16 6-22s20-8 26-2" fill="none" stroke="#C2410C" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M28 72 16 84" stroke="#FFF6E9" stroke-width="7" stroke-linecap="round"/><circle cx="13" cy="80" r="5" fill="#FFF6E9"/><circle cx="20" cy="88" r="5" fill="#FFF6E9"/>',
+		'burger' => '<path d="M18 46c0-16 14-26 32-26s32 10 32 26z" fill="#FFD08A"/><path d="M30 32l3 2M46 28l3 2M60 31l3 2M40 40l3 2M56 39l3 2" stroke="#FFF6E9" stroke-width="3" stroke-linecap="round"/><path d="M14 52c6-6 10 4 16-2s10 4 16-2 10 4 16-2 10 4 16-2 8 2 8 2" fill="none" stroke="#7BD389" stroke-width="7" stroke-linecap="round"/><rect x="16" y="58" width="68" height="12" rx="6" fill="#7A3E1D"/><path d="M18 76h64c0 8-8 12-16 12H34c-8 0-16-4-16-12z" fill="#FFD08A"/>',
+		'stack'  => '<ellipse cx="50" cy="74" rx="34" ry="9" fill="#F2A65A"/><ellipse cx="50" cy="64" rx="32" ry="9" fill="#FFC47A"/><ellipse cx="50" cy="54" rx="30" ry="9" fill="#F2A65A"/><ellipse cx="50" cy="44" rx="28" ry="9" fill="#FFC47A"/><path d="M26 44c4 6 8-2 12 8s6-4 10 2 6-6 10 4 6-8 14-14" fill="none" stroke="#8B3A1A" stroke-width="5" stroke-linecap="round"/><rect x="42" y="30" width="16" height="10" rx="3" fill="#FFF1A8"/>',
+		'fries'  => '<path d="M34 38l-2-22M42 36l-1-24M50 36V14M58 36l1-22M66 38l2-20" stroke="#FFD34D" stroke-width="7" stroke-linecap="round"/><path d="M26 38h48l-6 48H32z" fill="#FF5A4E"/><path d="M34 52c5 6 11 6 16 0s11-6 16 0" fill="none" stroke="#FFF6E9" stroke-width="4" stroke-linecap="round"/>',
+		'sweets' => '<circle cx="50" cy="54" r="30" fill="#F2B16B"/><path d="M22 50c2-14 14-24 28-24s26 10 28 24c-4 6-8 0-12 6s-8-2-12 4-8-4-12 2-8-6-12 0-6-4-8-12z" fill="#FF8FB8"/><circle cx="50" cy="52" r="9" fill="#FFF6E9"/><path d="M34 38l4 2M62 36l-3 3M68 48l-4 1M40 30l1 4M56 30l-2 4" stroke="#FFF6E9" stroke-width="3" stroke-linecap="round"/>',
+		'cup'    => '<path d="M26 40h44v16a22 22 0 0 1-44 0z" fill="#FFF6E9"/><path d="M70 46h6a8 8 0 0 1 0 16h-7" fill="none" stroke="#FFF6E9" stroke-width="5"/><path d="M38 30c-4-6 4-8 0-14M50 30c-4-6 4-8 0-14" fill="none" stroke="#FFF6E9" stroke-width="4" stroke-linecap="round"/><path d="M20 84h60" stroke="#FFF6E9" stroke-width="5" stroke-linecap="round"/>',
+	);
+	return '<svg class="sd-food" viewBox="0 0 100 100" aria-hidden="true">' . ( $a[ $kind ] ?? $a['cup'] ) . '</svg>';
+}
+
+/** Kind, colour and a happy line for a menu section, from its name. */
+function c1904_cat_style( $name, $i = 0 ) {
+	$n = strtolower( $name );
+	$map = array(
+		'wing'    => array( 'wings', '#FF6B4A', 'Saucy, sticky and a little dangerous.' ),
+		'burger'  => array( 'burger', '#F2A900', 'Stacked high. Every one comes with fries.' ),
+		'sandwich' => array( 'burger', '#F2A900', 'Stacked high. Every one comes with fries.' ),
+		'stack'   => array( 'stack', '#E85C8A', 'Golden pancakes and waffles, dripping with syrup.' ),
+		'pancake' => array( 'stack', '#E85C8A', 'Golden pancakes and waffles, dripping with syrup.' ),
+		'fr'      => array( 'fries', '#7C5CE6', 'Fries, loaded right to the edge.' ),
+		'pastr'   => array( 'sweets', '#2E9BD6', 'Warm from the oven. Grab one for the road.' ),
+		'sweet'   => array( 'sweets', '#2E9BD6', 'Warm from the oven. Grab one for the road.' ),
+		'drink'   => array( 'cup', '#2F5D50', 'Something to sip while you stay.' ),
+	);
+	foreach ( $map as $k => $v ) {
+		if ( false !== strpos( $n, $k ) ) {
+			return array( 'kind' => $v[0], 'color' => $v[1], 'line' => $v[2] );
+		}
+	}
+	$c = array( '#FF6B4A', '#F2A900', '#E85C8A', '#7C5CE6', '#2E9BD6', '#2F5D50' );
+	return array( 'kind' => 'cup', 'color' => $c[ $i % 6 ], 'line' => 'Made fresh, right here.' );
+}
+
+/** Photo of an item, or its section's doodle on the section colour. */
+function c1904_dish_face( $it, $st, $class ) {
+	if ( ! empty( $it->photo_url ) ) {
+		return '<span class="' . esc_attr( $class ) . ' has-photo" style="--c:' . esc_attr( $st['color'] ) . '"><img src="' . esc_url( $it->photo_url ) . '" alt="" loading="lazy" decoding="async"></span>';
+	}
+	return '<span class="' . esc_attr( $class ) . '" style="--c:' . esc_attr( $st['color'] ) . '">' . c1904_food_art( $st['kind'] ) . '</span>';
+}
+
+/** Price sticker: price, or "Price soon" while it is being confirmed. */
+function c1904_price_sticker( $it ) {
+	if ( (int) $it->price < 1 ) {
+		return '<span class="sd-sticker is-soon">Price soon</span>';
+	}
+	return '<span class="sd-sticker' . ( $it->sold_out ? ' is-out' : '' ) . '">' . esc_html( $it->sold_out ? 'Sold out' : c1904_naira( $it->price ) ) . '</span>';
+}
+
+/** Cafe home: a happy hello, the wallet, menu sections, favourites, desks and how to find us. */
 function c1904_app_screen_cafe() {
 	$uid   = get_current_user_id();
 	$u     = wp_get_current_user();
-	$items = array_values( array_filter( c1904_cafe_items(), fn( $i ) => ! $i->sold_out && (int) $i->price > 0 ) );
+	$menu  = c1904_cafe_menu();
 	$plans = c1904_desk_plans();
+	$favs  = array();
+	foreach ( $menu as $ci => $m ) {
+		$st = c1904_cat_style( $m['cat']->name, $ci );
+		foreach ( $m['items'] as $it ) {
+			if ( ! $it->sold_out && (int) $it->price > 0 && count( array_filter( $favs, fn( $f ) => $f[1]['kind'] === $st['kind'] ) ) < 2 ) {
+				$favs[] = array( $it, $st );
+			}
+		}
+	}
 	c1904_hello( $u );
 	c1904_side_switch( 'cafe' );
 	c1904_verify_banner();
 	?>
+	<section class="sd-hey sd-pop">
+		<div class="sd-hey__doodles" aria-hidden="true">
+			<span class="sd-float sd-float--a"><?php echo c1904_food_art( 'burger' ); // phpcs:ignore ?></span>
+			<span class="sd-float sd-float--b"><?php echo c1904_food_art( 'sweets' ); // phpcs:ignore ?></span>
+			<span class="sd-float sd-float--c"><?php echo c1904_food_art( 'fries' ); // phpcs:ignore ?></span>
+		</div>
+		<p class="sd-hey__kicker">1904 Cafe · made fresh</p>
+		<h2>Hungry, <?php echo esc_html( c1904_first_name( $u ) ); ?>?</h2>
+		<p class="sd-hey__sub">Wings, burgers, golden stacks, loaded fries and warm pastries.</p>
+		<div class="sd-hey__ctas">
+			<a class="sd-cta sd-cta--main" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">See the menu <?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+			<a class="sd-cta" href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>"><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>Book a desk</a>
+		</div>
+	</section>
+
+	<?php if ( $menu ) : ?>
+		<section class="ui-sec">
+			<div class="ui-sec__head"><h3>What are you craving?</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Full menu</a></div>
+			<div class="sd-crave">
+				<?php foreach ( $menu as $ci => $m ) : $st = c1904_cat_style( $m['cat']->name, $ci ); ?>
+					<a class="sd-crave__tile sd-pop" style="--c:<?php echo esc_attr( $st['color'] ); ?>;--d:<?php echo (int) $ci; ?>" href="<?php echo esc_url( c1904_app_link( 'menu' ) . '#c' . (int) $m['cat']->id ); ?>">
+						<?php echo c1904_food_art( $st['kind'] ); // phpcs:ignore ?>
+						<b><?php echo esc_html( $m['cat']->name ); ?></b>
+						<small><?php echo esc_html( count( $m['items'] ) . ' ' . ( 1 === count( $m['items'] ) ? 'item' : 'items' ) ); ?></small>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		</section>
+	<?php endif; ?>
+
+	<?php if ( $favs ) : ?>
+		<section class="ui-sec">
+			<div class="ui-sec__head"><h3>Crowd favourites</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">See all</a></div>
+			<div class="ui-hscroll sd-dishes">
+				<?php foreach ( array_slice( $favs, 0, 8 ) as $k => $f ) : ?>
+					<a class="sd-dish sd-pop" style="--d:<?php echo (int) $k; ?>" href="<?php echo esc_url( c1904_app_link( 'menu' ) . '#i' . (int) $f[0]->id ); ?>">
+						<?php echo c1904_dish_face( $f[0], $f[1], 'sd-dish__img' ); // phpcs:ignore ?>
+						<?php echo c1904_price_sticker( $f[0] ); // phpcs:ignore ?>
+						<b><?php echo esc_html( $f[0]->name ); ?></b>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		</section>
+	<?php endif; ?>
+
 	<div class="ui-wallet sd-wallet">
 		<div class="ui-wallet__top"><span>Wallet balance</span><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="34" height="34"></div>
 		<b class="ui-wallet__bal" data-count="<?php echo (int) c1904_wallet_balance( $uid ); ?>"><?php echo esc_html( c1904_naira( c1904_wallet_balance( $uid ) ) ); ?></b>
@@ -268,37 +375,20 @@ function c1904_app_screen_cafe() {
 
 	<?php c1904_co_home_banner(); ?>
 
-	<section class="ui-sec">
-		<div class="ui-sec__head"><h3>On the menu</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Full menu</a></div>
-		<?php if ( ! $items ) : ?>
-			<?php echo c1904_empty( 'cup', 'The menu is being written', 'Check back soon, or ask at the counter what is fresh today.' ); // phpcs:ignore ?>
-		<?php else : ?>
-			<div class="ui-hscroll sd-dishes">
-				<?php foreach ( array_slice( $items, 0, 8 ) as $it ) : ?>
-					<a class="sd-dish" href="<?php echo esc_url( c1904_app_link( 'menu' ) . '#i' . (int) $it->id ); ?>">
-						<?php echo c1904_cafe_thumb( $it, 'sd-dish__img' ); // phpcs:ignore ?>
-						<b><?php echo esc_html( $it->name ); ?></b>
-						<small><?php echo esc_html( c1904_naira( $it->price ) ); ?></small>
-					</a>
-				<?php endforeach; ?>
-			</div>
-		<?php endif; ?>
-	</section>
-
 	<?php if ( $plans ) : ?>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3>Work from the cafe</h3><a href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>">Desks</a></div>
-			<a class="sd-deskcta" href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>">
+			<a class="sd-deskcta sd-pop" href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>">
 				<?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>
-				<span><b>Fast Wi-Fi, power and good coffee</b><small><?php echo esc_html( count( $plans ) . ' ways to work here' . ( ! empty( $plans['day']['price'] ) ? ', from ' . c1904_naira( $plans['day']['price'] ) . ' a day' : '' ) ); ?></small></span>
+				<span><b>Fast Wi-Fi, power and good food</b><small><?php echo esc_html( count( $plans ) . ' ways to work here' . ( ! empty( $plans['day']['price'] ) ? ', from ' . c1904_naira( $plans['day']['price'] ) . ' a day' : '' ) ); ?></small></span>
 				<?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?>
 			</a>
 		</section>
 	<?php endif; ?>
 
 	<section class="ui-sec">
-		<div class="ui-sec__head"><h3>Visit</h3></div>
-		<div class="sd-visit">
+		<div class="ui-sec__head"><h3>Come say hi</h3></div>
+		<div class="sd-visit sd-pop">
 			<p><?php echo c1904_icon( 'clock' ); // phpcs:ignore ?><span><b>Open</b><?php echo esc_html( c1904_cafe_hours() ); ?></span></p>
 			<p><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span><b>Where</b><?php echo esc_html( c1904_cafe_address() ); ?>, next to the car wash</span></p>
 			<p><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><span><b>Call</b><a href="<?php echo esc_url( c1904_cafe_phone_link() ); ?>"><?php echo esc_html( c1904_business()['phone'] ); ?></a></span></p>
@@ -307,7 +397,7 @@ function c1904_app_screen_cafe() {
 	<?php
 }
 
-/** The full menu, by category. With online ordering on, priced items get a + button and a basket bar appears. */
+/** The full menu: colourful sections with a doodle, cards with a price sticker. */
 function c1904_app_screen_menu() {
 	$menu = c1904_cafe_menu();
 	if ( ! $menu ) {
@@ -318,32 +408,35 @@ function c1904_app_screen_menu() {
 	if ( $co ) {
 		c1904_co_print_data();
 	}
-	echo '<nav class="sd-cats" aria-label="Menu sections">';
+	echo '<nav class="sd-cats" aria-label="Menu sections" data-menu-cats>';
 	foreach ( $menu as $i => $m ) {
-		echo '<a href="#c' . (int) $m['cat']->id . '" class="' . ( 0 === $i ? 'is-on' : '' ) . '">' . esc_html( $m['cat']->name ) . '</a>';
+		$st = c1904_cat_style( $m['cat']->name, $i );
+		echo '<a href="#c' . (int) $m['cat']->id . '" style="--c:' . esc_attr( $st['color'] ) . '" class="' . ( 0 === $i ? 'is-on' : '' ) . '">' . c1904_food_art( $st['kind'] ) . '<span>' . esc_html( $m['cat']->name ) . '</span></a>'; // phpcs:ignore
 	}
 	echo '</nav>';
 	if ( c1904_co_my_orders( get_current_user_id(), 1 ) ) {
 		echo '<a class="co-orderslink" href="' . esc_url( c1904_app_link( 'orders' ) ) . '">' . c1904_icon( 'receipt' ) . '<span>My orders</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
-	foreach ( $menu as $m ) {
-		echo '<section class="ui-sec sd-menusec" id="c' . (int) $m['cat']->id . '"><div class="ui-sec__head"><h3>' . esc_html( $m['cat']->name ) . '</h3><span>' . count( $m['items'] ) . '</span></div><div class="ui-list">';
-		foreach ( $m['items'] as $it ) {
-			$priced = (int) $it->price > 0; // Items whose price is not confirmed yet show as coming soon.
-			$out    = $priced && $it->sold_out;
-			$end    = $priced ? '<b>' . esc_html( c1904_naira( $it->price ) ) . '</b>' . ( $out ? '<small>Sold out</small>' : '' ) : '<small class="sd-soon">Price coming soon</small>';
-			if ( $co && $priced && ! $out ) {
-				$end .= '<span class="co-step" data-co-step="' . (int) $it->id . '"><button type="button" class="co-step__add" data-co-add aria-label="Add ' . esc_attr( $it->name ) . '">' . c1904_icon( 'plus' ) . '</button></span>'; // phpcs:ignore
+	foreach ( $menu as $i => $m ) {
+		$st = c1904_cat_style( $m['cat']->name, $i );
+		echo '<section class="sd-menusec" id="c' . (int) $m['cat']->id . '" style="--c:' . esc_attr( $st['color'] ) . '" data-menu-sec>';
+		echo '<header class="sd-banner sd-pop"><span class="sd-banner__art">' . c1904_food_art( $st['kind'] ) . '</span><div><h3>' . esc_html( $m['cat']->name ) . '</h3><p>' . esc_html( $st['line'] ) . '</p></div><b class="sd-banner__n">' . count( $m['items'] ) . '</b></header>'; // phpcs:ignore
+		echo '<div class="sd-grid">';
+		foreach ( $m['items'] as $k => $it ) {
+			$soon = (int) $it->price < 1;
+			$step = '';
+			if ( $co && ! $soon && ! $it->sold_out ) { // Online ordering: a + button on every item that can be bought.
+				$step = '<span class="co-step sd-card__step" data-co-step="' . (int) $it->id . '"><button type="button" class="co-step__add" data-co-add aria-label="Add ' . esc_attr( $it->name ) . '">' . c1904_icon( 'plus' ) . '</button></span>';
 			}
-			echo '<div class="ui-item sd-mi' . ( $out ? ' is-out' : '' ) . ( $priced ? '' : ' is-soon' ) . '" id="i' . (int) $it->id . '">' . c1904_cafe_thumb( $it, 'sd-mi__img' ) . '<span class="ui-item__body"><b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . '</span><span class="ui-item__end">' . $end . '</span></div>'; // phpcs:ignore
+			echo '<article class="sd-card sd-mi sd-pop' . ( ! $soon && $it->sold_out ? ' is-out' : '' ) . '" id="i' . (int) $it->id . '" style="--d:' . (int) ( $k % 4 ) . '">' . c1904_dish_face( $it, $st, 'sd-card__img' ) . c1904_price_sticker( $it ) . '<span class="ui-item__body"><b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . '</span>' . $step . '</article>'; // phpcs:ignore
 		}
 		echo '</div></section>';
 	}
 	if ( $co ) {
 		c1904_co_dock();
-		echo '<p class="ui-fine sd-fine">Order ahead and pay from your wallet or by card, then collect at the cafe. You can also order at the counter.</p>';
+		echo '<p class="sd-menufoot">Order ahead and pay from your wallet or by card, then collect at the cafe. You can also order at the counter.</p>';
 	} else {
-		echo '<p class="ui-fine sd-fine">Order at the counter and pay from your wallet with your customer ID. Ordering ahead from the app opens soon.</p>';
+		echo '<p class="sd-menufoot">Order at the counter and pay from your wallet with your customer ID. Ordering ahead from the app opens soon.</p>';
 	}
 }
 
