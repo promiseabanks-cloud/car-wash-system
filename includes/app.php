@@ -39,6 +39,20 @@ function c1904_app_auth_screen( $mode ) {
 				<?php if ( 'register' === $mode ) : ?>
 					<label class="ui-field"><span>Full name</span><input type="text" name="name" required autocomplete="name" value="<?php echo $v( 'name' ); // phpcs:ignore ?>"></label>
 					<label class="ui-field"><span>Phone</span><input type="tel" name="phone" required autocomplete="tel" inputmode="tel" value="<?php echo $v( 'phone' ); // phpcs:ignore ?>" placeholder="0803 000 0000"></label>
+					<fieldset class="sd-svc">
+						<legend>What do you need?</legend>
+						<?php
+						$sv  = sanitize_key( wp_unslash( $_POST['service'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+						$svs = array(
+							'cafe'    => array( 'cup', 'Cafe and co-working', 'Menu, ordering ahead, desks' ),
+							'carwash' => array( 'car', 'Car wash', 'Cafe is included while you wait' ),
+							'both'    => array( 'home', 'Both', 'The whole house' ),
+						);
+						foreach ( $svs as $k => $o ) :
+							?>
+							<label class="sd-svc__opt"><input type="radio" name="service" value="<?php echo esc_attr( $k ); ?>" required <?php checked( $sv, $k ); ?>><span class="sd-svc__body"><?php echo c1904_icon( $o[0] ); // phpcs:ignore ?><span><b><?php echo esc_html( $o[1] ); ?></b><small><?php echo esc_html( $o[2] ); ?></small></span></span></label>
+						<?php endforeach; ?>
+					</fieldset>
 				<?php endif; ?>
 				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="email" inputmode="email" value="<?php echo $v( 'email' ); // phpcs:ignore ?>"></label>
 				<label class="ui-field"><span>Password <?php echo 'register' === $mode ? '<small>8 characters or more</small>' : ''; ?></span>
@@ -46,7 +60,7 @@ function c1904_app_auth_screen( $mode ) {
 				</label>
 				<button class="ui-btn ui-btn--block" type="submit"><?php echo 'register' === $mode ? 'Create my account' : 'Log in'; ?></button>
 			</form>
-			<p class="sd-after"><?php echo 'register' === $mode ? 'Next, you choose where to start: Car Wash or Cafe.' : 'After you log in, choose Car Wash or Cafe.'; ?></p>
+			<p class="sd-after"><?php echo 'register' === $mode ? 'Cafe only? You can add the car wash any time from your account.' : 'After you log in, choose Car Wash or Cafe.'; ?></p>
 			<p class="ui-fine">
 				<?php if ( 'login' === $mode ) : ?>
 					<a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/login/' ) ) ); ?>">Forgot your password?</a> ·
@@ -440,10 +454,14 @@ function c1904_app_screen_me() {
 	</div>
 	<nav class="ui-menu">
 		<a href="<?php echo esc_url( c1904_app_link( 'profile' ) ); ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span>Edit profile, photo, phone and email</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<?php $other = 'cafe' === c1904_app_side() ? 'carwash' : 'cafe'; ?>
-		<a href="<?php echo esc_url( add_query_arg( 'side', $other, home_url( '/' ) ) ); ?>"><?php echo c1904_icon( 'cafe' === $other ? 'cup' : 'car' ); // phpcs:ignore ?><span>Switch to <?php echo esc_html( c1904_side_name( $other ) ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<a href="<?php echo esc_url( c1904_app_link( 'history' ) ); ?>"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><span>Wash history</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Car wash prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php if ( c1904_has_carwash() ) : ?>
+			<?php $other = 'cafe' === c1904_app_side() ? 'carwash' : 'cafe'; ?>
+			<a href="<?php echo esc_url( add_query_arg( 'side', $other, home_url( '/' ) ) ); ?>"><?php echo c1904_icon( 'cafe' === $other ? 'cup' : 'car' ); // phpcs:ignore ?><span>Switch to <?php echo esc_html( c1904_side_name( $other ) ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+			<a href="<?php echo esc_url( c1904_app_link( 'history' ) ); ?>"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><span>Wash history</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+			<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Car wash prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php else : ?>
+			<a href="<?php echo esc_url( c1904_app_link( 'addwash' ) ); ?>"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?><span>Add car wash to your account</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php endif; ?>
 		<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?><span>Cafe menu</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url( '/contact/' ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><span>Contact us</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Go to the main website</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>

@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * in sales) until Paystack confirms it, then becomes OK and stage NEW. Wallet orders start as OK/NEW.
  */
 
-const C1904_CO_DB = '2';
+const C1904_CO_DB = '3';
 
 /* ---------- Schema (own migration, so it never fights db.php) ---------- */
 
@@ -46,6 +46,9 @@ add_action(
 		$add( $orders, 'ready_at', 'datetime NULL' );
 		$add( $orders, 'done_at', 'datetime NULL' );
 		$add( $orders, 'staff_note', "varchar(255) NOT NULL DEFAULT ''" );
+		$add( $orders, 'collector', "varchar(10) NOT NULL DEFAULT 'SELF'" );
+		$add( $orders, 'collector_name', "varchar(80) NOT NULL DEFAULT ''" );
+		$add( $orders, 'collector_phone', "varchar(30) NOT NULL DEFAULT ''" );
 		update_site_option( 'c1904_cafe_online_db', C1904_CO_DB );
 	},
 	6
@@ -223,6 +226,16 @@ function c1904_co_place( $uid, array $post ) {
 		return new WP_Error( 'c1904_co', 'Add a phone number so the cafe can reach you about your order.' );
 	}
 	update_user_meta( $uid, 'c1904_phone', $phone );
+	$who    = 'DISPATCH' === strtoupper( sanitize_key( $post['collector'] ?? '' ) ) ? 'DISPATCH' : 'SELF';
+	$rname  = trim( sanitize_text_field( mb_substr( (string) ( $post['rider_name'] ?? '' ), 0, 80 ) ) );
+	$rphone = preg_replace( '/[^0-9+ ]/', '', (string) ( $post['rider_phone'] ?? '' ) );
+	if ( 'DISPATCH' === $who && '' === $rname && strlen( preg_replace( '/\D/', '', $rphone ) ) < 7 ) {
+		return new WP_Error( 'c1904_co', 'Add the dispatch rider\'s name or phone number so the counter hands your order to the right person.' );
+	}
+	if ( 'SELF' === $who ) {
+		$rname  = '';
+		$rphone = '';
+	}
 
 	$mins  = min( 30, c1904_co_round( $cart['prep'] + c1904_co_wait() ) ); // Never promise more than 30 minutes.
 	$order = array(
@@ -243,6 +256,9 @@ function c1904_co_place( $uid, array $post ) {
 		'stage'          => 'CARD' === $method ? '' : 'NEW',
 		'eta_at'         => c1904_co_after( $mins ),
 		'phone'          => $phone,
+		'collector'      => $who,
+		'collector_name' => $rname,
+		'collector_phone' => $rphone,
 	);
 
 	if ( 'WALLET' === $method ) {
@@ -410,6 +426,14 @@ function c1904_co_cancel( $id, $reason, $actor ) {
 
 /* ---------- Emails ---------- */
 
+/** Who picks the order up, in words. */
+function c1904_co_collector_text( $o ) {
+	if ( 'DISPATCH' !== ( $o->collector ?? 'SELF' ) ) {
+		return 'The customer';
+	}
+	return trim( 'Dispatch rider' . ( $o->collector_name ? ': ' . $o->collector_name : '' ) . ( $o->collector_phone ? ' · ' . $o->collector_phone : '' ) );
+}
+
 function c1904_co_items_text( $o ) {
 	return implode( ', ', array_map( fn( $l ) => $l['qty'] . '× ' . $l['name'], c1904_cafe_lines( $o ) ) );
 }
@@ -431,6 +455,7 @@ function c1904_co_announce( $o ) {
 			'Paid by'   => 'WALLET' === $o->payment_method ? 'Wallet' : 'Card (Paystack)',
 			'Total'     => c1904_naira( $o->amount ),
 			'Pickup by' => mysql2date( 'g:i a', $o->eta_at ),
+			'Collected by' => c1904_co_collector_text( $o ),
 		),
 		'A customer ordered ahead from the app. Open the Orders board in the cafe app to start it.'
 	);
@@ -454,6 +479,7 @@ function c1904_co_mail_customer( $o, $kind ) {
 		$rows['Pickup time'] = 'Around ' . mysql2date( 'g:i a', $o->eta_at ) . ' (about ' . max( 1, c1904_co_left( $o ) ) . ' minutes from now)';
 		$rows['Good to know'] = 'Your food is made fresh to order. We will email you again the moment it is ready.';
 		$rows['Collect at']     = c1904_cafe_address();
+		$rows['Collected by']   = 'DISPATCH' === ( $o->collector ?? 'SELF' ) ? c1904_co_collector_text( $o ) : 'You';
 		c1904_mail( array( $u->user_email ), 'We have your 1904 Cafe order ' . $no, $rows, c1904_co_text( 'received', 'Thank you, {name}. Your order is paid and the kitchen has it. Show this order number when you collect.', $o, $u ) );
 	} elseif ( 'ready' === $kind ) {
 		$rows['Collect at'] = c1904_cafe_address();
@@ -600,7 +626,6 @@ function c1904_co_dock() {
 function c1904_app_screen_checkout() {
 	$uid = get_current_user_id();
 	$u   = wp_get_current_user();
-	c1904_side_switch( 'cafe' );
 	if ( ! c1904_co_on() ) {
 		echo c1904_empty( 'cup', 'Online ordering is paused', 'You can still look through the menu and order at the counter.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_app_link( 'menu' ) ) . '">See the menu</a>' ); // phpcs:ignore
 		return;
@@ -611,6 +636,7 @@ function c1904_app_screen_checkout() {
 	$phone = $p['phone'] ?? get_user_meta( $uid, 'c1904_phone', true );
 	$name  = $p['name'] ?? $u->display_name;
 	$pay   = $p['pay'] ?? 'WALLET';
+	$coll  = strtoupper( sanitize_key( $p['collector'] ?? 'SELF' ) );
 	c1904_co_print_data();
 	?>
 	<div class="co-empty" data-co-empty hidden>
@@ -632,9 +658,18 @@ function c1904_app_screen_checkout() {
 		</div>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3><i class="co-n">2</i>Who is collecting</h3></div>
+			<div class="co-who">
+				<label class="co-who__opt"><input type="radio" name="collector" value="SELF" <?php checked( 'DISPATCH' !== $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span><b>I will collect</b><small>Show your order number at the counter</small></span></span></label>
+				<label class="co-who__opt"><input type="radio" name="collector" value="DISPATCH" <?php checked( 'DISPATCH' === $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'bolt' ); // phpcs:ignore ?><span><b>A dispatch rider</b><small>Tell us who is coming</small></span></span></label>
+			</div>
+			<div class="ui-card ui-form co-rider" data-co-rider <?php echo 'DISPATCH' === $coll ? '' : 'hidden'; ?>>
+				<label class="ui-field"><span>Rider's name <small>or company</small></span><input type="text" name="rider_name" maxlength="80" value="<?php echo esc_attr( $p['rider_name'] ?? '' ); ?>" placeholder="e.g. Tunde, Gokada"></label>
+				<label class="ui-field"><span>Rider's phone <small>if you have it</small></span><input type="tel" name="rider_phone" maxlength="20" inputmode="tel" value="<?php echo esc_attr( $p['rider_phone'] ?? '' ); ?>" placeholder="08012345678"></label>
+				<p class="ui-fine">Give the rider your order number. The counter hands the order to them once it is ready.</p>
+			</div>
 			<div class="ui-card ui-form">
-				<label class="ui-field"><span>Name</span><input type="text" name="name" required maxlength="80" value="<?php echo esc_attr( $name ); ?>" autocomplete="name"></label>
-				<label class="ui-field"><span>Phone number</span><input type="tel" name="phone" required maxlength="20" inputmode="tel" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel" placeholder="08012345678"></label>
+				<label class="ui-field"><span>Your name</span><input type="text" name="name" required maxlength="80" value="<?php echo esc_attr( $name ); ?>" autocomplete="name"></label>
+				<label class="ui-field"><span>Your phone number</span><input type="tel" name="phone" required maxlength="20" inputmode="tel" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel" placeholder="08012345678"></label>
 				<label class="ui-field"><span>Note for the kitchen <small>optional</small></span><input type="text" name="note" maxlength="200" value="<?php echo esc_attr( $p['note'] ?? '' ); ?>" placeholder="e.g. no onions, extra napkins"></label>
 			</div>
 		</section>
@@ -643,7 +678,7 @@ function c1904_app_screen_checkout() {
 			<div class="co-pay">
 				<label class="co-pay__opt <?php echo $bal ? '' : 'is-low'; ?>">
 					<input type="radio" name="pay" value="WALLET" <?php checked( 'CARD' !== $pay ); ?> data-co-pay="WALLET">
-					<span class="co-pay__body"><?php echo c1904_icon( 'wallet' ); // phpcs:ignore ?><span><b>1904 wallet</b><small>Balance <?php echo esc_html( c1904_naira( $bal ) ); ?> <em data-co-short hidden>· top up first</em></small></span></span>
+					<span class="co-pay__body"><?php echo c1904_icon( 'wallet' ); // phpcs:ignore ?><span><b>1904 wallet</b><small>Balance <?php echo esc_html( c1904_naira( $bal ) ); ?> <em data-co-short hidden>· top up first</em><em class="co-after" data-co-after hidden></em></small></span></span>
 				</label>
 				<label class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>">
 					<input type="radio" name="pay" value="CARD" <?php checked( 'CARD' === $pay ); ?> <?php disabled( ! $card ); ?> data-co-pay="CARD">
@@ -685,6 +720,7 @@ function c1904_co_status_card( $o, $full = true ) {
 		<?php endif; ?>
 		<p class="co-items"><?php echo esc_html( c1904_co_items_text( $o ) ); ?></p>
 		<?php if ( $o->note ) : ?><p class="co-items"><em>Note: <?php echo esc_html( $o->note ); ?></em></p><?php endif; ?>
+		<?php if ( 'DISPATCH' === ( $o->collector ?? '' ) ) : ?><p class="co-items"><em>Collected by <?php echo esc_html( c1904_co_collector_text( $o ) ); ?></em></p><?php endif; ?>
 		<?php if ( 'VOID' === $o->status && $o->void_reason ) : ?><p class="co-items"><em><?php echo esc_html( $o->void_reason ); ?></em></p><?php endif; ?>
 		<?php
 		$again = array();
@@ -732,7 +768,6 @@ function c1904_app_screen_orders() {
 	c1904_co_expire_unpaid();
 	$uid  = get_current_user_id();
 	$rows = array_values( array_filter( c1904_co_my_orders( $uid ), fn( $o ) => 'VOID' !== $o->status || 'Not paid' !== $o->void_reason ) );
-	c1904_side_switch( 'cafe' );
 	if ( ! $rows ) {
 		echo c1904_empty( 'receipt', 'No orders yet', 'Orders you place from the app show up here, with their progress.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_app_link( 'menu' ) ) . '">Order now</a>' ); // phpcs:ignore
 		return;
@@ -797,6 +832,7 @@ function c1904_co_board() {
 			<ul><?php foreach ( c1904_cafe_lines( $o ) as $l ) : ?><li><b><?php echo (int) $l['qty']; ?>×</b> <?php echo esc_html( $l['name'] ); ?></li><?php endforeach; ?></ul>
 			<?php if ( $o->note ) : ?><p class="co-job__note"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><?php echo esc_html( $o->note ); ?></p><?php endif; ?>
 			<form method="post" class="co-job__staffnote" data-busy><?php echo c1904_s_nonce( 'cafe_online_note' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="text" name="staff_note" maxlength="250" value="<?php echo esc_attr( $o->staff_note ?? '' ); ?>" placeholder="Staff note (only the team sees it)" aria-label="Staff note"><button class="ui-btn ui-btn--sm ui-btn--ghost">Save</button></form>
+			<p class="co-job__who <?php echo 'DISPATCH' === ( $o->collector ?? '' ) ? 'is-dispatch' : ''; ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?>Collected by: <b><?php echo esc_html( c1904_co_collector_text( $o ) ); ?></b></p>
 			<p class="co-job__meta"><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $o->phone ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><?php echo esc_html( $o->phone ); ?></a><span><?php echo esc_html( c1904_naira( $o->amount ) . ' · ' . ( 'WALLET' === $o->payment_method ? 'Wallet' : 'Card, paid' ) ); ?></span></p>
 			<div class="co-job__btns">
 				<?php if ( 'NEW' === $o->stage ) : ?>

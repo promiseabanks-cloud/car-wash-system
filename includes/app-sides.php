@@ -20,8 +20,24 @@ function c1904_side_screens() {
 	);
 }
 
-/** Side chosen on this device: carwash, cafe or ''. */
+/**
+ * Which services an account has: 'cafe' (cafe and co-working only) or 'both' (car wash, with the cafe included).
+ * Accounts made before this choice existed have both.
+ */
+function c1904_services( $uid = 0 ) {
+	$uid = $uid ? $uid : get_current_user_id();
+	return 'cafe' === get_user_meta( $uid, 'c1904_services', true ) ? 'cafe' : 'both';
+}
+
+function c1904_has_carwash( $uid = 0 ) {
+	return 'both' === c1904_services( $uid );
+}
+
+/** Side chosen on this device: carwash, cafe or ''. A cafe-only account is always on the cafe side. */
 function c1904_app_side() {
+	if ( is_user_logged_in() && ! c1904_has_carwash() ) {
+		return 'cafe';
+	}
 	$v = sanitize_key( $_COOKIE[ C1904_SIDE_COOKIE ] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	return in_array( $v, array( 'carwash', 'cafe' ), true ) ? $v : '';
 }
@@ -51,6 +67,15 @@ function c1904_side_home( $side ) {
 function c1904_app_route( $screen ) {
 	$alias = array( 'member' => 'desk', 'desks' => 'desk', 'order' => 'menu', 'carwash' => 'home' );
 	$screen = $alias[ $screen ] ?? $screen;
+	if ( is_user_logged_in() && ! c1904_has_carwash() ) {
+		// Cafe-only account: no picker, and the car wash screens offer to add the car wash instead.
+		if ( '' === $screen || 'pick' === $screen ) {
+			return 'cafe';
+		}
+		if ( in_array( $screen, c1904_side_screens()['carwash'], true ) ) {
+			return 'addwash';
+		}
+	}
 	if ( '' === $screen ) {
 		$side   = c1904_app_side();
 		$screen = $side ? c1904_side_home( $side ) : 'pick';
@@ -100,6 +125,10 @@ add_action(
 			return;
 		}
 		$pick = sanitize_key( $_GET['side'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( 'carwash' === $pick && ! c1904_has_carwash() ) {
+			wp_safe_redirect( c1904_app_link( 'addwash' ) );
+			exit;
+		}
 		if ( in_array( $pick, array( 'carwash', 'cafe' ), true ) ) {
 			c1904_set_side_cookie( $pick );
 			update_user_meta( get_current_user_id(), 'c1904_last_side', $pick );
@@ -153,6 +182,9 @@ add_filter(
 
 /** Two-way switch between the sides, shown on both home screens. */
 function c1904_side_switch( $current ) {
+	if ( ! c1904_has_carwash() ) {
+		return; // Cafe-only accounts have nothing to switch to.
+	}
 	$o = array( 'carwash' => array( 'Car Wash', 'car' ), 'cafe' => array( 'Cafe', 'cup' ) );
 	echo '<nav class="sd-switch sd-switch--' . esc_attr( $current ) . '" aria-label="Choose Car Wash or Cafe">';
 	foreach ( $o as $k => $n ) {
@@ -201,6 +233,42 @@ function c1904_cafe_whatsapp_link( $text ) {
 /* ---------- Screens ---------- */
 
 /** After log-in: where to today? */
+/** Cafe-only accounts: add the car wash to the account. */
+function c1904_app_screen_addwash() {
+	if ( c1904_has_carwash() ) {
+		echo c1904_empty( 'car', 'Car wash is already on your account', '', '<a class="ui-btn ui-btn--sm" href="' . esc_url( add_query_arg( 'side', 'carwash', home_url( '/' ) ) ) . '">Go to Car Wash</a>' ); // phpcs:ignore
+		return;
+	}
+	?>
+	<section class="sd-addwash">
+		<span class="sd-addwash__art" aria-hidden="true"><?php echo c1904_side_art( 'carwash' ); // phpcs:ignore ?></span>
+		<h2>Add the car wash</h2>
+		<p>Your account has the cafe and co-working. Add the car wash to book washes, keep your cars on file and see every receipt. Your wallet, orders and desks stay exactly as they are.</p>
+		<form method="post" data-busy>
+			<?php echo c1904_nonce( 'add_carwash' ); // phpcs:ignore ?>
+			<button class="ui-btn ui-btn--block"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?>Add car wash to my account</button>
+		</form>
+		<a class="ui-btn ui-btn--ghost ui-btn--block" href="<?php echo esc_url( c1904_app_link( 'cafe' ) ); ?>">Not now</a>
+	</section>
+	<?php
+}
+
+add_action(
+	'init',
+	function () {
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || 'add_carwash' !== sanitize_key( $_POST['c1904_customer_action'] ?? '' ) || ! is_user_logged_in() ) {
+			return;
+		}
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904'] ?? '' ) ), 'c1904_add_carwash' ) ) {
+			return;
+		}
+		update_user_meta( get_current_user_id(), 'c1904_services', 'both' );
+		c1904_set_side_cookie( 'carwash' );
+		c1904_redirect_with( c1904_app_link( 'home' ), 'Car wash added. Welcome aboard.' );
+	},
+	11
+);
+
 function c1904_app_screen_pick() {
 	$u    = wp_get_current_user();
 	$last = (string) get_user_meta( $u->ID, 'c1904_last_side', true );

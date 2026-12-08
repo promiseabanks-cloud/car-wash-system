@@ -97,6 +97,7 @@
 		var short = false, wallet = form.querySelector('[data-co-pay=WALLET]');
 		if (wallet && wallet.checked && bal >= 0 && bal < t.t) short = true;
 		var s = form.querySelector('[data-co-short]'); if (s) s.hidden = !(bal >= 0 && bal < t.t);
+		var af = form.querySelector('[data-co-after]'); if (af) { af.hidden = !(bal >= t.t); af.textContent = ' \u00B7 ' + naira(Math.max(0, bal - t.t)) + ' left after this order'; }
 		go.hidden = short; var tu = document.querySelector('[data-co-topup]'); if (tu) tu.hidden = !short;
 	}
 
@@ -131,6 +132,10 @@
 			var txt = m ? m.textContent : '';
 			var mm = /₦([\d,]+)/.exec(txt); form.setAttribute('data-bal', mm ? mm[1].replace(/,/g, '') : '-1');
 			form.querySelectorAll('[name=pay]').forEach(function (r) { r.addEventListener('change', renderAll); });
+			var rider = form.querySelector('[data-co-rider]');
+			form.querySelectorAll('[name=collector]').forEach(function (r) {
+				r.addEventListener('change', function () { if (rider) rider.hidden = r.value !== 'DISPATCH' || !r.checked; });
+			});
 		}
 		renderAll();
 	}

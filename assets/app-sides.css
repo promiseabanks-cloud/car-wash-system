@@ -329,3 +329,19 @@ body.ui--app.ui--bare{background:#141210}
 .ui--app.ui--bare .ui-welcome__site{background:rgba(26,23,20,.7)}
 .sd-pick__foot{justify-self:center;padding:8px 14px;border-radius:999px;background:rgba(26,23,20,.7)}
 @media (min-width:900px){.sd-welcome .ui-welcome__hero::before{left:-60px;right:auto;width:min(760px,90%);bottom:0;height:78%}}
+
+/* Service choice at sign-up, and the add-car-wash screen (cafe-only accounts) */
+.sd-svc{border:0;margin:0 0 4px;padding:0;display:grid;gap:8px}
+.sd-svc legend{padding:0;margin-bottom:8px;font-weight:700;font-size:14px}
+.sd-svc__opt{position:relative;display:block;cursor:pointer}
+.sd-svc .sd-svc__opt input{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;pointer-events:none}
+.sd-svc__body{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(128,128,128,.28)}
+.sd-svc__body .ui-i{flex:none;width:22px;height:22px}
+.sd-svc__body b{display:block;font-weight:800;font-size:.98rem}
+.sd-svc__body small{display:block;opacity:.7;font-size:12.5px;margin-top:2px}
+.sd-svc__opt input:checked+.sd-svc__body{box-shadow:inset 0 0 0 2px #F2A900;background:rgba(242,169,0,.12)}
+.sd-svc__opt input:focus-visible+.sd-svc__body{outline:2px solid #F2A900;outline-offset:2px}
+.sd-addwash{display:grid;gap:14px;text-align:center;padding:12px 4px}
+.sd-addwash__art{width:96px;height:96px;margin:6px auto 0}
+.sd-addwash h2{margin:0;font:800 1.4rem/1.1 var(--head)}
+.sd-addwash p{margin:0;color:var(--muted)}

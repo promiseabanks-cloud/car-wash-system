@@ -323,6 +323,7 @@ function c1904_shell() {
 		'me'      => 'Me',
 		'profile' => 'Edit profile',
 		'pick'    => 'Where to today?',
+		'addwash' => 'Add car wash',
 		'cafe'    => 'Cafe',
 		'menu'    => 'Menu',
 		'desk'    => 'Desks',
@@ -342,7 +343,7 @@ function c1904_shell() {
 		$screen    = isset( $screens[ $screen ] ) ? $screen : c1904_side_home( c1904_app_side() );
 		$s['side'] = c1904_app_side_for( $screen );
 		$s['nav']  = 'pick' === $screen ? array() : c1904_app_nav( $s['side'] );
-		$parent = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
+		$parent = array( 'addwash' => 'me', 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
 		if ( isset( $parent[ $screen ] ) ) {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
 		}
