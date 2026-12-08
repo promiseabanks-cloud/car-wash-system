@@ -10,17 +10,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 function c1904_app_auth_screen( $mode ) {
 	$v    = fn( $k ) => esc_attr( sanitize_text_field( wp_unslash( $_POST[ $k ] ?? '' ) ) );
 	$next = isset( $_GET['redirect'] ) ? esc_url_raw( wp_unslash( $_GET['redirect'] ) ) : ( isset( $_GET['vehicle'] ) || isset( $_GET['services'] ) ? c1904_app_link( 'book', array_filter( array( 'vehicle' => sanitize_text_field( wp_unslash( $_GET['vehicle'] ?? '' ) ), 'services' => sanitize_text_field( wp_unslash( $_GET['services'] ?? '' ) ) ) ) ) : '' );
-	if ( ! $next && 'book' === ( $_GET['tab'] ?? '' ) ) {
-		$next = c1904_app_link( 'book' );
+	$want = sanitize_key( $_GET['tab'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! $next && in_array( $want, array( 'book', 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+		$next = c1904_app_link( $want ); // Straight back to what they came for (e.g. the cafe page's order button).
 	}
 	$keep = $next ? array( 'redirect' => rawurlencode( $next ) ) : array();
 	?>
-	<section class="ui-welcome">
+	<section class="ui-welcome sd-welcome">
 		<div class="ui-welcome__hero">
 			<a class="ui-welcome__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?>1904solutions.com</a>
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
-			<h1><?php echo 'register' === $mode ? 'Join 1904 Car Wash' : 'Your car wash, in your pocket.'; ?></h1>
-			<p>Book in seconds, keep your cars on file and pay from your wallet at the counter.</p>
+			<p class="sd-kicker sd-kicker--light">The 1904 app</p>
+			<h1><?php echo 'register' === $mode ? 'One account for the car wash and the cafe.' : 'Car wash and cafe, in one app.'; ?></h1>
+			<p>Book a wash, see the cafe menu, reserve a desk and pay for all of it from one 1904 wallet.</p>
+			<ul class="sd-sides" aria-label="What you can do">
+				<li class="sd-sides__wash"><span><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></span><b>Car Wash</b><small>Book, garage, receipts</small></li>
+				<li class="sd-sides__cafe"><span><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></span><b>Cafe</b><small>Menu, desks, wallet</small></li>
+			</ul>
 			<div class="ui-bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 		</div>
 		<div class="ui-welcome__card">
@@ -41,12 +47,13 @@ function c1904_app_auth_screen( $mode ) {
 				</label>
 				<button class="ui-btn ui-btn--block" type="submit"><?php echo 'register' === $mode ? 'Create my account' : 'Log in'; ?></button>
 			</form>
+			<p class="sd-after"><?php echo 'register' === $mode ? 'Next, you choose where to start: Car Wash or Cafe.' : 'After you log in, choose Car Wash or Cafe.'; ?></p>
 			<p class="ui-fine">
 				<?php if ( 'login' === $mode ) : ?>
 					<a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/login/' ) ) ); ?>">Forgot your password?</a> ·
 				<?php endif; ?>
-				<a href="<?php echo esc_url( add_query_arg( 'tab', 'prices', home_url( '/login/' ) ) ); ?>">See prices</a> ·
-				<a href="<?php echo esc_url( c1904_main_url( '/car-wash/' ) ); ?>">About the car wash</a>
+				<a href="<?php echo esc_url( c1904_main_url( '/car-wash/' ) ); ?>">Car wash</a> ·
+				<a href="<?php echo esc_url( c1904_main_url( '/cafe/' ) ); ?>">Cafe</a>
 			</p>
 		</div>
 	</section>
@@ -128,6 +135,7 @@ function c1904_app_screen_home() {
 	}
 	?>
 	<?php c1904_hello( $u ); ?>
+	<?php c1904_side_switch( 'carwash' ); ?>
 	<?php c1904_verify_banner(); ?>
 	<?php c1904_wallet_card( $uid ); ?>
 
@@ -433,8 +441,11 @@ function c1904_app_screen_me() {
 	</div>
 	<nav class="ui-menu">
 		<a href="<?php echo esc_url( c1904_app_link( 'profile' ) ); ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span>Edit profile, photo, phone and email</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php $other = 'cafe' === c1904_app_side() ? 'carwash' : 'cafe'; ?>
+		<a href="<?php echo esc_url( add_query_arg( 'side', $other, home_url( '/' ) ) ); ?>"><?php echo c1904_icon( 'cafe' === $other ? 'cup' : 'car' ); // phpcs:ignore ?><span>Switch to <?php echo esc_html( c1904_side_name( $other ) ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_app_link( 'history' ) ); ?>"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><span>Wash history</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Car wash prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?><span>Cafe menu</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url( '/contact/' ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><span>Contact us</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Go to the main website</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<button type="button" data-install hidden><?php echo c1904_icon( 'download' ); // phpcs:ignore ?><span>Add 1904 to your home screen</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></button>

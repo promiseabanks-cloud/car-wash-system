@@ -309,6 +309,10 @@ function c1904_shell() {
 		'prices'  => 'Prices',
 		'me'      => 'Me',
 		'profile' => 'Edit profile',
+		'pick'    => 'Where to today?',
+		'cafe'    => 'Cafe',
+		'menu'    => 'Menu',
+		'desk'    => 'Desks',
 	);
 	if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 		// Password screens: see the staff branch above.
@@ -318,14 +322,10 @@ function c1904_shell() {
 			$s['back'] = home_url( '/login/' );
 		}
 	} else {
-		$screen = isset( $screens[ $screen ] ) ? $screen : 'home';
-		$s['nav'] = array(
-			'home'   => array( 'Home', 'home' ),
-			'book'   => array( 'Book', 'calendar' ),
-			'cars'   => array( 'Garage', 'car' ),
-			'wallet' => array( 'Wallet', 'wallet' ),
-			'me'     => array( 'Me', 'user' ),
-		);
+		$screen    = c1904_app_route( $screen ); // Car Wash or Cafe side (see app-sides.php).
+		$screen    = isset( $screens[ $screen ] ) ? $screen : c1904_side_home( c1904_app_side() );
+		$s['side'] = c1904_app_side_for( $screen );
+		$s['nav']  = 'pick' === $screen ? array() : c1904_app_nav( $s['side'] );
 		$parent = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me' );
 		if ( isset( $parent[ $screen ] ) ) {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
