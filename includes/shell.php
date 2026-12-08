@@ -313,6 +313,9 @@ function c1904_shell() {
 		'cafe'    => 'Cafe',
 		'menu'    => 'Menu',
 		'desk'    => 'Desks',
+		'checkout' => 'Your basket',
+		'orders'  => 'My orders',
+		'track'   => 'Your order',
 	);
 	if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 		// Password screens: see the staff branch above.
@@ -326,14 +329,14 @@ function c1904_shell() {
 		$screen    = isset( $screens[ $screen ] ) ? $screen : c1904_side_home( c1904_app_side() );
 		$s['side'] = c1904_app_side_for( $screen );
 		$s['nav']  = 'pick' === $screen ? array() : c1904_app_nav( $s['side'] );
-		$parent = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me' );
+		$parent = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
 		if ( isset( $parent[ $screen ] ) ) {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
 		}
 	}
 	$s['title']  = array( 'login' => 'Log in', 'register' => 'Create account', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 	$s['screen'] = $screen;
-	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me' )[ $screen ] ?? $screen;
+	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe' )[ $screen ] ?? $screen;
 	$s['render'] = 'c1904_app_screen_' . $screen;
 	return $s;
 }

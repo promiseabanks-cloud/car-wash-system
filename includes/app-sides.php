@@ -16,7 +16,7 @@ const C1904_SIDE_COOKIE = 'c1904_side';
 function c1904_side_screens() {
 	return array(
 		'carwash' => array( 'home', 'book', 'cars', 'car', 'history', 'prices' ),
-		'cafe'    => array( 'cafe', 'menu', 'desk' ),
+		'cafe'    => array( 'cafe', 'menu', 'desk', 'checkout', 'orders', 'track' ),
 	);
 }
 
@@ -266,13 +266,7 @@ function c1904_app_screen_cafe() {
 		</div>
 	</div>
 
-	<div class="sd-order">
-		<span class="sd-order__icon"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></span>
-		<div>
-			<b>Order at the counter, pay with your wallet</b>
-			<p>Tell the barista your ID <strong><?php echo esc_html( c1904_customer_code( $uid ) ); ?></strong> and it comes off your balance. Ordering ahead from this app is coming soon.</p>
-		</div>
-	</div>
+	<?php c1904_co_home_banner(); ?>
 
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>On the menu</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Full menu</a></div>
@@ -313,28 +307,44 @@ function c1904_app_screen_cafe() {
 	<?php
 }
 
-/** The full menu, by category, with sold-out items shown greyed. */
+/** The full menu, by category. With online ordering on, priced items get a + button and a basket bar appears. */
 function c1904_app_screen_menu() {
 	$menu = c1904_cafe_menu();
 	if ( ! $menu ) {
 		echo c1904_empty( 'cup', 'The menu is being written', 'Check back soon, or ask at the counter what is fresh today.' ); // phpcs:ignore
 		return;
 	}
+	$co = c1904_co_on();
+	if ( $co ) {
+		c1904_co_print_data();
+	}
 	echo '<nav class="sd-cats" aria-label="Menu sections">';
 	foreach ( $menu as $i => $m ) {
 		echo '<a href="#c' . (int) $m['cat']->id . '" class="' . ( 0 === $i ? 'is-on' : '' ) . '">' . esc_html( $m['cat']->name ) . '</a>';
 	}
 	echo '</nav>';
+	if ( c1904_co_my_orders( get_current_user_id(), 1 ) ) {
+		echo '<a class="co-orderslink" href="' . esc_url( c1904_app_link( 'orders' ) ) . '">' . c1904_icon( 'receipt' ) . '<span>My orders</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
 	foreach ( $menu as $m ) {
 		echo '<section class="ui-sec sd-menusec" id="c' . (int) $m['cat']->id . '"><div class="ui-sec__head"><h3>' . esc_html( $m['cat']->name ) . '</h3><span>' . count( $m['items'] ) . '</span></div><div class="ui-list">';
 		foreach ( $m['items'] as $it ) {
 			$priced = (int) $it->price > 0; // Items whose price is not confirmed yet show as coming soon.
 			$out    = $priced && $it->sold_out;
-			echo '<div class="ui-item sd-mi' . ( $out ? ' is-out' : '' ) . ( $priced ? '' : ' is-soon' ) . '" id="i' . (int) $it->id . '">' . c1904_cafe_thumb( $it, 'sd-mi__img' ) . '<span class="ui-item__body"><b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . '</span><span class="ui-item__end">' . ( $priced ? '<b>' . esc_html( c1904_naira( $it->price ) ) . '</b>' . ( $out ? '<small>Sold out</small>' : '' ) : '<small class="sd-soon">Price coming soon</small>' ) . '</span></div>'; // phpcs:ignore
+			$end    = $priced ? '<b>' . esc_html( c1904_naira( $it->price ) ) . '</b>' . ( $out ? '<small>Sold out</small>' : '' ) : '<small class="sd-soon">Price coming soon</small>';
+			if ( $co && $priced && ! $out ) {
+				$end .= '<span class="co-step" data-co-step="' . (int) $it->id . '"><button type="button" class="co-step__add" data-co-add aria-label="Add ' . esc_attr( $it->name ) . '">' . c1904_icon( 'plus' ) . '</button></span>'; // phpcs:ignore
+			}
+			echo '<div class="ui-item sd-mi' . ( $out ? ' is-out' : '' ) . ( $priced ? '' : ' is-soon' ) . '" id="i' . (int) $it->id . '">' . c1904_cafe_thumb( $it, 'sd-mi__img' ) . '<span class="ui-item__body"><b>' . esc_html( $it->name ) . '</b>' . ( $it->description ? '<small>' . esc_html( $it->description ) . '</small>' : '' ) . '</span><span class="ui-item__end">' . $end . '</span></div>'; // phpcs:ignore
 		}
 		echo '</div></section>';
 	}
-	echo '<p class="ui-fine sd-fine">Order at the counter and pay from your wallet with your customer ID. Ordering ahead from the app is coming soon.</p>';
+	if ( $co ) {
+		c1904_co_dock();
+		echo '<p class="ui-fine sd-fine">Order ahead and pay from your wallet or by card, then collect at the cafe. You can also order at the counter.</p>';
+	} else {
+		echo '<p class="ui-fine sd-fine">Order at the counter and pay from your wallet with your customer ID. Ordering ahead from the app opens soon.</p>';
+	}
 }
 
 /** Co-working: plans, what is included and how to start. */

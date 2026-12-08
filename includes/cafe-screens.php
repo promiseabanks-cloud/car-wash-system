@@ -226,6 +226,7 @@ function c1904_staff_screen_cafe_item() {
 		'price'       => $p['price'] ?? ( $it->price ?? '' ),
 		'description' => $p['description'] ?? ( $it->description ?? '' ),
 		'sold_out'    => $p ? ! empty( $p['sold_out'] ) : ! empty( $it->sold_out ),
+		'prep'        => $p['prep_minutes'] ?? ( $it->prep_minutes ?? '' ),
 	);
 	?>
 	<form method="post" enctype="multipart/form-data" class="ui-card ui-form cafe-itemform" data-busy>
@@ -244,6 +245,8 @@ function c1904_staff_screen_cafe_item() {
 			<label class="ui-field"><span>Price (₦)</span><input type="number" name="price" required min="1" step="50" inputmode="numeric" value="<?php echo esc_attr( $v['price'] ); ?>"></label>
 		</div>
 		<label class="ui-field"><span>Short description <small>optional</small></span><input type="text" name="description" maxlength="255" value="<?php echo esc_attr( $v['description'] ); ?>" placeholder="e.g. Double shot, cold milk, ice"></label>
+
+		<label class="ui-field"><span>Preparation time (minutes) <small>for online orders, blank = <?php echo (int) c1904_co_default_prep(); ?></small></span><input type="number" name="prep_minutes" min="0" max="180" step="1" inputmode="numeric" value="<?php echo esc_attr( $v['prep'] ); ?>" placeholder="<?php echo (int) c1904_co_default_prep(); ?>"></label>
 
 		<div class="ui-field">
 			<span>Photo <small>optional, shown on the counter tile</small></span>
@@ -324,7 +327,7 @@ function c1904_cafe_order_list( array $orders, $manage ) {
 			<summary>
 				<span class="ui-item__icon"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?></span>
 				<span class="ui-item__body"><b><?php echo esc_html( c1904_cafe_receipt_no( $o ) ); ?> · <?php echo (int) $o->item_count; ?> <?php echo 1 === (int) $o->item_count ? 'item' : 'items'; ?></b><small><?php echo esc_html( implode( ', ', array_map( fn( $l ) => $l['qty'] . '× ' . $l['name'], array_slice( $lines, 0, 3 ) ) ) . ( count( $lines ) > 3 ? '…' : '' ) ); ?></small></span>
-				<span class="ui-item__end"><b><?php echo esc_html( c1904_naira( $o->amount ) ); ?></b><small><?php echo esc_html( $void ? 'VOID' : c1904_label( array( 'POS' => 'POS', 'CASH' => 'Cash', 'TRANSFER' => 'Transfer', 'WALLET' => 'Wallet' ), $o->payment_method ) . ' · ' . mysql2date( 'j M, g:i a', $o->created_at ) ); ?></small></span>
+				<span class="ui-item__end"><b><?php echo esc_html( c1904_naira( $o->amount ) ); ?></b><small><?php echo esc_html( $void ? 'VOID' : c1904_label( c1904_payment_labels(), $o->payment_method ) . ' · ' . mysql2date( 'j M, g:i a', $o->created_at ) ); ?></small></span>
 			</summary>
 			<dl>
 				<dt>Items</dt><dd><?php echo esc_html( implode( ', ', array_map( fn( $l ) => $l['qty'] . '× ' . $l['name'], $lines ) ) ); ?></dd>
@@ -351,6 +354,7 @@ function c1904_cafe_order_list( array $orders, $manage ) {
 /* ---------- Orders (today) ---------- */
 
 function c1904_staff_screen_cafe_orders() {
+	c1904_co_board();
 	$orders = c1904_cafe_orders_between( c1904_today(), c1904_today() );
 	$t      = c1904_cafe_totals( $orders );
 	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Taken today</span><b data-count="' . (int) $t['total'] . '">' . esc_html( c1904_naira( $t['total'] ) ) . '</b><small>' . (int) $t['orders'] . ' ' . ( 1 === $t['orders'] ? 'order' : 'orders' ) . '</small></div></div>'; // phpcs:ignore

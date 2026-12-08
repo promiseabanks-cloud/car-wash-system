@@ -176,6 +176,7 @@ function c1904_cafe_save_item( $id, array $in, $file ) {
 		'description' => sanitize_text_field( $in['description'] ?? '' ),
 		'price'       => $price,
 		'sold_out'    => empty( $in['sold_out'] ) ? 0 : 1,
+		'prep_minutes' => max( 0, min( 180, (int) ( $in['prep_minutes'] ?? 0 ) ) ),
 	);
 	$old = $id ? c1904_cafe_item( $id ) : null;
 	if ( $id && ! $old ) {
@@ -378,7 +379,7 @@ function c1904_cafe_void_order( $id, $reason, $actor ) {
 /** Orders between two Lagos dates (inclusive), newest first. */
 function c1904_cafe_orders_between( $from, $to ) {
 	global $wpdb;
-	return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'cafe_orders' ) . ' WHERE created_at >= %s AND created_at < %s ORDER BY id DESC', $from . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $to . ' +1 day' ) ) . ' 00:00:00' ) );
+	return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'cafe_orders' ) . ' WHERE status <> \'PENDING\' AND NOT ( status = \'VOID\' AND void_reason = \'Not paid\' ) AND created_at >= %s AND created_at < %s ORDER BY id DESC', $from . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $to . ' +1 day' ) ) . ' 00:00:00' ) );
 }
 
 /**
@@ -570,6 +571,9 @@ function c1904_cafe_handle( $action, array $post, $me ) {
 	}
 	$manage = current_user_can( 'c1904_manage' );
 
+	if ( 0 === strpos( $action, 'cafe_online_' ) ) {
+		c1904_co_staff_handle( $action, $post, $me ); // Online orders board (cafe-online.php).
+	}
 	if ( 'cafe_sale' === $action ) {
 		$r = c1904_cafe_create_order( $post, $me );
 		if ( is_wp_error( $r ) ) {

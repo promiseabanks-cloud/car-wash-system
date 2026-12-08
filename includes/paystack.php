@@ -81,6 +81,9 @@ function c1904_paystack_start_topup( $user_id, $amount ) {
 /** Verifies a reference with Paystack and credits the wallet once. Safe to call repeatedly. */
 function c1904_paystack_settle( $reference ) {
 	global $wpdb;
+	if ( 0 === strpos( $reference, 'CF' ) ) {
+		return c1904_co_settle( $reference ); // A cafe online order, not a wallet top-up (cafe-online.php).
+	}
 	$t     = c1904_table( 'topups' );
 	$topup = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE reference = %s", $reference ) ); // phpcs:ignore
 	if ( ! $topup ) {
