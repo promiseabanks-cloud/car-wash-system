@@ -1331,7 +1331,8 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 .ui-types .ui-type b{white-space:nowrap}
 .ui-log--edit [data-clear],.ui-log--edit .ui-lookup>.ui-search,.ui-log--edit [data-results]{display:none!important}
 .ui-editnote{margin:0 0 12px}
-.ui-wash__edit{display:flex;gap:8px;margin:10px 0 0}
-.ui-wash__edit .ui-btn{flex:1;text-align:center}
-.ui-wash__trail{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.ui-wash__edit{display:flex;margin:0;padding:0 14px 14px;background:var(--card)}
+.ui-wash__edit .ui-btn{flex:none}
+.ui-wash__edit:last-child,.ui-wash__trail:last-child{border-radius:0 0 var(--r-sm) var(--r-sm)}
+.ui-wash__trail{margin:0;padding:0 14px 14px;background:var(--card);font-size:12.5px;color:var(--muted);line-height:1.45}
 .ui-wash__trail b{color:var(--ink);font-weight:600}
