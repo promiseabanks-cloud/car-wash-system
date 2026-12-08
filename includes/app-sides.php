@@ -58,6 +58,15 @@ function c1904_set_side_cookie( $side ) {
 	}
 }
 
+/** Bottom tabs for someone who is not logged in yet: the cafe, the menu, and a way in. */
+function c1904_guest_nav() {
+	return array(
+		'cafe'  => array( 'Cafe', 'cup' ),
+		'menu'  => array( 'Menu', 'list' ),
+		'login' => array( 'Log in', 'user' ),
+	);
+}
+
 /** Home screen of a side. */
 function c1904_side_home( $side ) {
 	return 'cafe' === $side ? 'cafe' : 'home';
@@ -381,9 +390,12 @@ function c1904_app_screen_cafe() {
 			}
 		}
 	}
-	c1904_hello( $u );
-	c1904_side_switch( 'cafe' );
-	c1904_verify_banner();
+	$guest = ! is_user_logged_in();
+	if ( ! $guest ) {
+		c1904_hello( $u );
+		c1904_side_switch( 'cafe' );
+		c1904_verify_banner();
+	}
 	?>
 	<section class="sd-hey sd-pop">
 		<div class="sd-hey__doodles" aria-hidden="true">
@@ -392,7 +404,7 @@ function c1904_app_screen_cafe() {
 			<span class="sd-float sd-float--c"><?php echo c1904_food_art( 'fries' ); // phpcs:ignore ?></span>
 		</div>
 		<p class="sd-hey__kicker">1904 Cafe · made fresh</p>
-		<h2>Hungry, <?php echo esc_html( c1904_first_name( $u ) ); ?>?</h2>
+		<h2>Hungry<?php echo $guest ? '' : ', ' . esc_html( c1904_first_name( $u ) ); ?>?</h2>
 		<p class="sd-hey__sub">Wings, burgers, golden stacks, loaded fries and warm pastries.</p>
 		<div class="sd-hey__ctas">
 			<a class="sd-cta sd-cta--main" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">See the menu <?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
@@ -430,6 +442,13 @@ function c1904_app_screen_cafe() {
 		</section>
 	<?php endif; ?>
 
+	<?php if ( $guest ) : ?>
+		<section class="sd-guest sd-pop">
+			<b>Order without any fuss</b>
+			<p>Look around, fill your basket and check out. We make your 1904 account for you when you order, so you can track it and reorder.</p>
+			<div class="sd-guest__btns"><a class="ui-btn" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">See the menu</a><a class="ui-btn ui-btn--ghost" href="<?php echo esc_url( home_url( '/login/' ) ); ?>">I have an account</a></div>
+		</section>
+	<?php else : ?>
 	<div class="ui-wallet sd-wallet">
 		<div class="ui-wallet__top"><span>Wallet balance</span><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="34" height="34"></div>
 		<b class="ui-wallet__bal" data-count="<?php echo (int) c1904_wallet_balance( $uid ); ?>"><?php echo esc_html( c1904_naira( c1904_wallet_balance( $uid ) ) ); ?></b>
@@ -440,6 +459,7 @@ function c1904_app_screen_cafe() {
 			<a href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>"><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>Desks</a>
 		</div>
 	</div>
+	<?php endif; ?>
 
 	<?php c1904_co_home_banner(); ?>
 
@@ -482,7 +502,7 @@ function c1904_app_screen_menu() {
 		echo '<a href="#c' . (int) $m['cat']->id . '" style="--c:' . esc_attr( $st['color'] ) . '" class="' . ( 0 === $i ? 'is-on' : '' ) . '">' . c1904_food_art( $st['kind'] ) . '<span>' . esc_html( $m['cat']->name ) . '</span></a>'; // phpcs:ignore
 	}
 	echo '</nav>';
-	if ( c1904_co_my_orders( get_current_user_id(), 1 ) ) {
+	if ( is_user_logged_in() && c1904_co_my_orders( get_current_user_id(), 1 ) ) {
 		echo '<a class="co-orderslink" href="' . esc_url( c1904_app_link( 'orders' ) ) . '">' . c1904_icon( 'receipt' ) . '<span>My orders</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	foreach ( $menu as $i => $m ) {

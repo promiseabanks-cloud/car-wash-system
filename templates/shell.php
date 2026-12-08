@@ -31,7 +31,13 @@ $body = ob_get_clean();
 			);
 			$line     = 'Premium Car <em>Care.</em>';
 		} else {
-			if ( 'cafe' === $side ) {
+			if ( 'cafe' === $side && ! is_user_logged_in() ) {
+				$facts = array(
+					array( 'Open daily', c1904_cafe_hours() ),
+					array( 'Pickup', 'or delivery' ),
+				);
+				$line  = 'Order. Sit. <em>Sip.</em>';
+			} elseif ( 'cafe' === $side ) {
 				$facts = array(
 					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
 					array( c1904_customer_code( get_current_user_id() ), 'your customer ID' ),

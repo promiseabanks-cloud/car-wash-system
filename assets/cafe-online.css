@@ -233,3 +233,18 @@
 .co-hero__sub{max-width:100%}
 .co-hero__art{right:4px;top:50%;transform:translateY(-50%)}
 .co-hero__art svg{width:46px;height:46px;margin-left:-16px}
+
+/* v0.23.0: saved addresses, guest checkout */
+.co-check{display:flex;gap:10px;align-items:center;font-weight:600;font-size:14px}
+.co-check input{width:18px;height:18px;flex:none}
+.co-addrs{display:grid;gap:10px}
+.co-addrcard{display:grid;gap:4px;padding:14px;border-radius:var(--r);background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.co-addrcard.is-default{box-shadow:inset 0 0 0 2px #14181F}
+.co-addrcard header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.co-addrcard header b{font:800 1rem/1.2 var(--head)}
+.co-addrcard header em{font-style:normal;font-weight:800;font-size:11.5px;padding:3px 9px;border-radius:999px;background:#14181F;color:#fff}
+.co-addrcard p{margin:0;color:var(--ink);font-size:14.5px;line-height:1.4}
+.co-addrcard small{color:var(--muted)}
+.co-addrcard__btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.co-addrcard__btns form{margin:0}
+.co-hint a{color:var(--accent);font-weight:700}

@@ -148,6 +148,19 @@
 			var txt = m ? m.textContent : '';
 			var mm = /₦([\d,]+)/.exec(txt); form.setAttribute('data-bal', mm ? mm[1].replace(/,/g, '') : '-1');
 			form.querySelectorAll('[name=pay],[name=fulfil],[data-co-zone]').forEach(function (r) { r.addEventListener('change', renderAll); });
+			// A saved address fills in the area and the address (a new address clears them).
+			var sv = form.querySelector('[data-co-saved]');
+			function fillSaved() {
+				if (!sv) return;
+				var op = sv.options[sv.selectedIndex], zs = form.querySelector('[data-co-zone]'), ad = form.querySelector('[name=address]'), keep = form.querySelector('[name=save_addr]');
+				if (op && op.value) {
+					if (ad) ad.value = op.getAttribute('data-addr') || '';
+					if (zs && D.zones) { var area = op.getAttribute('data-area'); zs.value = ''; D.zones.forEach(function (z) { if (z.n === area) zs.value = z.id; }); }
+					if (keep) keep.checked = false;
+				} else if (ad && sv.getAttribute('data-touched')) { ad.value = ''; if (zs) zs.value = ''; if (keep) keep.checked = true; }
+				renderAll();
+			}
+			if (sv) { sv.addEventListener('change', function () { sv.setAttribute('data-touched', '1'); fillSaved(); }); if (sv.value) fillSaved(); }
 			var rider = form.querySelector('[data-co-rider]');
 			form.querySelectorAll('[name=collector]').forEach(function (r) {
 				r.addEventListener('change', function () { if (rider) rider.hidden = r.value !== 'DISPATCH' || !r.checked; });

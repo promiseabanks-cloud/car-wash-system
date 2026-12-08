@@ -330,9 +330,18 @@ function c1904_shell() {
 		'checkout' => 'Your basket',
 		'orders'  => 'My orders',
 		'track'   => 'Your order',
+		'addresses' => 'Saved addresses',
 	);
 	if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 		// Password screens: see the staff branch above.
+	} elseif ( ! is_user_logged_in() && in_array( 'order' === $screen ? 'menu' : $screen, array( 'cafe', 'menu', 'checkout' ), true ) ) {
+		// Anyone can look at the cafe, fill a basket and check out. The account is made at checkout.
+		$screen    = 'order' === $screen ? 'menu' : $screen;
+		$s['side'] = 'cafe';
+		$s['nav']  = c1904_guest_nav();
+		if ( 'checkout' === $screen ) {
+			$s['back'] = c1904_app_link( 'menu' );
+		}
 	} elseif ( ! is_user_logged_in() ) {
 		$screen = 'register' === $path || 'register' === $screen ? 'register' : ( 'prices' === $screen ? 'prices' : 'login' );
 		if ( 'prices' === $screen ) {
@@ -343,14 +352,14 @@ function c1904_shell() {
 		$screen    = isset( $screens[ $screen ] ) ? $screen : c1904_side_home( c1904_app_side() );
 		$s['side'] = c1904_app_side_for( $screen );
 		$s['nav']  = 'pick' === $screen ? array() : c1904_app_nav( $s['side'] );
-		$parent = array( 'addwash' => 'me', 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
+		$parent = array( 'addresses' => 'me', 'addwash' => 'me', 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
 		if ( isset( $parent[ $screen ] ) ) {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
 		}
 	}
 	$s['title']  = array( 'login' => 'Log in', 'register' => 'Create account', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 	$s['screen'] = $screen;
-	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe' )[ $screen ] ?? $screen;
+	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'addresses' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe' )[ $screen ] ?? $screen;
 	$s['render'] = 'c1904_app_screen_' . $screen;
 	return $s;
 }

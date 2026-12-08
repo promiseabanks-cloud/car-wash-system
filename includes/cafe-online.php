@@ -175,6 +175,9 @@ function c1904_co_get( $id ) {
 
 function c1904_co_my_orders( $uid, $limit = 30 ) {
 	global $wpdb;
+	if ( ! $uid ) {
+		return array();
+	}
 	return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'cafe_orders' ) . " WHERE source = 'ONLINE' AND customer_id = %d ORDER BY id DESC LIMIT %d", $uid, $limit ) ); // phpcs:ignore
 }
 
@@ -347,6 +350,9 @@ function c1904_co_place( $uid, array $post ) {
 		return $dup ? (int) $dup : new WP_Error( 'c1904_db', 'Could not save your order. Nothing was charged. Please try again.' );
 	}
 	$id = (int) $wpdb->insert_id;
+	if ( 'DELIVERY' === $fulfil && ( ! empty( $post['save_addr'] ) || ! c1904_addr_list( $uid ) ) ) {
+		c1904_addr_add( $uid, array( 'label' => 'Delivery address', 'area' => $zone['name'], 'address' => $addr ) );
+	}
 	if ( 'WALLET' === $method ) {
 		c1904_co_announce( c1904_cafe_get_order( $id ) );
 	}
@@ -624,7 +630,7 @@ add_action(
 			return;
 		}
 		$action = sanitize_key( $_POST['c1904_customer_action'] );
-		if ( ! in_array( $action, array( 'cafe_order', 'cafe_pay_again', 'cafe_cancel_mine' ), true ) ) {
+		if ( ! in_array( $action, array( 'cafe_order', 'cafe_pay_again', 'cafe_cancel_mine', 'addr_save', 'addr_delete', 'addr_default' ), true ) ) {
 			return;
 		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904'] ?? '' ) ), 'c1904_' . $action ) ) {
@@ -633,22 +639,17 @@ add_action(
 		$uid  = get_current_user_id();
 		$post = wp_unslash( $_POST );
 
+		if ( 0 === strpos( $action, 'addr_' ) ) {
+			c1904_addr_handle( $action, $uid, $post );
+		}
+
 		if ( 'cafe_order' === $action ) {
 			$id = c1904_co_place( $uid, $post );
 			if ( is_wp_error( $id ) ) {
 				c1904_flash( $id->get_error_message(), 'error' ); // Back to the checkout, still filled in.
 				return;
 			}
-			$o = c1904_cafe_get_order( $id );
-			if ( $o && 'PENDING' === $o->status ) {
-				$url = c1904_co_pay_url( $o );
-				if ( is_wp_error( $url ) ) {
-					c1904_redirect_with( c1904_app_link( 'track', array( 'id' => $id ) ), $url->get_error_message(), true );
-				}
-				wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect -- Paystack checkout.
-				exit;
-			}
-			c1904_redirect_with( c1904_app_link( 'track', array( 'id' => $id, 'new' => 1 ) ), 'Order placed and paid from your wallet.' );
+			c1904_co_after_place( $id );
 		}
 
 		$o = c1904_co_get( (int) ( $post['order_id'] ?? 0 ) );
@@ -771,18 +772,26 @@ function c1904_co_dock() {
 }
 
 function c1904_app_screen_checkout() {
-	$uid = get_current_user_id();
-	$u   = wp_get_current_user();
+	$uid   = get_current_user_id();
+	$u     = wp_get_current_user();
+	$guest = ! is_user_logged_in();
 	if ( ! c1904_co_on() ) {
 		echo c1904_empty( 'cup', 'Online ordering is paused', 'You can still look through the menu and order at the counter.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_app_link( 'menu' ) ) . '">See the menu</a>' ); // phpcs:ignore
 		return;
 	}
-	$bal   = c1904_wallet_balance( $uid );
+	$bal   = $guest ? 0 : c1904_wallet_balance( $uid );
 	$card  = c1904_paystack_enabled();
 	$p     = ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && ! empty( $_POST['c1904_customer_action'] ) ) ? wp_unslash( $_POST ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
-	$phone = $p['phone'] ?? get_user_meta( $uid, 'c1904_phone', true );
-	$name  = $p['name'] ?? $u->display_name;
-	$pay   = $p['pay'] ?? 'WALLET';
+	$phone = $p['phone'] ?? ( $guest ? '' : get_user_meta( $uid, 'c1904_phone', true ) );
+	$name  = $p['name'] ?? ( $guest ? '' : $u->display_name );
+	$pay   = $guest ? 'CARD' : ( $p['pay'] ?? 'WALLET' );
+	$saved = $guest ? array() : c1904_addr_list( $uid );
+	$pick  = '';
+	foreach ( $saved as $a ) {
+		if ( ! empty( $a['default'] ) ) {
+			$pick = $a['id'];
+		}
+	}
 	$coll  = strtoupper( sanitize_key( $p['collector'] ?? 'SELF' ) );
 	$fulfil   = strtoupper( sanitize_key( $p['fulfil'] ?? 'PICKUP' ) );
 	$zones    = c1904_co_delivery_on() ? c1904_co_zones() : array();
@@ -797,10 +806,10 @@ function c1904_app_screen_checkout() {
 		<?php echo c1904_empty( 'cup', 'Your basket is empty', 'Pick something delicious from the menu.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_app_link( 'menu' ) ) . '">Open the menu</a>' ); // phpcs:ignore ?>
 	</div>
 	<form method="post" class="co-checkout" data-co-form data-busy hidden data-fulfil="<?php echo 'DELIVERY' === $fulfil ? 'delivery' : 'pickup'; ?>">
-		<?php echo c1904_nonce( 'cafe_order' ); // phpcs:ignore ?>
+		<?php echo c1904_nonce( $guest ? 'cafe_order_guest' : 'cafe_order' ); // phpcs:ignore ?>
 		<div class="co-hero" aria-hidden="false">
 			<span class="co-hero__art" aria-hidden="true"><?php echo c1904_food_art( 'burger' ); // phpcs:ignore ?><?php echo c1904_food_art( 'fries' ); // phpcs:ignore ?><?php echo c1904_food_art( 'sweets' ); // phpcs:ignore ?></span>
-			<p class="co-hero__hi">Nearly there, <?php echo esc_html( c1904_first_name( $u ) ); ?>!</p>
+			<p class="co-hero__hi">Nearly there<?php echo $guest ? '' : ', ' . esc_html( c1904_first_name( $u ) ); ?>!</p>
 			<p class="co-hero__sub">Check your basket, pick how you want it, and we will get cooking.</p>
 		</div>
 		<input type="hidden" name="cart" value="" data-co-cart>
@@ -843,6 +852,14 @@ function c1904_app_screen_checkout() {
 					<hr>
 				</div>
 				<div class="co-addr" data-co-when="delivery">
+					<?php if ( $saved ) : ?>
+						<label class="ui-field"><span>Deliver to</span>
+							<select name="saved" data-co-saved>
+								<option value="">A new address</option>
+								<?php foreach ( $saved as $a ) : ?><option value="<?php echo esc_attr( $a['id'] ); ?>" data-area="<?php echo esc_attr( $a['area'] ); ?>" data-addr="<?php echo esc_attr( $a['address'] ); ?>" <?php selected( $p['saved'] ?? $pick, $a['id'] ); ?>><?php echo esc_html( $a['label'] . ' · ' . mb_strimwidth( $a['address'], 0, 40, '…' ) ); ?></option><?php endforeach; ?>
+							</select>
+						</label>
+					<?php endif; ?>
 					<label class="ui-field"><span>Delivery area</span>
 						<select name="zone" data-co-zone>
 							<option value="">Choose your area</option>
@@ -850,15 +867,27 @@ function c1904_app_screen_checkout() {
 						</select>
 					</label>
 					<label class="ui-field"><span>Full address <small>with a landmark if you can</small></span><textarea name="address" rows="2" maxlength="240" placeholder="e.g. 12 Bode Thomas Street, near the Total filling station"><?php echo esc_textarea( $p['address'] ?? '' ); ?></textarea></label>
+					<label class="co-check"><input type="checkbox" name="save_addr" value="1" <?php checked( ! $saved || ! empty( $p['save_addr'] ) ); ?>> Save this address to my account</label>
+					<?php if ( $saved ) : ?><a class="co-hint" href="<?php echo esc_url( c1904_app_link( 'addresses' ) ); ?>">Manage saved addresses</a><?php endif; ?>
 					<hr>
 				</div>
 				<label class="ui-field"><span>Your name</span><input type="text" name="name" required maxlength="80" value="<?php echo esc_attr( $name ); ?>" autocomplete="name"></label>
 				<label class="ui-field"><span>Your phone number <small data-co-when="delivery">the rider will call it</small></span><input type="tel" name="phone" required maxlength="20" inputmode="tel" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel" placeholder="08012345678"></label>
 				<label class="ui-field"><span>Note for the kitchen <small>optional</small></span><input type="text" name="note" maxlength="200" value="<?php echo esc_attr( $p['note'] ?? '' ); ?>" placeholder="e.g. no onions, extra napkins"></label>
+				<?php if ( $guest ) : ?>
+					<hr>
+					<p class="co-hint"><b>Your 1904 account</b> is made for you when you order, so you can track it and order again. Already have one? <a href="<?php echo esc_url( add_query_arg( 'redirect', rawurlencode( c1904_app_link( 'checkout' ) ), home_url( '/login/' ) ) ); ?>">Log in</a></p>
+					<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="email" inputmode="email" value="<?php echo esc_attr( $p['email'] ?? '' ); ?>"></label>
+					<label class="ui-field"><span>Choose a password <small>8 characters or more</small></span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+				<?php endif; ?>
 			</div>
 		</section>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3><i class="co-n"><?php echo $zones_on ? 4 : 3; ?></i>Pay with</h3></div>
+			<?php if ( $guest ) : ?>
+			<input type="hidden" name="pay" value="CARD">
+			<div class="co-pay"><span class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>"><span class="co-pay__body" style="box-shadow:inset 0 0 0 2px #14181F"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with Paystack' : 'Card payment opens very soon'; ?></small></span></span></span></div>
+			<?php else : ?>
 			<div class="co-pay">
 				<label class="co-pay__opt <?php echo $bal ? '' : 'is-low'; ?>">
 					<input type="radio" name="pay" value="WALLET" <?php checked( 'CARD' !== $pay ); ?> data-co-pay="WALLET">
@@ -869,6 +898,7 @@ function c1904_app_screen_checkout() {
 					<span class="co-pay__body"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with Paystack' : 'Not available yet'; ?></small></span></span>
 				</label>
 			</div>
+			<?php endif; ?>
 			<p class="co-hint">Online orders are paid online. Cash is for the counter.</p>
 		</section>
 		<div class="ui-dock co-bar">
@@ -1083,6 +1113,221 @@ function c1904_co_board() {
 		echo '<button class="ui-btn ui-btn--sm">Save wording</button></form></details>';
 	}
 	echo '</section>';
+}
+
+/** After an order is saved: send card orders to Paystack, show wallet orders as placed. */
+function c1904_co_after_place( $id ) {
+	$o = c1904_cafe_get_order( $id );
+	if ( $o && 'PENDING' === $o->status ) {
+		$url = c1904_co_pay_url( $o );
+		if ( is_wp_error( $url ) ) {
+			c1904_redirect_with( c1904_app_link( 'track', array( 'id' => $id ) ), $url->get_error_message(), true );
+		}
+		wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect -- Paystack checkout.
+		exit;
+	}
+	c1904_redirect_with( c1904_app_link( 'track', array( 'id' => $id, 'new' => 1 ) ), 'Order placed and paid from your wallet.' );
+}
+
+/* ---------- Ordering without an account: the account is made at checkout ---------- */
+
+add_action(
+	'init',
+	function () {
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || 'cafe_order_guest' !== sanitize_key( $_POST['c1904_customer_action'] ?? '' ) || is_user_logged_in() ) {
+			return;
+		}
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904'] ?? '' ) ), 'c1904_cafe_order_guest' ) ) {
+			return;
+		}
+		$post = wp_unslash( $_POST );
+		if ( ! c1904_co_on() ) {
+			c1904_flash( 'The cafe is not taking online orders right now.', 'error' );
+			return;
+		}
+		if ( c1904_too_many( 'guestorder', 8 ) ) {
+			c1904_flash( 'Too many tries from this connection. Please wait a little and try again.', 'error' );
+			return;
+		}
+		$cart = c1904_co_cart( $post['cart'] ?? '' );
+		if ( is_wp_error( $cart ) ) {
+			c1904_flash( $cart->get_error_message(), 'error' );
+			return;
+		}
+		if ( ! c1904_paystack_enabled() ) { // Checked first so no account is made for an order that cannot be paid yet.
+			c1904_flash( 'Card payment opens very soon. You can still look around, and we will be ready when it does.', 'error' );
+			return;
+		}
+		$uid = c1904_register_customer( array( 'name' => $post['name'] ?? '', 'email' => $post['email'] ?? '', 'phone' => $post['phone'] ?? '', 'password' => $post['password'] ?? '', 'service' => 'cafe' ) );
+		if ( is_wp_error( $uid ) ) {
+			c1904_flash( $uid->get_error_message(), 'error' );
+			return;
+		}
+		wp_set_current_user( $uid );
+		wp_set_auth_cookie( $uid, true );
+		c1904_set_side_cookie( 'cafe' );
+		$post['pay'] = 'CARD';
+		$id          = c1904_co_place( $uid, $post );
+		if ( is_wp_error( $id ) ) {
+			c1904_redirect_with( c1904_app_link( 'checkout' ), 'Your account is ready. ' . $id->get_error_message(), true );
+		}
+		c1904_co_after_place( $id );
+	},
+	11
+);
+
+/* ---------- Saved addresses (customer app > Me > Saved addresses) ---------- */
+
+/** @return list<array{id:string,label:string,area:string,address:string,default:int}> */
+function c1904_addr_list( $uid ) {
+	$a = get_user_meta( $uid, 'c1904_addresses', true );
+	return is_array( $a ) ? array_values( $a ) : array();
+}
+
+function c1904_addr_put( $uid, array $list ) {
+	update_user_meta( $uid, 'c1904_addresses', array_values( $list ) );
+}
+
+/** Adds an address (skipping an exact repeat). The first one becomes the default. */
+function c1904_addr_add( $uid, array $a ) {
+	$list = c1904_addr_list( $uid );
+	$addr = trim( sanitize_text_field( mb_substr( (string) ( $a['address'] ?? '' ), 0, 240 ) ) );
+	if ( '' === $addr || count( $list ) >= 10 ) {
+		return;
+	}
+	foreach ( $list as $x ) {
+		if ( 0 === strcasecmp( $x['address'], $addr ) ) {
+			return;
+		}
+	}
+	$list[] = array(
+		'id'      => 'a' . wp_generate_password( 6, false ),
+		'label'   => trim( sanitize_text_field( mb_substr( (string) ( $a['label'] ?? 'Home' ), 0, 30 ) ) ) ?: 'Home',
+		'area'    => sanitize_text_field( mb_substr( (string) ( $a['area'] ?? '' ), 0, 60 ) ),
+		'address' => $addr,
+		'default' => $list ? 0 : 1,
+	);
+	c1904_addr_put( $uid, $list );
+}
+
+function c1904_addr_handle( $action, $uid, array $post ) {
+	$back = c1904_app_link( 'addresses' );
+	$list = c1904_addr_list( $uid );
+	$id   = sanitize_key( $post['addr_id'] ?? '' );
+	if ( 'addr_delete' === $action ) {
+		$was  = null;
+		$list = array_values( array_filter( $list, function ( $x ) use ( $id, &$was ) {
+			if ( $x['id'] === $id ) {
+				$was = $x;
+				return false;
+			}
+			return true;
+		} ) );
+		if ( $was && ! empty( $was['default'] ) && $list ) {
+			$list[0]['default'] = 1;
+		}
+		c1904_addr_put( $uid, $list );
+		c1904_redirect_with( $back, 'Address removed.' );
+	}
+	if ( 'addr_default' === $action ) {
+		foreach ( $list as $k => $x ) {
+			$list[ $k ]['default'] = $x['id'] === $id ? 1 : 0;
+		}
+		c1904_addr_put( $uid, $list );
+		c1904_redirect_with( $back, 'Default address updated.' );
+	}
+	// addr_save: add a new one, or update the one being edited.
+	$addr = trim( sanitize_text_field( mb_substr( (string) ( $post['address'] ?? '' ), 0, 240 ) ) );
+	if ( mb_strlen( $addr ) < 8 ) {
+		c1904_flash( 'Add the full address, with a landmark if you can.', 'error' );
+		return;
+	}
+	$label = trim( sanitize_text_field( mb_substr( (string) ( $post['label'] ?? '' ), 0, 30 ) ) );
+	$label = '' === $label ? 'Home' : $label;
+	$area  = sanitize_text_field( mb_substr( (string) ( $post['area'] ?? '' ), 0, 60 ) );
+	if ( $id ) {
+		foreach ( $list as $k => $x ) {
+			if ( $x['id'] === $id ) {
+				$list[ $k ] = array_merge( $x, array( 'label' => $label, 'area' => $area, 'address' => $addr ) );
+			}
+		}
+		if ( ! empty( $post['make_default'] ) ) {
+			foreach ( $list as $k => $x ) {
+				$list[ $k ]['default'] = $x['id'] === $id ? 1 : 0;
+			}
+		}
+		c1904_addr_put( $uid, $list );
+		c1904_redirect_with( $back, 'Address updated.' );
+	}
+	if ( count( $list ) >= 10 ) {
+		c1904_flash( 'You can save up to 10 addresses. Remove one first.', 'error' );
+		return;
+	}
+	$new = array( 'id' => 'a' . wp_generate_password( 6, false ), 'label' => $label, 'area' => $area, 'address' => $addr, 'default' => ( $list && empty( $post['make_default'] ) ) ? 0 : 1 );
+	if ( $new['default'] ) {
+		foreach ( $list as $k => $x ) {
+			$list[ $k ]['default'] = 0;
+		}
+	}
+	$list[] = $new;
+	c1904_addr_put( $uid, $list );
+	c1904_redirect_with( $back, 'Address saved.' );
+}
+
+function c1904_app_screen_addresses() {
+	$uid   = get_current_user_id();
+	$list  = c1904_addr_list( $uid );
+	$zones = c1904_co_zones();
+	$edit  = null;
+	$eid   = sanitize_key( $_GET['edit'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	foreach ( $list as $x ) {
+		if ( $eid && $x['id'] === $eid ) {
+			$edit = $x;
+		}
+	}
+	$p = ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && ! empty( $_POST['c1904_customer_action'] ) ) ? wp_unslash( $_POST ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
+	?>
+	<section class="ui-sec">
+		<div class="ui-sec__head"><h3>Your addresses</h3></div>
+		<?php if ( ! $list ) : ?>
+			<?php echo c1904_empty( 'home', 'No saved addresses yet', 'Save the places you want food delivered to. Add one below, or tick "Save this address" at checkout.' ); // phpcs:ignore ?>
+		<?php endif; ?>
+		<div class="co-addrs">
+			<?php foreach ( $list as $a ) : ?>
+				<article class="co-addrcard <?php echo $a['default'] ? 'is-default' : ''; ?>">
+					<header><b><?php echo esc_html( $a['label'] ); ?></b><?php if ( $a['default'] ) : ?><em>Default</em><?php endif; ?></header>
+					<p><?php echo esc_html( $a['address'] ); ?></p>
+					<?php if ( $a['area'] ) : ?><small><?php echo esc_html( $a['area'] ); ?></small><?php endif; ?>
+					<div class="co-addrcard__btns">
+						<a class="ui-btn ui-btn--sm ui-btn--ghost" href="<?php echo esc_url( c1904_app_link( 'addresses', array( 'edit' => $a['id'] ) ) ); ?>">Edit</a>
+						<?php if ( ! $a['default'] ) : ?>
+							<form method="post" data-busy><?php echo c1904_nonce( 'addr_default' ); // phpcs:ignore ?><input type="hidden" name="addr_id" value="<?php echo esc_attr( $a['id'] ); ?>"><button class="ui-btn ui-btn--sm ui-btn--ghost">Make default</button></form>
+						<?php endif; ?>
+						<form method="post" data-confirm="Remove this address?" data-confirm-title="Remove address" data-confirm-ok="Remove" data-tone="danger"><?php echo c1904_nonce( 'addr_delete' ); // phpcs:ignore ?><input type="hidden" name="addr_id" value="<?php echo esc_attr( $a['id'] ); ?>"><button class="ui-btn ui-btn--sm ui-btn--ghost">Remove</button></form>
+					</div>
+				</article>
+			<?php endforeach; ?>
+		</div>
+	</section>
+	<section class="ui-sec">
+		<div class="ui-sec__head"><h3><?php echo $edit ? 'Edit address' : 'Add an address'; ?></h3><?php if ( $edit ) : ?><a href="<?php echo esc_url( c1904_app_link( 'addresses' ) ); ?>">Cancel</a><?php endif; ?></div>
+		<form method="post" class="co-box co-fields" data-busy>
+			<?php echo c1904_nonce( 'addr_save' ); // phpcs:ignore ?>
+			<input type="hidden" name="addr_id" value="<?php echo esc_attr( $edit['id'] ?? '' ); ?>">
+			<label class="ui-field"><span>Label</span><input type="text" name="label" maxlength="30" value="<?php echo esc_attr( $p['label'] ?? ( $edit['label'] ?? '' ) ); ?>" placeholder="Home, Work, Mum's place"></label>
+			<?php if ( $zones ) : ?>
+				<label class="ui-field"><span>Area</span><select name="area"><option value="">Choose your area</option>
+					<?php foreach ( $zones as $z ) : ?><option value="<?php echo esc_attr( $z['name'] ); ?>" <?php selected( $p['area'] ?? ( $edit['area'] ?? '' ), $z['name'] ); ?>><?php echo esc_html( $z['name'] ); ?></option><?php endforeach; ?>
+				</select></label>
+			<?php else : ?>
+				<label class="ui-field"><span>Area <small>e.g. Ikeja</small></span><input type="text" name="area" maxlength="60" value="<?php echo esc_attr( $p['area'] ?? ( $edit['area'] ?? '' ) ); ?>"></label>
+			<?php endif; ?>
+			<label class="ui-field"><span>Full address <small>with a landmark if you can</small></span><textarea name="address" rows="3" maxlength="240" required placeholder="e.g. 12 Bode Thomas Street, near the Total filling station"><?php echo esc_textarea( $p['address'] ?? ( $edit['address'] ?? '' ) ); ?></textarea></label>
+			<label class="co-check"><input type="checkbox" name="make_default" value="1" <?php checked( empty( $list ) || ! empty( $edit['default'] ) ); ?>> Make this my default address</label>
+			<button class="ui-btn ui-btn--block"><?php echo $edit ? 'Save changes' : 'Save address'; ?></button>
+		</form>
+	</section>
+	<?php
 }
 
 /* ---------- Webhook and scripts ---------- */

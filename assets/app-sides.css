@@ -345,3 +345,7 @@ body.ui--app.ui--bare{background:#141210}
 .sd-addwash__art{width:96px;height:96px;margin:6px auto 0}
 .sd-addwash h2{margin:0;font:800 1.4rem/1.1 var(--head)}
 .sd-addwash p{margin:0;color:var(--muted)}
+.sd-guest{display:grid;gap:8px;margin:0 0 16px;padding:16px;border-radius:20px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.sd-guest b{font:800 1.15rem/1.2 var(--head)}
+.sd-guest p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.sd-guest__btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}

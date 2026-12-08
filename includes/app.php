@@ -66,7 +66,7 @@ function c1904_app_auth_screen( $mode ) {
 					<a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/login/' ) ) ); ?>">Forgot your password?</a> ·
 				<?php endif; ?>
 				<a href="<?php echo esc_url( c1904_main_url( '/car-wash/' ) ); ?>">Car wash</a> ·
-				<a href="<?php echo esc_url( c1904_main_url( '/cafe/' ) ); ?>">Cafe</a>
+				<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Browse the cafe menu</a>
 			</p>
 		</div>
 	</section>
@@ -454,6 +454,7 @@ function c1904_app_screen_me() {
 	</div>
 	<nav class="ui-menu">
 		<a href="<?php echo esc_url( c1904_app_link( 'profile' ) ); ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span>Edit profile, photo, phone and email</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<a href="<?php echo esc_url( c1904_app_link( 'addresses' ) ); ?>"><?php echo c1904_icon( 'home' ); // phpcs:ignore ?><span>Saved addresses</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<?php if ( c1904_has_carwash() ) : ?>
 			<?php $other = 'cafe' === c1904_app_side() ? 'carwash' : 'cafe'; ?>
 			<a href="<?php echo esc_url( add_query_arg( 'side', $other, home_url( '/' ) ) ); ?>"><?php echo c1904_icon( 'cafe' === $other ? 'cup' : 'car' ); // phpcs:ignore ?><span>Switch to <?php echo esc_html( c1904_side_name( $other ) ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
