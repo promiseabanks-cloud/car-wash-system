@@ -22,12 +22,10 @@ function c1904_app_auth_screen( $mode ) {
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
 			<p class="sd-kicker sd-kicker--light">1904 Solutions · Ifako-Ijaiye</p>
 			<h1><?php echo 'register' === $mode ? 'One house. One account.' : 'One house. Welcome in.'; ?></h1>
-			<p>Wash your car, order from the cafe, take a desk and pay for all of it from one 1904 wallet.</p>
-			<nav class="sd-xp" aria-label="The four expressions of 1904">
-				<span class="sd-xp__i sd-xp--wash"><b>01</b>Car Wash<em>In the app</em></span>
-				<a class="sd-xp__i sd-xp--kids" href="<?php echo esc_url( c1904_main_url( '/kids/' ) ); ?>"><b>02</b>1904 Kids<em>On the site</em></a>
-				<span class="sd-xp__i sd-xp--cafe"><b>03</b>Cafe<em>In the app</em></span>
-				<a class="sd-xp__i sd-xp--farms" href="<?php echo esc_url( c1904_main_url( '/farms/' ) ); ?>"><b>04</b>Farms<em>On the site</em></a>
+			<p>Wash your car, grab a bite at the cafe, take a desk. One 1904 wallet for all of it.</p>
+			<nav class="sd-xp" aria-label="In the app">
+				<span class="sd-xp__i sd-xp--wash"><b><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></b>Car Wash<em>Book, garage, receipts</em></span>
+				<span class="sd-xp__i sd-xp--cafe"><b><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></b>Cafe<em>Menu, order, desks</em></span>
 			</nav>
 		</div>
 		<div class="ui-welcome__card">
