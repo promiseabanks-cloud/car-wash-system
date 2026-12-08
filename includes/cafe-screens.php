@@ -226,7 +226,8 @@ function c1904_staff_screen_cafe_item() {
 		'price'       => $p['price'] ?? ( $it->price ?? '' ),
 		'description' => $p['description'] ?? ( $it->description ?? '' ),
 		'sold_out'    => $p ? ! empty( $p['sold_out'] ) : ! empty( $it->sold_out ),
-		'prep'        => $p['prep_minutes'] ?? ( $it->prep_minutes ?? '' ),
+		'prep'        => $p['prep_minutes'] ?? ( ( $it->prep_minutes ?? 0 ) > 0 ? $it->prep_minutes : '' ),
+		'ready_now'   => $p ? ! empty( $p['ready_now'] ) : ( (int) ( $it->prep_minutes ?? 0 ) < 0 ),
 	);
 	?>
 	<form method="post" enctype="multipart/form-data" class="ui-card ui-form cafe-itemform" data-busy>
@@ -246,7 +247,9 @@ function c1904_staff_screen_cafe_item() {
 		</div>
 		<label class="ui-field"><span>Short description <small>optional</small></span><input type="text" name="description" maxlength="255" value="<?php echo esc_attr( $v['description'] ); ?>" placeholder="e.g. Double shot, cold milk, ice"></label>
 
-		<label class="ui-field"><span>Preparation time (minutes) <small>for online orders, blank = <?php echo (int) c1904_co_default_prep(); ?></small></span><input type="number" name="prep_minutes" min="0" max="180" step="1" inputmode="numeric" value="<?php echo esc_attr( $v['prep'] ); ?>" placeholder="<?php echo (int) c1904_co_default_prep(); ?>"></label>
+		<label class="ui-field"><span>Preparation time (minutes) <small>for online orders, blank = <?php echo (int) c1904_co_default_prep(); ?> (made to order)</small></span><input type="number" name="prep_minutes" min="0" max="180" step="1" inputmode="numeric" value="<?php echo esc_attr( $v['prep'] ); ?>" placeholder="<?php echo (int) c1904_co_default_prep(); ?>"></label>
+
+		<label class="ui-check"><input type="checkbox" name="ready_now" value="1" <?php checked( $v['ready_now'] ); ?>><span>Ready now, kept on the shelf (not made to order), e.g. pastries</span></label>
 
 		<div class="ui-field">
 			<span>Photo <small>optional, shown on the counter tile</small></span>

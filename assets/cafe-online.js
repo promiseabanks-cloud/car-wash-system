@@ -19,11 +19,23 @@
 		return out;
 	}
 	function totals(c) {
-		var n = 0, t = 0, m = 0;
-		Object.keys(c).forEach(function (id) { var it = D.items[id]; n += c[id]; t += it.p * c[id]; m = Math.max(m, it.m); });
-		return { n: n, t: t, eta: Math.max(5, Math.ceil((m + (D.wait || 0)) / 5) * 5) };
+		var n = 0, t = 0, m = 0, made = false;
+		Object.keys(c).forEach(function (id) { var it = D.items[id]; n += c[id]; t += it.p * c[id]; m = Math.max(m, it.m); if (!it.r) made = true; });
+		return { n: n, t: t, made: made, eta: Math.min(30, Math.max(5, Math.ceil((m + (D.wait || 0)) / 5) * 5)) };
 	}
 	function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+	/* ---- Menu: "Ready now" / "Made to order" tag under each name ---- */
+	function tagItems() {
+		if (!D) return;
+		document.querySelectorAll('[data-co-step]').forEach(function (box) {
+			var it = D.items[box.getAttribute('data-co-step')];
+			var row = box.closest('.sd-mi, .ui-item');
+			if (!it || !row || row.querySelector('.co-tag')) return;
+			var body = row.querySelector('.ui-item__body') || row;
+			body.appendChild(el('em', 'co-tag' + (it.r ? ' is-ready' : ''), it.r ? 'Ready now' : 'Made to order \u00B7 up to ' + Math.max(it.m, 5) + ' min'));
+		});
+	}
 
 	/* ---- Menu: steppers and the basket bar ---- */
 	function renderSteps(c) {
@@ -75,6 +87,7 @@
 		renderSteps(c);
 		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(t.t); });
 		var eta = form.querySelector('[data-co-eta]'); if (eta) eta.textContent = t.eta;
+		var kind = form.querySelector('[data-co-kind]'); if (kind) kind.textContent = t.made ? 'Made to order' : 'Ready now';
 		form.querySelector('[data-co-cart]').value = JSON.stringify(c);
 		var bal = parseInt(form.getAttribute('data-bal') || '-1', 10);
 		var go = form.querySelector('[data-co-go]'); var pay = (form.querySelector('[name=pay]:checked') || {}).value;
@@ -88,7 +101,7 @@
 	function renderAll() {
 		if (!D) return;
 		var c = clean(load()); save(c);
-		renderSteps(c); renderCheckout(c);
+		renderSteps(c); renderCheckout(c); tagItems();
 	}
 
 	// A placed order (wallet) or a return from Paystack empties the basket.
