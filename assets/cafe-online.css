@@ -248,3 +248,13 @@
 .co-addrcard__btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .co-addrcard__btns form{margin:0}
 .co-hint a{color:var(--accent);font-weight:700}
+
+/* Hand-over code */
+.co-code{margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:#fff4ec;border:1.5px dashed #ff6b4a;display:grid;gap:4px;text-align:center}
+.co-code small{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px;color:#b4421f}
+.co-code b{font-size:38px;line-height:1;letter-spacing:.28em;padding-left:.28em;font-variant-numeric:tabular-nums;color:#141210}
+.co-code span{font-size:13px;color:#5b5147}
+.co-codein{width:112px;flex:0 0 auto;text-align:center;letter-spacing:.2em;font-weight:700}
+.co-ovr{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:#5b5147}
+.co-job__btns form:has(.co-codein){display:flex;flex-wrap:wrap;gap:8px 12px;width:100%;align-items:center}
+.co-job__btns .co-codein{flex:1 1 100%;width:100%}

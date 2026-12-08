@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * in sales) until Paystack confirms it, then becomes OK and stage NEW. Wallet orders start as OK/NEW.
  */
 
-const C1904_CO_DB = '4';
+const C1904_CO_DB = '5';
 
 /* ---------- Schema (own migration, so it never fights db.php) ---------- */
 
@@ -54,6 +54,8 @@ add_action(
 		$add( $orders, 'delivery_fee', 'int(11) NOT NULL DEFAULT 0' );
 		$add( $orders, 'delivery_mins', 'int(11) NOT NULL DEFAULT 0' );
 		$add( $orders, 'delivery_address', "varchar(255) NOT NULL DEFAULT ''" );
+		$add( $orders, 'handover_code', "varchar(6) NOT NULL DEFAULT ''" );
+		$add( $orders, 'received_at', 'datetime NULL' );
 		update_site_option( 'c1904_cafe_online_db', C1904_CO_DB );
 	},
 	6
@@ -330,6 +332,7 @@ function c1904_co_place( $uid, array $post ) {
 		'delivery_fee'   => (int) $zone['fee'],
 		'delivery_mins'  => (int) $zone['mins'],
 		'delivery_address' => $addr,
+		'handover_code'  => ( 'DELIVERY' === $fulfil || 'DISPATCH' === $who ) ? sprintf( '%04d', wp_rand( 0, 9999 ) ) : '',
 	);
 
 	if ( 'WALLET' === $method ) {
@@ -367,7 +370,13 @@ function c1904_co_expire_unpaid() {
 	}
 	set_site_transient( 'c1904_co_exp', 1, 60 );
 	$t = c1904_table( 'cafe_orders' );
-	$wpdb->query( $wpdb->prepare( "UPDATE $t SET status = 'VOID', stage = 'CANCELLED', void_reason = 'Not paid' WHERE source = 'ONLINE' AND status = 'PENDING' AND created_at < %s", gmdate( 'Y-m-d H:i:s', strtotime( c1904_now() ) - 1200 ) ) ); // phpcs:ignore
+	$old = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $t WHERE source = 'ONLINE' AND status = 'PENDING' AND created_at < %s", gmdate( 'Y-m-d H:i:s', strtotime( c1904_now() ) - 1200 ) ) ); // phpcs:ignore
+	foreach ( $old as $oid ) {
+		$n = $wpdb->query( $wpdb->prepare( "UPDATE $t SET status = 'VOID', stage = 'CANCELLED', void_reason = 'Not paid' WHERE id = %d AND status = 'PENDING'", (int) $oid ) ); // phpcs:ignore
+		if ( $n ) {
+			c1904_co_mail_customer( c1904_cafe_get_order( (int) $oid ), 'expired' );
+		}
+	}
 }
 
 /** Starts Paystack for a waiting card order. @return string|WP_Error checkout URL */
@@ -452,6 +461,17 @@ function c1904_co_set_stage( $id, $stage, $actor, array $extra = array() ) {
 	if ( 'OUT' === $stage && ! c1904_co_is_delivery( $o ) ) {
 		return new WP_Error( 'c1904_co', 'Only delivery orders go out with a rider.' );
 	}
+	if ( 'COLLECTED' === $stage && ! empty( $o->handover_code ) && empty( $extra['by_customer'] ) ) {
+		$given = preg_replace( '/[^0-9]/', '', (string) ( $extra['code'] ?? '' ) );
+		if ( empty( $extra['override'] ) || ! current_user_can( 'c1904_manage' ) ) {
+			if ( '' === $given ) {
+				return new WP_Error( 'c1904_co', 'Type the 4-digit hand-over code the customer gave the rider before you finish this order.' );
+			}
+			if ( ! hash_equals( (string) $o->handover_code, $given ) ) {
+				return new WP_Error( 'c1904_co', 'That code does not match. Do not hand the order over until the rider has the right code.' );
+			}
+		}
+	}
 	$row = array( 'stage' => $stage );
 	if ( 'OUT' === $stage ) {
 		$row['collector']       = 'DISPATCH'; // For a delivery these are the rider the cafe handed it to.
@@ -464,18 +484,26 @@ function c1904_co_set_stage( $id, $stage, $actor, array $extra = array() ) {
 	}
 	if ( 'COLLECTED' === $stage ) {
 		$row['done_at'] = c1904_now();
+		if ( ! empty( $extra['by_customer'] ) ) {
+			$row['received_at'] = c1904_now();
+		}
 		if ( empty( $o->ready_at ) ) {
 			$row['ready_at'] = c1904_now();
 		}
 	}
 	$wpdb->update( c1904_table( 'cafe_orders' ), $row, array( 'id' => (int) $o->id ) );
 	$o = c1904_cafe_get_order( (int) $o->id );
-	if ( 'READY' === $stage ) {
+	if ( 'PREPARING' === $stage ) {
+		c1904_co_mail_customer( $o, 'preparing' );
+	} elseif ( 'READY' === $stage ) {
 		c1904_co_mail_customer( $o, 'ready' );
 	} elseif ( 'OUT' === $stage ) {
 		c1904_co_mail_customer( $o, 'out' );
-	} elseif ( 'COLLECTED' === $stage && c1904_co_is_delivery( $o ) ) {
-		c1904_co_mail_customer( $o, 'delivered' );
+	} elseif ( 'COLLECTED' === $stage ) {
+		c1904_co_mail_customer( $o, c1904_co_is_delivery( $o ) ? 'delivered' : 'collected' );
+		if ( ! empty( $extra['by_customer'] ) ) {
+			c1904_mail( c1904_notify_emails(), 'Customer confirmed order ' . c1904_cafe_receipt_no( $o ), array( 'Order' => c1904_cafe_receipt_no( $o ), 'Customer' => $o->customer_name ), 'The customer tapped Order received in the app.' );
+		}
 	}
 	return $o;
 }
@@ -562,6 +590,9 @@ function c1904_co_text( $kind, $default, $o, $u ) {
 /** The standard opening line of each customer email (managers can overwrite them on the Orders board). */
 function c1904_co_mail_defaults() {
 	return array(
+		'preparing' => array( 'Kitchen started', 'Good news, {name}. The kitchen has started on your order {order}.' ),
+		'collected' => array( 'Order collected', 'Thank you, {name}. Order {order} has been collected. We hope you enjoy it, see you again soon.' ),
+		'expired'   => array( 'Order not paid', 'Hello {name}, we did not receive payment for order {order}, so we let it go. Nothing was charged. You can order again any time.' ),
 		'received'  => array( 'Order received', 'Thank you, {name}. Your order is paid and the kitchen has it. Show this order number when you collect.' ),
 		'ready'     => array( 'Order ready', 'Your order {order} is ready to collect now.' ),
 		'out'       => array( 'Picked up by the rider', 'Good news, {name}. Your order {order} has been picked up by the rider and is on its way to you.' ),
@@ -584,7 +615,17 @@ function c1904_co_mail_customer( $o, $kind ) {
 	$rows['Total'] = c1904_naira( $o->amount );
 	$def  = c1904_co_mail_defaults();
 	$send = fn( $subject, $kind2 = null, $default = null ) => c1904_mail( array( $u->user_email ), $subject, $rows, c1904_co_text( $kind2 ?? $kind, $default ?? $def[ $kind ][1], $o, $u ) );
-	if ( 'received' === $kind ) {
+	if ( ! empty( $o->handover_code ) && in_array( $kind, array( 'received', 'ready', 'out' ), true ) ) {
+		$rows['Hand-over code'] = $o->handover_code . ( $del ? ' (give it to the rider only when your food is in your hands)' : ' (the rider shows it when collecting)' );
+	}
+	if ( 'preparing' === $kind ) {
+		$rows['Pickup time'] = $del ? 'Arriving around ' . mysql2date( 'g:i a', c1904_co_arrival( $o ) ) : 'Around ' . mysql2date( 'g:i a', $o->eta_at );
+		$send( 'The kitchen is cooking your 1904 Cafe order' );
+	} elseif ( 'collected' === $kind ) {
+		$send( 'Thank you from 1904 Cafe' );
+	} elseif ( 'expired' === $kind ) {
+		$send( 'Your 1904 Cafe order ' . $no . ' was not paid' );
+	} elseif ( 'received' === $kind ) {
 		if ( $del ) {
 			$rows['Arriving'] = 'Around ' . mysql2date( 'g:i a', c1904_co_arrival( $o ) );
 			$rows['Delivering to'] = $o->delivery_address . ' (' . $o->delivery_zone . ')';
@@ -630,7 +671,7 @@ add_action(
 			return;
 		}
 		$action = sanitize_key( $_POST['c1904_customer_action'] );
-		if ( ! in_array( $action, array( 'cafe_order', 'cafe_pay_again', 'cafe_cancel_mine', 'addr_save', 'addr_delete', 'addr_default' ), true ) ) {
+		if ( ! in_array( $action, array( 'cafe_order', 'cafe_pay_again', 'cafe_cancel_mine', 'cafe_received', 'addr_save', 'addr_delete', 'addr_default' ), true ) ) {
 			return;
 		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904'] ?? '' ) ), 'c1904_' . $action ) ) {
@@ -664,6 +705,14 @@ add_action(
 			}
 			wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect -- Paystack checkout.
 			exit;
+		}
+		if ( 'cafe_received' === $action ) {
+			$ok = 'OK' === $o->status && ( 'OUT' === $o->stage || ( 'READY' === $o->stage && ! c1904_co_is_delivery( $o ) ) );
+			if ( ! $ok ) {
+				c1904_redirect_with( $back, c1904_co_is_delivery( $o ) ? 'You can confirm once the rider has picked it up.' : 'You can confirm once the order is ready.', true );
+			}
+			$r = c1904_co_set_stage( (int) $o->id, 'COLLECTED', 0, array( 'by_customer' => 1 ) );
+			c1904_redirect_with( $back, is_wp_error( $r ) ? $r->get_error_message() : 'Thank you. We have noted that you received your order.', is_wp_error( $r ) );
 		}
 		// cafe_cancel_mine: while the kitchen has not started, a wallet order can be cancelled; an unpaid card order is simply dropped.
 		if ( 'PENDING' === $o->status ) {
@@ -716,8 +765,8 @@ function c1904_co_staff_handle( $action, array $post, $me ) {
 		c1904_redirect_with( $orders, 'Note saved on the order.' );
 	}
 	if ( 'cafe_online_stage' === $action ) {
-		$r = c1904_co_set_stage( $id, strtoupper( sanitize_key( $post['stage'] ?? '' ) ), $me, array( 'rider_name' => $post['rider_name'] ?? '', 'rider_phone' => $post['rider_phone'] ?? '' ) );
-		$msg = array( 'READY' => 'Marked ready. The customer has been emailed.', 'OUT' => 'Rider picked it up. The customer has been emailed.', 'COLLECTED' => 'Done.' );
+		$r = c1904_co_set_stage( $id, strtoupper( sanitize_key( $post['stage'] ?? '' ) ), $me, array( 'rider_name' => $post['rider_name'] ?? '', 'rider_phone' => $post['rider_phone'] ?? '', 'code' => $post['code'] ?? '', 'override' => ! empty( $post['override'] ) ) );
+		$msg = array( 'PREPARING' => 'Started. The customer has been emailed.', 'READY' => 'Marked ready. The customer has been emailed.', 'OUT' => 'Rider picked it up. The customer has been emailed.', 'COLLECTED' => 'Done.' );
 		c1904_redirect_with( $orders, is_wp_error( $r ) ? $r->get_error_message() : ( ( $msg[ $r->stage ] ?? 'Order updated.' ) . ( 'COLLECTED' === $r->stage && c1904_co_is_delivery( $r ) ? ' Delivered, and the customer has been emailed.' : '' ) ), is_wp_error( $r ) );
 	}
 	if ( 'cafe_online_eta' === $action ) {
@@ -946,6 +995,10 @@ function c1904_co_status_card( $o, $full = true ) {
 				<p class="co-now"><b>Ready in about <?php echo (int) max( 1, c1904_co_left( $o ) ); ?> min</b> (around <?php echo esc_html( mysql2date( 'g:i a', $o->eta_at ) ); ?>)</p>
 			<?php endif; ?>
 		<?php endif; ?>
+		<?php if ( ! $dead && 'COLLECTED' !== $o->stage && ! empty( $o->handover_code ) ) : ?>
+			<div class="co-code"><small>Hand-over code</small><b><?php echo esc_html( $o->handover_code ); ?></b><span><?php echo $del ? 'Give this code to the rider when your food is in your hands. Not before.' : 'Your rider will show this code when collecting.'; ?></span></div>
+		<?php endif; ?>
+		<?php if ( 'COLLECTED' === $o->stage && ! empty( $o->received_at ) ) : ?><p class="co-now"><b>Received.</b> You confirmed this order at <?php echo esc_html( mysql2date( 'g:i a', $o->received_at ) ); ?>.</p><?php endif; ?>
 		<p class="co-items"><?php echo esc_html( c1904_co_items_text( $o ) ); ?></p>
 		<?php if ( $o->note ) : ?><p class="co-items"><em>Note: <?php echo esc_html( $o->note ); ?></em></p><?php endif; ?>
 		<?php if ( $del ) : ?><p class="co-items"><em>Delivering to <?php echo esc_html( $o->delivery_address . ' (' . $o->delivery_zone . ')' ); ?> · delivery <?php echo esc_html( c1904_naira( $o->delivery_fee ) ); ?></em></p><?php endif; ?>
@@ -989,6 +1042,8 @@ function c1904_app_screen_track() {
 	if ( 'PENDING' === $o->status ) {
 		echo '<form method="post" data-busy class="co-actions">' . c1904_nonce( 'cafe_pay_again' ) . '<input type="hidden" name="order_id" value="' . (int) $o->id . '"><button class="ui-btn ui-btn--block">' . c1904_icon( 'receipt' ) . 'Pay ' . esc_html( c1904_naira( $o->amount ) ) . ' now</button></form>'; // phpcs:ignore
 		echo '<form method="post" data-busy class="co-actions">' . c1904_nonce( 'cafe_cancel_mine' ) . '<input type="hidden" name="order_id" value="' . (int) $o->id . '"><button class="ui-btn ui-btn--ghost ui-btn--block">Drop this order</button></form>'; // phpcs:ignore
+	} elseif ( 'OK' === $o->status && ( 'OUT' === $o->stage || ( 'READY' === $o->stage && ! c1904_co_is_delivery( $o ) ) ) ) {
+		echo '<form method="post" data-busy class="co-actions">' . c1904_nonce( 'cafe_received' ) . '<input type="hidden" name="order_id" value="' . (int) $o->id . '"><button class="ui-btn ui-btn--block">' . c1904_icon( 'check' ) . 'Order received</button></form><p class="ui-fine co-actions">Tap this once the food is in your hands.</p>'; // phpcs:ignore
 	} elseif ( 'OK' === $o->status && 'NEW' === $o->stage && 'WALLET' === $o->payment_method ) {
 		echo '<form method="post" class="co-actions" data-confirm="Cancel this order and put the money back in your wallet?" data-confirm-title="Cancel order" data-confirm-ok="Cancel order" data-tone="danger">' . c1904_nonce( 'cafe_cancel_mine' ) . '<input type="hidden" name="order_id" value="' . (int) $o->id . '"><button class="ui-btn ui-btn--ghost ui-btn--block">Cancel order</button></form>'; // phpcs:ignore
 	}
@@ -1079,13 +1134,13 @@ function c1904_co_board() {
 					<form method="post" data-busy class="co-job__later"><?php echo c1904_s_nonce( 'cafe_online_eta' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="minutes" value="<?php echo (int) ( $left + 10 ); ?>"><button class="ui-btn ui-btn--sm ui-btn--ghost">+10 min</button></form>
 				<?php endif; ?>
 				<?php if ( 'READY' === $o->stage && ! c1904_co_is_delivery( $o ) ) : ?>
-					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="COLLECTED"><button class="ui-btn ui-btn--sm">Collected</button></form>
+					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="COLLECTED"><?php echo c1904_co_code_fields( $o ); // phpcs:ignore ?><button class="ui-btn ui-btn--sm">Collected</button></form>
 				<?php endif; ?>
 				<?php if ( 'READY' === $o->stage && c1904_co_is_delivery( $o ) ) : ?>
 					<form method="post" data-busy class="co-job__rider"><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="OUT"><input type="text" name="rider_name" maxlength="80" placeholder="Rider's name" aria-label="Rider name"><input type="tel" name="rider_phone" maxlength="20" placeholder="Rider's phone" aria-label="Rider phone"><button class="ui-btn ui-btn--sm"><?php echo c1904_co_scooter(); // phpcs:ignore ?>Rider picked it up</button></form>
 				<?php endif; ?>
 				<?php if ( 'OUT' === $o->stage ) : ?>
-					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="COLLECTED"><button class="ui-btn ui-btn--sm">Delivered</button></form>
+					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="COLLECTED"><?php echo c1904_co_code_fields( $o ); // phpcs:ignore ?><button class="ui-btn ui-btn--sm">Delivered</button></form>
 				<?php endif; ?>
 			</div>
 			<?php if ( 'OUT' !== $o->stage ) : ?>
@@ -1105,7 +1160,7 @@ function c1904_co_board() {
 		echo '<label class="co-texts__on"><input type="checkbox" name="on" value="1" ' . checked( (bool) get_site_option( 'c1904_cafe_delivery', 0 ), true, false ) . '> Offer delivery to customers</label>'; // phpcs:ignore
 		echo '<label class="ui-field"><span>Areas</span><textarea name="zones" rows="6" maxlength="3000" placeholder="Ifako-Ijaiye | 1500 | 20&#10;Ikeja | 2500 | 30&#10;Maryland | 3000 | 35">' . esc_textarea( $zones ) . '</textarea></label>'; // phpcs:ignore
 		echo '<button class="ui-btn ui-btn--sm">Save delivery</button></form></details>';
-		$lab = array( 'received' => 'Order received', 'ready' => 'Order ready', 'out' => 'Picked up by the rider', 'delivered' => 'Delivered', 'cancelled' => 'Order cancelled' );
+		$lab = array( 'preparing' => 'Kitchen started', 'received' => 'Order received', 'ready' => 'Order ready', 'out' => 'Picked up by the rider', 'delivered' => 'Delivered', 'cancelled' => 'Order cancelled' );
 		echo '<details class="co-texts"><summary>Email wording</summary><form method="post" data-busy>' . c1904_s_nonce( 'cafe_online_texts' ) . '<p class="ui-fine">The opening line of each email to customers. You can use {name}, {order} and {time}. Leave a box empty for the standard text.</p>'; // phpcs:ignore
 		foreach ( c1904_co_mail_defaults() as $k => $d ) {
 			echo '<label class="ui-field"><span>' . esc_html( $d[0] ) . '</span><textarea name="txt_' . esc_attr( $k ) . '" rows="3" maxlength="400" placeholder="' . esc_attr( $d[1] ) . '">' . esc_textarea( get_site_option( 'c1904_cafe_mail_' . $k, '' ) ) . '</textarea></label>'; // phpcs:ignore
@@ -1113,6 +1168,18 @@ function c1904_co_board() {
 		echo '<button class="ui-btn ui-btn--sm">Save wording</button></form></details>';
 	}
 	echo '</section>';
+}
+
+/** On the board: the code the rider must give before the order is released (managers can override). */
+function c1904_co_code_fields( $o ) {
+	if ( empty( $o->handover_code ) ) {
+		return '';
+	}
+	$h = '<input type="text" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="co-codein" placeholder="Rider\'s code" aria-label="Hand-over code" autocomplete="off">';
+	if ( current_user_can( 'c1904_manage' ) ) {
+		$h .= '<label class="co-ovr"><input type="checkbox" name="override" value="1"> No code (manager)</label>';
+	}
+	return $h;
 }
 
 /** After an order is saved: send card orders to Paystack, show wallet orders as placed. */
