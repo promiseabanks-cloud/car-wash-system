@@ -888,8 +888,8 @@ add_action(
 		if ( ! function_exists( 'c1904_is_shell_site' ) || ! c1904_is_shell_site() ) {
 			return;
 		}
-		wp_enqueue_style( 'c1904-co', C1904_URL . 'assets/cafe-online.css', array( 'c1904-app' ), C1904_VERSION );
-		wp_enqueue_script( 'c1904-co', C1904_URL . 'assets/cafe-online.js', array( 'c1904-app' ), C1904_VERSION, true );
+		wp_enqueue_style( 'c1904-co', C1904_URL . 'assets/cafe-online.css', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-online.css' ) ); // File time busts the cache on every change.
+		wp_enqueue_script( 'c1904-co', C1904_URL . 'assets/cafe-online.js', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-online.js' ), true );
 	},
 	102
 );
