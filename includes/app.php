@@ -20,14 +20,15 @@ function c1904_app_auth_screen( $mode ) {
 		<div class="ui-welcome__hero">
 			<a class="ui-welcome__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?>1904solutions.com</a>
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
-			<p class="sd-kicker sd-kicker--light">The 1904 app</p>
-			<h1><?php echo 'register' === $mode ? 'One account for the car wash and the cafe.' : 'Car wash and cafe, in one app.'; ?></h1>
-			<p>Book a wash, see the cafe menu, reserve a desk and pay for all of it from one 1904 wallet.</p>
-			<ul class="sd-sides" aria-label="What you can do">
-				<li class="sd-sides__wash"><span><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></span><b>Car Wash</b><small>Book, garage, receipts</small></li>
-				<li class="sd-sides__cafe"><span><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></span><b>Cafe</b><small>Menu, desks, wallet</small></li>
-			</ul>
-			<div class="ui-bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+			<p class="sd-kicker sd-kicker--light">1904 Solutions · Ifako-Ijaiye</p>
+			<h1><?php echo 'register' === $mode ? 'One house. One account.' : 'One house. Welcome in.'; ?></h1>
+			<p>Wash your car, order from the cafe, take a desk and pay for all of it from one 1904 wallet.</p>
+			<nav class="sd-xp" aria-label="The four expressions of 1904">
+				<span class="sd-xp__i sd-xp--wash"><b>01</b>Car Wash<em>In the app</em></span>
+				<a class="sd-xp__i sd-xp--kids" href="<?php echo esc_url( c1904_main_url( '/kids/' ) ); ?>"><b>02</b>1904 Kids<em>On the site</em></a>
+				<span class="sd-xp__i sd-xp--cafe"><b>03</b>Cafe<em>In the app</em></span>
+				<a class="sd-xp__i sd-xp--farms" href="<?php echo esc_url( c1904_main_url( '/farms/' ) ); ?>"><b>04</b>Farms<em>On the site</em></a>
+			</nav>
 		</div>
 		<div class="ui-welcome__card">
 			<div class="ui-seg" role="tablist">

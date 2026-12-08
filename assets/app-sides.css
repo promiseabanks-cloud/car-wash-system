@@ -23,18 +23,10 @@ body.ui-side-cafe{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E3EEE9;--cafe-
 .sd-switch a:active{transform:scale(.97)}
 
 /* ---------- Log in / create account ---------- */
-.ui--bare .ui-scene--app.ui-scene--backdrop{background:radial-gradient(70% 60% at 88% 8%,rgba(46,91,230,.55),transparent 62%),radial-gradient(60% 55% at 6% 96%,rgba(47,93,80,.75),transparent 64%),linear-gradient(160deg,#13265E 0,#0E1B3D 52%,#12261F 100%)}
+
 .sd-kicker{font:700 12px/1 var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
 .sd-kicker--light{color:#E9B872;margin-top:6px}
 .sd-welcome .ui-welcome__hero h1{max-width:13ch}
-.sd-sides{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px}
-.sd-sides li{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:12px;border-radius:18px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff}
-.sd-sides span{grid-row:1/span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px}
-.sd-sides .ui-i{width:22px;height:22px}
-.sd-sides b{font:800 15px/1.15 var(--head)}
-.sd-sides small{font-size:12px;color:rgba(255,255,255,.65);line-height:1.25}
-.sd-sides__wash span{background:#1F4FD8}
-.sd-sides__cafe span{background:#2F5D50;color:#F3E3C3}
 .ui--bare .ui-welcome__card .ui-seg__ind{background:#fff!important}
 .ui--bare .ui-welcome__card .ui-seg.has-ind>a.is-on{color:#14181F!important}
 .sd-after{margin:-4px 0 0!important;text-align:center;font-size:13.5px;color:var(--muted)}
@@ -44,9 +36,6 @@ body.ui-side-cafe{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E3EEE9;--cafe-
   .sd-welcome .ui-welcome__hero img{width:58px;height:58px}
   .sd-welcome .ui-welcome__hero h1{font-size:1.95rem}
   .sd-welcome .ui-welcome__hero>p:not(.sd-kicker){font-size:15px}
-  .sd-sides{margin-top:6px}
-  .sd-sides li{padding:10px}
-  .sd-sides span{width:34px;height:34px;border-radius:10px}
 }
 
 /* ---------- Picker ---------- */
@@ -256,19 +245,11 @@ body.ui-side-cafe{--bg:#FFF6EA;--card:#fff;--line:#F1E4CF;--soft:#F8EBD8;--sun:#
 .sd-welcome .ui-welcome__hero>.sd-kicker{animation-delay:.12s}
 .sd-welcome .ui-welcome__hero>h1{animation:none}
 .sd-welcome .ui-welcome__hero>p:not(.sd-kicker){animation-delay:.5s}
-.sd-welcome .ui-welcome__hero>.sd-sides{animation:none}
-.sd-sides li{animation:sd-up .9s var(--ease-lux,cubic-bezier(.16,1,.3,1)) both}
-.sd-sides li:nth-child(1){animation-delay:.62s}.sd-sides li:nth-child(2){animation-delay:.72s}
-.sd-sides span{animation:sd-bob 6s ease-in-out infinite}
-.sd-sides li:nth-child(2) span{animation-delay:-3s}
 .sd-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-bottom:-.08em}
 .sd-w>span{display:inline-block;animation:sd-word 1s var(--ease-lux,cubic-bezier(.16,1,.3,1)) both;animation-delay:calc(.2s + var(--i) * 60ms)}
 .sd-welcome .ui-welcome__card{animation:sd-card 1.1s var(--ease-lux,cubic-bezier(.16,1,.3,1)) .25s both}
 .sd-welcome .ui-welcome__card>*{animation:sd-up .9s var(--ease-lux,cubic-bezier(.16,1,.3,1)) both}
 .sd-welcome .ui-welcome__card>*:nth-child(1){animation-delay:.45s}.sd-welcome .ui-welcome__card>*:nth-child(2){animation-delay:.55s}.sd-welcome .ui-welcome__card>*:nth-child(3){animation-delay:.65s}.sd-welcome .ui-welcome__card>*:nth-child(n+4){animation-delay:.75s}
-.ui--bare .ui-scene--app .ui-scene__glow--a{animation:sd-drift 18s ease-in-out infinite alternate}
-.ui--bare .ui-scene--app .ui-scene__glow--b{animation:sd-drift 22s ease-in-out -6s infinite alternate-reverse}
-.ui--bare .ui-scene--app::after{content:"";position:absolute;inset:-20%;z-index:-1;background:radial-gradient(28% 22% at 30% 40%,rgba(255,181,71,.16),transparent 70%),radial-gradient(24% 20% at 75% 70%,rgba(109,183,154,.18),transparent 70%);animation:sd-drift 26s ease-in-out infinite alternate}
 @keyframes sd-up{from{opacity:0;transform:translateY(18px)}}
 @keyframes sd-word{from{transform:translateY(105%)}}
 @keyframes sd-card{from{opacity:0;transform:translateY(40px) scale(.98)}}
@@ -297,7 +278,39 @@ body.ui-side-cafe{--bg:#FFF6EA;--card:#fff;--line:#F1E4CF;--soft:#F8EBD8;--sun:#
 .sd-wipe--cafe{background:#FF8A4C}
 
 @media (prefers-reduced-motion:reduce){
-  .sd-door,.sd-door::after,.sd-pick__head>*,.sd-pick__foot,.sd-art__foam circle,.sd-art__steam path,.sd-float,.sd-sides li,.sd-sides span,.sd-w>span,.sd-welcome .ui-welcome__hero>*,.sd-welcome .ui-welcome__card,.sd-welcome .ui-welcome__card>*,.ui--bare .ui-scene--app .ui-scene__glow--a,.ui--bare .ui-scene--app .ui-scene__glow--b,.ui--bare .ui-scene--app::after{animation:none!important}
   .sd-switch__ind,.sd-door{transition:none}
   .sd-anim .sd-pop{opacity:1;translate:none;scale:none}
 }
+
+/* ---------- Log in, 1904-wide: one house, four expressions (not car-wash only) ---------- */
+body.ui--app.ui--bare{background:#0E0F12}
+.ui--app.ui--bare .ui-scene--backdrop{background:radial-gradient(120% 80% at 50% 0,#1A1C22 0,#0E0F12 70%)}
+.ui--app.ui--bare .ui-scene__grid,.ui--app.ui--bare .ui-scene__drops,.ui--app.ui--bare .ui-scene__bubbles,.sd-welcome .ui-bubbles{display:none}
+.ui--app.ui--bare .ui-scene__glow,.ui--app.ui--bare .ui-scene--backdrop::before,.ui--app.ui--bare .ui-scene--backdrop::after{position:absolute;z-index:-1;border-radius:50%;filter:blur(70px);opacity:.55;aspect-ratio:1}
+.ui--app.ui--bare .ui-scene__glow--a{width:55vmax;left:auto;right:-18vmax;top:-20vmax;bottom:auto;background:#1F4FD8;animation:sd-orb 20s ease-in-out infinite alternate}
+.ui--app.ui--bare .ui-scene__glow--b{width:46vmax;left:-16vmax;right:auto;bottom:-18vmax;top:auto;background:#2F5D50;opacity:.7;animation:sd-orb 24s ease-in-out -8s infinite alternate-reverse}
+.ui--app.ui--bare .ui-scene--backdrop::before{content:"";width:30vmax;left:8%;top:-12vmax;background:#FFC531;opacity:.22;animation:sd-orb 26s ease-in-out -4s infinite alternate}
+.ui--app.ui--bare .ui-scene--backdrop::after{content:"";inset:auto;width:34vmax;right:-8vmax;bottom:-14vmax;background:#5B6B2E;opacity:.5;animation:sd-orb 22s ease-in-out -12s infinite alternate-reverse}
+@keyframes sd-orb{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-5vmax,4vmax,0) scale(1.15)}}
+
+/* Hero copy */
+.sd-welcome .ui-welcome__hero .sd-kicker--light{color:rgba(255,255,255,.7);letter-spacing:.14em}
+.sd-welcome .ui-welcome__hero h1{max-width:9ch;font-size:clamp(2.4rem,9vw,4.4rem);line-height:.98;letter-spacing:-.04em}
+.sd-welcome .ui-welcome__hero>p:not(.sd-kicker){max-width:36ch;color:rgba(255,255,255,.72)}
+
+/* The four expressions, as on the main site */
+.sd-xp{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:440px;margin-top:8px}
+.sd-xp__i{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff!important;font:700 14.5px/1.15 var(--head);overflow:hidden;isolation:isolate;animation:sd-up .9s var(--ease-lux,cubic-bezier(.16,1,.3,1)) both;transition:background .35s,border-color .35s}
+.sd-xp__i b{grid-row:1/span 2;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--x);color:var(--xi,#fff);font:800 12px/1 var(--body)}
+.sd-xp__i em{font:600 11.5px/1.3 var(--body);font-style:normal;color:rgba(255,255,255,.55)}
+a.sd-xp__i:hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.22)}
+.sd-xp--wash{--x:#1F4FD8}.sd-xp--kids{--x:#FFC531;--xi:#14181F}.sd-xp--cafe{--x:#FF8A4C}.sd-xp--farms{--x:#7C8F3A}
+.sd-xp__i:nth-child(1){animation-delay:.6s}.sd-xp__i:nth-child(2){animation-delay:.68s}.sd-xp__i:nth-child(3){animation-delay:.76s}.sd-xp__i:nth-child(4){animation-delay:.84s}
+.sd-welcome .ui-welcome__hero>.sd-xp{animation:none}
+
+/* Glass card: neutral, no coloured glow anywhere */
+.ui--app.ui--bare .ui-welcome__card{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03)),rgba(14,15,18,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)!important}
+.ui--app.ui--bare .ui-welcome__card .ui-btn,.ui--app.ui--bare .ui-welcome__card .ui-btn:not(.ui-btn--ghost){box-shadow:none!important;filter:none}
+.ui--app.ui--bare .ui-welcome__card .ui-btn:not(.ui-btn--ghost){background:#fff;color:#14181F!important}
+.ui--app.ui--bare .ui-welcome__card input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #24262C inset}
+.ui--app.ui--bare .ui-welcome__card .ui-pass__eye,.ui--app.ui--bare .ui-welcome__card .ui-fine a{color:#FFD9A8!important}
