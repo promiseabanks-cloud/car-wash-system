@@ -184,6 +184,20 @@ function c1904_install() {
 		) $c;"
 	);
 
+	// v10: finance audit trail (who looked at or changed finance data). Never edited or deleted by the app.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'finance_audit' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		user_name varchar(120) NOT NULL DEFAULT '',
+		action varchar(60) NOT NULL,
+		detail varchar(255) NOT NULL DEFAULT '',
+		created_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		KEY created_at (created_at)
+		) $c;"
+	);
+
 	// v5: private staff reports, read only by the CEO and super admins.
 	dbDelta(
 		'CREATE TABLE ' . c1904_table( 'concerns' ) . " (

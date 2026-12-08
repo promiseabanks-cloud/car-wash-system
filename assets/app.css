@@ -1300,3 +1300,27 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 [data-theme=dark] .ui-unit__ic{background:#F4F6FA;color:#0B1220}
 @media (min-width:900px){.ui-units{grid-template-columns:repeat(3,1fr)}}
 [data-theme=dark] .ui-unit--both small,[data-theme=dark] .ui-unit--both em{color:#fff;opacity:.62}
+
+/* Finance suite (0.16.0) */
+.fin-donut{position:relative;width:200px;height:200px;margin:6px auto 14px}
+.fin-donut svg{width:100%;height:100%;transform:rotate(0deg)}
+.fin-donut__seg{transition:stroke-dasharray .9s var(--ease-lux,ease)}
+.fin-donut__mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.fin-donut__mid small{font-size:12px;font-weight:600;color:var(--muted)}
+.fin-donut__mid b{font:800 1.3rem/1.2 var(--head);max-width:120px;word-break:break-word}
+.fin-legend{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.fin-legend li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.fin-legend li:first-child{border-top:0}
+.fin-legend i{width:12px;height:12px;border-radius:4px;display:block}
+.fin-legend small{display:block;color:var(--muted);font-size:12px}
+.fin-legend b{font-weight:800}
+.fin-pnl{display:grid;gap:0;padding:4px 16px}
+.fin-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.fin-row:first-child{border-top:0}
+.fin-row small{display:block;color:var(--muted);font-size:12px}
+.fin-row b{font-weight:800;white-space:nowrap}
+.fin-row.is-total{font-weight:700}
+.fin-row.is-net b{font-size:1.25rem}
+.fin-note{padding:10px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (min-width:900px){.fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fin-grid>.ui-sec{margin-top:24px}}
+@media (min-width:900px){.fin-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}.fin-stats .ui-stat--hero{grid-column:span 4!important}}

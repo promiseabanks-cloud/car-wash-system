@@ -39,6 +39,9 @@ function c1904_staff_handle_post() {
 		c1904_cafe_handle( $action, $post, $me );
 		return;
 	}
+	if ( c1904_finance_only() ) {
+		c1904_redirect_with( c1904_staff_link( 'fin_today' ), 'That is not part of the finance app.', true );
+	}
 	if ( ! c1904_in_unit( 'carwash' ) ) {
 		// Cafe-only staff have no car wash actions.
 		c1904_redirect_with( c1904_staff_link( c1904_home_screen() ), 'That is part of the car wash app.', true );
@@ -106,9 +109,9 @@ function c1904_staff_handle_post() {
 			}
 			$email = sanitize_email( $post['email'] ?? '' );
 			$name  = sanitize_text_field( $post['name'] ?? '' );
-			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_ceo' ), true ) ? $post['role'] : 'c1904_clerk';
+			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' ), true ) ? $post['role'] : 'c1904_clerk';
 			if ( 'c1904_clerk' !== $role && ! current_user_can( 'c1904_ceo' ) ) {
-				c1904_redirect_with( $base, 'Only the CEO can add managers and CEOs. You can add clerks.', true );
+				c1904_redirect_with( $base, 'Only the CEO can add managers, CEOs, accountants and the CFO. You can add clerks.', true );
 			}
 			$pass  = trim( (string) ( $post['password'] ?? '' ) );
 			if ( ! $name || ! is_email( $email ) || ( '' !== $pass && strlen( $pass ) < 8 ) ) {
@@ -144,6 +147,9 @@ function c1904_staff_handle_post() {
 				$unit = 'c1904_clerk' === $role ? 'carwash' : 'both';
 			}
 			update_user_meta( $uid, 'c1904_unit', $unit );
+			if ( in_array( $role, array( 'c1904_accountant', 'c1904_cfo' ), true ) ) {
+				c1904_fin_audit( 'added staff', $name . ' as ' . c1904_role_name( $role ) );
+			}
 			c1904_send_staff_welcome( $uid, $role, $me, $new );
 			c1904_send_staff_added_alerts( $uid, $role, $me );
 			c1904_redirect_with( $base, $name . ' is on the team. We emailed them a welcome guide.' );
@@ -258,12 +264,12 @@ function c1904_staff_handle_post() {
  * @return string|WP_Error Success message or error.
  */
 function c1904_change_staff_role( $uid, $role, $by ) {
-	$roles = array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo' );
+	$roles = array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' );
 	if ( ! current_user_can( 'c1904_ceo' ) ) {
 		return new WP_Error( 'c1904_role', 'Only the CEO can change staff roles.' );
 	}
 	if ( ! in_array( $role, $roles, true ) ) {
-		return new WP_Error( 'c1904_role', 'Pick Clerk, Manager or CEO.' );
+		return new WP_Error( 'c1904_role', 'Pick Clerk, Manager, CEO, Accountant or CFO.' );
 	}
 	$blog = get_current_blog_id();
 	$u    = $uid ? get_userdata( $uid ) : false;
@@ -285,6 +291,7 @@ function c1904_change_staff_role( $uid, $role, $by ) {
 	}
 	$u->set_role( $role ); // Replaces every role on this site, so no leftover higher role.
 	clean_user_cache( $uid );
+	c1904_fin_audit( 'role changed', $u->display_name . ': ' . c1904_role_name( $old ) . ' to ' . c1904_role_name( $role ) );
 	c1904_send_role_changed_emails( $uid, $old, $role, $by );
 	return sprintf( '%s is now a %s. We emailed them.', $u->display_name, c1904_role_name( $role ) );
 }

@@ -261,12 +261,18 @@ function c1904_role_label( $u ) {
 	if ( in_array( 'c1904_ceo', (array) $u->roles, true ) ) {
 		return 'CEO';
 	}
+	if ( in_array( 'c1904_cfo', (array) $u->roles, true ) ) {
+		return 'CFO';
+	}
+	if ( in_array( 'c1904_accountant', (array) $u->roles, true ) ) {
+		return 'Accountant';
+	}
 	return in_array( 'c1904_manager', (array) $u->roles, true ) ? 'Manager' : 'Clerk';
 }
 
 /** Display name for a staff role slug. */
 function c1904_role_name( $role ) {
-	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager' )[ $role ] ?? 'Clerk';
+	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO' )[ $role ] ?? 'Clerk';
 }
 
 function c1904_first_name( $u ) {

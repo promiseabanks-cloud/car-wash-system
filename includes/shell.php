@@ -203,6 +203,9 @@ function c1904_shell() {
 			'cafe_sales'   => 'Cafe sales',
 			'cafe_orders'  => 'Orders today',
 			'cafe_screen'  => 'Customer screen',
+			'fin_today'    => 'Finance desk',
+			'fin_pnl'      => 'Profit and loss',
+			'fin_audit'    => 'Audit trail',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -236,7 +239,9 @@ function c1904_shell() {
 			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
 			}
-			if ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
+			if ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ) {
+				$s['nav'] = c1904_fin_nav();
+			} elseif ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
 				$s['nav'] = array(
 					'hub'       => array( 'Home', 'home' ),
 					'dashboard' => array( 'Car Wash', 'car' ),
