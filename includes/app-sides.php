@@ -130,8 +130,8 @@ add_action(
 	'wp_enqueue_scripts',
 	function () {
 		if ( function_exists( 'c1904_is_shell_site' ) && c1904_is_shell_site() && ! c1904_is_staff_site() ) {
-			wp_enqueue_style( 'c1904-sides', C1904_URL . 'assets/app-sides.css', array( 'c1904-app' ), C1904_VERSION );
-			wp_enqueue_script( 'c1904-sides', C1904_URL . 'assets/app-sides.js', array( 'c1904-app' ), C1904_VERSION, true );
+			wp_enqueue_style( 'c1904-sides', C1904_URL . 'assets/app-sides.css', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/app-sides.css' ) ); // File time busts the cache on every design change.
+			wp_enqueue_script( 'c1904-sides', C1904_URL . 'assets/app-sides.js', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/app-sides.js' ), true );
 		}
 	},
 	101
