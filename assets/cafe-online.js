@@ -80,11 +80,16 @@
 		if (!has) return;
 		var list = form.querySelector('[data-co-lines]'); list.innerHTML = '';
 		Object.keys(c).forEach(function (id) {
-			var it = D.items[id], row = el('div', 'ui-item co-line');
-			var body = el('span', 'ui-item__body'); body.appendChild(el('b', '', it.n)); body.appendChild(el('small', '', naira(it.p) + ' each'));
-			var end = el('span', 'ui-item__end co-line__end'); end.appendChild(el('b', '', naira(it.p * c[id])));
+			var it = D.items[id], row = el('div', 'co-line');
+			var img = el('span', 'co-line__img'); img.style.setProperty('--c', it.c || '#2F5D50');
+			if (it.i) { var im = document.createElement('img'); im.src = it.i; im.alt = ''; im.loading = 'lazy'; img.appendChild(im); img.className += ' has-photo'; }
+			else if (D.art && D.art[it.k]) img.innerHTML = D.art[it.k];
+			var body = el('span', 'co-line__body'); body.appendChild(el('b', '', it.n));
+			body.appendChild(el('small', '', naira(it.p) + ' \u00B7 ' + (it.r ? 'Ready now' : 'Made to order')));
+			var end = el('span', 'co-line__end');
 			var box = el('span', 'co-step'); box.setAttribute('data-co-step', id); end.appendChild(box);
-			row.appendChild(body); row.appendChild(end); list.appendChild(row);
+			end.appendChild(el('b', '', naira(it.p * c[id])));
+			row.appendChild(img); row.appendChild(body); row.appendChild(end); list.appendChild(row);
 		});
 		renderSteps(c);
 		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(t.t); });

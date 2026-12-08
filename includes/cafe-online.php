@@ -605,13 +605,20 @@ function c1904_co_staff_handle( $action, array $post, $me ) {
 /** JSON the browser needs to build the basket: only what a customer can already see on the menu. */
 function c1904_co_menu_json() {
 	$out = array();
-	foreach ( c1904_cafe_items() as $it ) {
-		if ( (int) $it->price < 1 ) {
-			continue;
+	$art = array();
+	foreach ( c1904_cafe_menu() as $ci => $m ) {
+		$st = function_exists( 'c1904_cat_style' ) ? c1904_cat_style( $m['cat']->name, $ci ) : array( 'kind' => 'cup', 'color' => '#2F5D50' );
+		if ( function_exists( 'c1904_food_art' ) && ! isset( $art[ $st['kind'] ] ) ) {
+			$art[ $st['kind'] ] = c1904_food_art( $st['kind'] );
 		}
-		$out[ (int) $it->id ] = array( 'n' => $it->name, 'p' => (int) $it->price, 'm' => c1904_co_item_prep( $it ), 'r' => c1904_co_ready_now( $it ) ? 1 : 0, 'o' => (int) $it->sold_out );
+		foreach ( $m['items'] as $it ) {
+			if ( (int) $it->price < 1 ) {
+				continue;
+			}
+			$out[ (int) $it->id ] = array( 'n' => $it->name, 'p' => (int) $it->price, 'm' => c1904_co_item_prep( $it ), 'r' => c1904_co_ready_now( $it ) ? 1 : 0, 'o' => (int) $it->sold_out, 'k' => $st['kind'], 'c' => $st['color'], 'i' => ! empty( $it->photo_url ) ? esc_url_raw( $it->photo_url ) : '' );
+		}
 	}
-	return array( 'items' => $out, 'wait' => c1904_co_wait(), 'on' => c1904_co_on(), 'checkout' => c1904_app_link( 'checkout' ), 'menu' => c1904_app_link( 'menu' ) );
+	return array( 'items' => $out, 'art' => $art, 'wait' => c1904_co_wait(), 'on' => c1904_co_on(), 'checkout' => c1904_app_link( 'checkout' ), 'menu' => c1904_app_link( 'menu' ) );
 }
 
 function c1904_co_print_data() {
@@ -648,26 +655,27 @@ function c1904_app_screen_checkout() {
 		<input type="hidden" name="order_key" value="<?php echo esc_attr( wp_generate_password( 20, false ) ); ?>">
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3><i class="co-n">1</i>Your basket</h3><a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Add more</a></div>
-			<div class="ui-list co-lines" data-co-lines></div>
-			<p class="co-total"><span>Total</span><b data-co-total>₦0</b></p>
+			<div class="co-notice" data-co-notice hidden></div>
+			<div class="co-box co-lines" data-co-lines></div>
+			<div class="co-box co-sum">
+				<p class="co-sum__row"><?php echo c1904_icon( 'clock' ); // phpcs:ignore ?><span><b><i data-co-kind>Made to order</i> · ready in about <i data-co-eta>30</i> min</b><small>Pastries are ready now. Everything else is made fresh.</small></span></p>
+				<p class="co-sum__row"><?php echo c1904_icon( 'home' ); // phpcs:ignore ?><span><b>Collect at the cafe</b><small><?php echo esc_html( c1904_cafe_address() ); ?> · pickup only for now</small></span></p>
+				<p class="co-sum__total"><span>Total to pay</span><b data-co-total>₦0</b></p>
+			</div>
 		</section>
-		<div class="co-notice" data-co-notice hidden></div>
-		<div class="co-eta">
-			<?php echo c1904_icon( 'clock' ); // phpcs:ignore ?>
-			<span><b><i data-co-kind>Made to order</i>, ready in about <i data-co-eta>30</i> minutes</b><small>Everything is made fresh when you order, up to 30 minutes. Pastries are ready now. Collect at the cafe, <?php echo esc_html( c1904_cafe_address() ); ?>. Pickup only for now, no delivery yet.</small></span>
-		</div>
 		<section class="ui-sec">
 			<div class="ui-sec__head"><h3><i class="co-n">2</i>Who is collecting</h3></div>
 			<div class="co-who">
-				<label class="co-who__opt"><input type="radio" name="collector" value="SELF" <?php checked( 'DISPATCH' !== $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span><b>I will collect</b><small>Show your order number at the counter</small></span></span></label>
-				<label class="co-who__opt"><input type="radio" name="collector" value="DISPATCH" <?php checked( 'DISPATCH' === $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'bolt' ); // phpcs:ignore ?><span><b>A dispatch rider</b><small>Tell us who is coming</small></span></span></label>
+				<label class="co-who__opt"><input type="radio" name="collector" value="SELF" <?php checked( 'DISPATCH' !== $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><b>I will</b></span></label>
+				<label class="co-who__opt"><input type="radio" name="collector" value="DISPATCH" <?php checked( 'DISPATCH' === $coll ); ?>><span class="co-who__body"><?php echo c1904_icon( 'bolt' ); // phpcs:ignore ?><b>Dispatch rider</b></span></label>
 			</div>
-			<div class="ui-card ui-form co-rider" data-co-rider <?php echo 'DISPATCH' === $coll ? '' : 'hidden'; ?>>
-				<label class="ui-field"><span>Rider's name <small>or company</small></span><input type="text" name="rider_name" maxlength="80" value="<?php echo esc_attr( $p['rider_name'] ?? '' ); ?>" placeholder="e.g. Tunde, Gokada"></label>
-				<label class="ui-field"><span>Rider's phone <small>if you have it</small></span><input type="tel" name="rider_phone" maxlength="20" inputmode="tel" value="<?php echo esc_attr( $p['rider_phone'] ?? '' ); ?>" placeholder="08012345678"></label>
-				<p class="ui-fine">Give the rider your order number. The counter hands the order to them once it is ready.</p>
-			</div>
-			<div class="ui-card ui-form">
+			<div class="co-box co-fields">
+				<div data-co-rider <?php echo 'DISPATCH' === $coll ? '' : 'hidden'; ?>>
+					<label class="ui-field"><span>Rider's name <small>or company</small></span><input type="text" name="rider_name" maxlength="80" value="<?php echo esc_attr( $p['rider_name'] ?? '' ); ?>" placeholder="e.g. Tunde, Gokada"></label>
+					<label class="ui-field"><span>Rider's phone <small>if you have it</small></span><input type="tel" name="rider_phone" maxlength="20" inputmode="tel" value="<?php echo esc_attr( $p['rider_phone'] ?? '' ); ?>" placeholder="08012345678"></label>
+					<p class="co-hint">Give the rider your order number. We hand the order over once it is ready.</p>
+					<hr>
+				</div>
 				<label class="ui-field"><span>Your name</span><input type="text" name="name" required maxlength="80" value="<?php echo esc_attr( $name ); ?>" autocomplete="name"></label>
 				<label class="ui-field"><span>Your phone number</span><input type="tel" name="phone" required maxlength="20" inputmode="tel" value="<?php echo esc_attr( $phone ); ?>" autocomplete="tel" placeholder="08012345678"></label>
 				<label class="ui-field"><span>Note for the kitchen <small>optional</small></span><input type="text" name="note" maxlength="200" value="<?php echo esc_attr( $p['note'] ?? '' ); ?>" placeholder="e.g. no onions, extra napkins"></label>
@@ -678,17 +686,20 @@ function c1904_app_screen_checkout() {
 			<div class="co-pay">
 				<label class="co-pay__opt <?php echo $bal ? '' : 'is-low'; ?>">
 					<input type="radio" name="pay" value="WALLET" <?php checked( 'CARD' !== $pay ); ?> data-co-pay="WALLET">
-					<span class="co-pay__body"><?php echo c1904_icon( 'wallet' ); // phpcs:ignore ?><span><b>1904 wallet</b><small>Balance <?php echo esc_html( c1904_naira( $bal ) ); ?> <em data-co-short hidden>· top up first</em><em class="co-after" data-co-after hidden></em></small></span></span>
+					<span class="co-pay__body"><?php echo c1904_icon( 'wallet' ); // phpcs:ignore ?><span><b>1904 wallet</b><small>Balance <?php echo esc_html( c1904_naira( $bal ) ); ?><em data-co-short hidden> · top up first</em><em class="co-after" data-co-after hidden></em></small></span></span>
 				</label>
 				<label class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>">
 					<input type="radio" name="pay" value="CARD" <?php checked( 'CARD' === $pay ); ?> <?php disabled( ! $card ); ?> data-co-pay="CARD">
 					<span class="co-pay__body"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with Paystack' : 'Not available yet'; ?></small></span></span>
 				</label>
 			</div>
-			<p class="ui-fine">Online orders are paid online, by wallet or card. Cash is for the counter.</p>
+			<p class="co-hint">Online orders are paid online. Cash is for the counter.</p>
 		</section>
-		<button class="ui-btn ui-btn--block co-go" data-co-go>Place order</button>
-		<a class="ui-btn ui-btn--ghost ui-btn--block" data-co-topup href="<?php echo esc_url( c1904_app_link( 'wallet' ) ); ?>" hidden><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Top up your wallet</a>
+		<div class="ui-dock co-bar">
+			<span class="ui-dock__sum"><small>Total</small><b data-co-total>₦0</b></span>
+			<button class="ui-btn co-go" data-co-go>Place order</button>
+			<a class="ui-btn" data-co-topup href="<?php echo esc_url( c1904_app_link( 'wallet' ) ); ?>" hidden>Top up wallet</a>
+		</div>
 	</form>
 	<?php
 }
