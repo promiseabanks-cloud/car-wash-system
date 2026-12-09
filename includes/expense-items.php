@@ -50,7 +50,7 @@ add_action(
 /* ---------- Data ---------- */
 
 function c1904_exp_groups() {
-	return array( 'Food', 'Cleaning supplies', 'Equipment and tools' );
+	return array( 'Food: Proteins', 'Food: Perishables', 'Food: Storables', 'Cleaning supplies', 'Equipment and tools' );
 }
 
 function c1904_exp_kinds() {
@@ -369,7 +369,7 @@ function c1904_exp_item_form( $it ) {
 		<label class="ui-field"><span>Item name</span><input type="text" name="name" required maxlength="120" value="<?php echo esc_attr( $it ? $it->name : '' ); ?>" placeholder="e.g. Rice, Car shampoo, Mop"></label>
 		<label class="ui-field"><span>Group</span>
 			<select name="grp" data-itemgrp>
-				<?php foreach ( $groups as $x ) : ?><option value="<?php echo esc_attr( $x ); ?>" <?php selected( $it ? $g : 'Food', $x ); ?>><?php echo esc_html( $x ); ?></option><?php endforeach; ?>
+				<?php foreach ( $groups as $x ) : ?><option value="<?php echo esc_attr( $x ); ?>" <?php selected( $it ? $g : $groups[0], $x ); ?>><?php echo esc_html( $x ); ?></option><?php endforeach; ?>
 				<?php if ( $it && ! $known ) : ?><option value="<?php echo esc_attr( $g ); ?>" selected><?php echo esc_html( $g ); ?></option><?php endif; ?>
 				<option value="Other">Another group…</option>
 			</select>
