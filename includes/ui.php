@@ -24,6 +24,7 @@ function c1904_icon( $name, $class = '' ) {
 		'lock'     => '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
 		'logout'   => '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
 		'clock'    => '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+		'pin'      => '<path d="M12 21s6-5.6 6-10.5A6 6 0 0 0 6 10.5C6 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
 		'drop'     => '<path d="M12 3.5s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/>',
 		'spark'    => '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
 		'phone'    => '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
@@ -268,12 +269,15 @@ function c1904_role_label( $u ) {
 	if ( in_array( 'c1904_accountant', (array) $u->roles, true ) ) {
 		return 'Accountant';
 	}
+	if ( in_array( 'c1904_hr', (array) $u->roles, true ) ) {
+		return 'HR';
+	}
 	return in_array( 'c1904_manager', (array) $u->roles, true ) ? 'Manager' : 'Clerk';
 }
 
 /** Display name for a staff role slug. */
 function c1904_role_name( $role ) {
-	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO' )[ $role ] ?? 'Clerk';
+	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' )[ $role ] ?? 'Clerk';
 }
 
 function c1904_first_name( $u ) {

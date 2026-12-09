@@ -47,6 +47,9 @@ function c1904_multi_unit() {
 
 /** Where a person starts: the picker for people on both sides, else their own side. */
 function c1904_home_screen() {
+	if ( function_exists( 'c1904_hr_only' ) && c1904_hr_only() ) {
+		return 'hr_home';
+	}
 	if ( function_exists( 'c1904_finance_only' ) && c1904_finance_only() ) {
 		return 'fin_today';
 	}
@@ -236,6 +239,12 @@ function c1904_staff_screen_cafe_dash() {
 
 /** Keeps each person on their own side: returns the screen they may open (or their home screen). */
 function c1904_unit_gate( $screen ) {
+	if ( 0 === strpos( $screen, 'hr_' ) ) {
+		return current_user_can( 'c1904_hr_review' ) ? $screen : c1904_home_screen();
+	}
+	if ( c1904_hr_only() ) {
+		return in_array( $screen, array( 'more', 'profile', 'report' ), true ) ? $screen : 'hr_home';
+	}
 	if ( 0 === strpos( $screen, 'fin_' ) ) {
 		// Finance screens: Accountant, CFO, CEO and super admins. The audit trail is for the CFO and CEO only.
 		if ( ! current_user_can( 'c1904_finance' ) || ( 'fin_audit' === $screen && ! current_user_can( 'c1904_cfo' ) ) ) {

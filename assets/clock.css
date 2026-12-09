@@ -1,0 +1,28 @@
+/* 1904 Clock: the workers' app. Builds on app.css. */
+.ui-clock .ck-card{display:grid;gap:14px}
+.ui-clock .ck-big{font:700 2.4rem/1 var(--head);letter-spacing:-.02em}
+.ui-clock .ck-state{display:flex;align-items:center;gap:10px;font-weight:700}
+.ui-clock .ck-dot{width:10px;height:10px;border-radius:50%;background:#B8BDC9}
+.ui-clock .ck-dot.is-in{background:var(--mint,#2FBF8F)}
+.ui-clock .ck-spot{display:flex;gap:12px;align-items:flex-start;background:var(--accent-s);border-radius:var(--r-sm);padding:14px}
+.ui-clock .ck-spot .ui-i{width:22px;height:22px;flex:none;color:var(--accent)}
+.ui-clock .ck-spot b{font-weight:700}
+.ui-clock .ck-cam{position:relative;aspect-ratio:3/4;background:#0E1B3D;border-radius:16px;overflow:hidden}
+.ui-clock .ck-cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ui-clock .ck-cam__tip{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff;font-size:14.5px;text-align:center}
+.ui-clock .ck-cam__rec{position:absolute;top:12px;left:12px;background:#D23A32;color:#fff;border-radius:99px;padding:4px 10px;font:700 12px var(--body)}
+.ui-clock .ck-preview{width:100%;border-radius:16px;display:block}
+.ui-clock .ck-check{width:64px;height:64px;border-radius:50%;background:#DDF5EA;color:#157a55;display:grid;place-items:center;margin:0 auto}
+.ui-clock .ck-check .ui-i{width:30px;height:30px}
+.ui-clock .ck-center{text-align:center;justify-items:center}
+.ui-clock .ck-err{background:#FFE3DE;color:#8a2a1e;border-radius:var(--r-sm);padding:12px 14px;font-size:14.5px}
+.ui-clock .ck-pill{display:inline-block;padding:3px 10px;border-radius:99px;font:700 12px var(--body);background:#FFF6DA;color:#8a6a00}
+/* Light, calm page like the staff app: navy bar, cream background, padded cards. */
+.ui-clock .ui-scene{display:none}
+.ui-clock,.ui-clock .ui-app{background:var(--bg)}
+.ui-clock .ui-top{background:#0E1B3D;color:#fff}
+.ui-clock .ui-top__title{color:#fff}
+.ui-clock .ui-main{padding:16px 16px 40px;max-width:520px;margin:0 auto}
+.ui-clock .ck-time{display:grid;gap:2px;padding:4px 2px 2px;margin-bottom:14px}
+.ui-clock .ck-time b{font:700 2.6rem/1 var(--head);letter-spacing:-.02em}
+.ui-clock .ck-time small{color:var(--muted);font-size:14.5px}

@@ -42,6 +42,9 @@ function c1904_staff_handle_post() {
 	if ( c1904_finance_only() ) {
 		c1904_redirect_with( c1904_staff_link( 'fin_today' ), 'That is not part of the finance app.', true );
 	}
+	if ( c1904_hr_only() ) {
+		c1904_redirect_with( c1904_staff_link( 'hr_home' ), 'That is not part of the HR desk.', true );
+	}
 	if ( ! c1904_in_unit( 'carwash' ) ) {
 		// Cafe-only staff have no car wash actions.
 		c1904_redirect_with( c1904_staff_link( c1904_home_screen() ), 'That is part of the car wash app.', true );
@@ -118,7 +121,7 @@ function c1904_staff_handle_post() {
 			}
 			$email = sanitize_email( $post['email'] ?? '' );
 			$name  = sanitize_text_field( $post['name'] ?? '' );
-			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' ), true ) ? $post['role'] : 'c1904_clerk';
+			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ), true ) ? $post['role'] : 'c1904_clerk';
 			if ( 'c1904_clerk' !== $role && ! current_user_can( 'c1904_ceo' ) ) {
 				c1904_redirect_with( $base, 'Only the CEO can add managers, CEOs, accountants and the CFO. You can add clerks.', true );
 			}
@@ -284,7 +287,7 @@ function c1904_staff_handle_post() {
  * @return string|WP_Error Success message or error.
  */
 function c1904_change_staff_role( $uid, $role, $by ) {
-	$roles = array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' );
+	$roles = array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' );
 	if ( ! current_user_can( 'c1904_ceo' ) ) {
 		return new WP_Error( 'c1904_role', 'Only the CEO can change staff roles.' );
 	}

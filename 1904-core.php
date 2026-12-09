@@ -56,6 +56,7 @@ require_once C1904_DIR . 'includes/cafe-online.php';
 require_once C1904_DIR . 'includes/units.php';
 require_once C1904_DIR . 'includes/finance.php';
 require_once C1904_DIR . 'includes/payroll.php';
+require_once C1904_DIR . 'includes/hr.php';
 require_once C1904_DIR . 'includes/security.php';
 require_once C1904_DIR . 'includes/login-gate.php';
 

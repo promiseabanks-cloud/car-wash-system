@@ -212,6 +212,11 @@ function c1904_shell() {
 			'fin_run'      => 'Salary run',
 			'fin_profile'  => 'Pay profile',
 			'fin_payslip'  => 'Payslip',
+			'hr_home'      => 'HR desk',
+			'hr_people'    => 'People',
+			'hr_review'    => 'Review selfies',
+			'hr_spots'     => 'Spots and rules',
+			'hr_log'       => 'Attendance log',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
 			// Password screens work for anyone holding a link, logged in or not.
@@ -248,7 +253,9 @@ function c1904_shell() {
 			if ( 'cafe_pay' === $screen && ! current_user_can( 'manage_network_options' ) ) {
 				$screen = 'cafe_dash';
 			}
-			if ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ) {
+			if ( 0 === strpos( $screen, 'hr_' ) || c1904_hr_only() ) {
+				$s['nav'] = c1904_hr_nav();
+			} elseif ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ) {
 				$s['nav'] = c1904_fin_nav();
 			} elseif ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
 				$s['nav'] = array(
@@ -322,6 +329,9 @@ function c1904_shell() {
 		}
 		if ( in_array( $screen, array( 'fin_run', 'fin_profile', 'fin_payslip' ), true ) ) {
 			$s['tab'] = 'fin_payroll';
+		}
+		if ( 'hr_log' === $screen ) {
+			$s['tab'] = 'hr_home';
 		}
 		$s['render'] = 'c1904_staff_screen_' . $screen;
 		return $s;
