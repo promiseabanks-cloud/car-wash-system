@@ -54,6 +54,9 @@ $body = ob_get_clean();
 			}
 		}
 		?>
+		<?php if ( ! $staff && 'cafe' === $side && function_exists( 'c1904_cafe_hero' ) ) : ?>
+			<?php c1904_cafe_hero( $s, $facts ); // Desktop: the warm cafe banner replaces the car wash scene (app-sides.php). ?>
+		<?php else : ?>
 		<aside class="ui-scene <?php echo $staff ? '' : 'ui-scene--app'; ?>" aria-hidden="true">
 			<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>
 			<div class="ui-scene__grid"></div>
@@ -75,6 +78,7 @@ $body = ob_get_clean();
 				</div>
 			</div>
 		</aside>
+		<?php endif; ?>
 	<?php else : ?>
 		<aside class="ui-scene ui-scene--backdrop<?php echo $staff ? '' : ' ui-scene--app'; ?>" aria-hidden="true">
 			<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>

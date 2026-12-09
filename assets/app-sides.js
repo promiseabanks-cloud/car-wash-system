@@ -129,3 +129,16 @@
 		document.querySelectorAll('.sd-wipe').forEach(function (w) { w.remove(); });
 	});
 })();
+
+/* Desktop cafe banner: keep the clock ticking. */
+(function () {
+	var c = document.querySelector('[data-cf-clock]');
+	if (!c) { return; }
+	var tick = function () {
+		try {
+			c.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Lagos' }).format(new Date());
+		} catch (e) {}
+	};
+	tick();
+	setInterval(tick, 15000);
+})();

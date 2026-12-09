@@ -560,3 +560,63 @@ function c1904_app_screen_desk() {
 	</div>
 	<?php
 }
+
+/** Is the cafe open right now, read from the hours text ("9 am to 8 pm")? null when the text cannot be read. */
+function c1904_cafe_open_now() {
+	if ( ! preg_match( '/(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:to|-|–)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i', c1904_cafe_hours(), $m ) ) {
+		return null;
+	}
+	$to24 = fn( $h, $min, $ap ) => ( ( (int) $h % 12 ) + ( 'pm' === strtolower( $ap ) ? 12 : 0 ) ) * 60 + (int) $min;
+	$open = $to24( $m[1], $m[2] ?? 0, $m[3] );
+	$shut = $to24( $m[4], $m[5] ?? 0, $m[6] );
+	$now  = (int) current_time( 'G' ) * 60 + (int) current_time( 'i' );
+	return $now >= $open && $now < $shut;
+}
+
+/** A steaming cup, drawn for the desktop cafe banner. */
+function c1904_cafe_cup_art() {
+	return '<svg class="cf-cup" viewBox="0 0 220 220" aria-hidden="true">'
+		. '<g class="cf-steam" fill="none" stroke="#FFF3E2" stroke-width="7" stroke-linecap="round"><path d="M86 70c-12-14 12-22 0-38"/><path d="M112 66c-12-16 14-24 0-44"/><path d="M138 70c-12-14 12-22 0-38"/></g>'
+		. '<ellipse cx="112" cy="196" rx="84" ry="12" fill="#000" opacity=".18"/>'
+		. '<path d="M40 96h144l-12 74a26 26 0 0 1-26 22H78a26 26 0 0 1-26-22z" fill="#FFF3E2"/>'
+		. '<path d="M184 108h10a22 22 0 0 1 0 44h-14" fill="none" stroke="#FFF3E2" stroke-width="12"/>'
+		. '<path d="M40 96h144l-3 18H43z" fill="#F2D7B6"/>'
+		. '<ellipse cx="112" cy="96" rx="72" ry="12" fill="#6B3E24"/><ellipse cx="104" cy="94" rx="30" ry="5" fill="#9C6440" opacity=".7"/>'
+		. '<path d="M86 140c8-10 18-10 26 0s18 10 26 0" fill="none" stroke="#FF6B4A" stroke-width="7" stroke-linecap="round"/>'
+		. '</svg>';
+}
+
+/** Desktop cafe banner: brand, a live clock with open or closed, the line, quick facts, a steaming cup and food stickers. */
+function c1904_cafe_hero( array $s, array $facts ) {
+	$big  = 'menu' === $s['screen'];
+	$open = c1904_cafe_open_now();
+	?>
+	<aside class="cf-hero <?php echo $big ? 'is-big' : 'is-slim'; ?>" aria-label="1904 Cafe">
+		<span class="cf-hero__dots" aria-hidden="true"></span>
+		<div class="cf-hero__copy">
+			<p class="cf-hero__kick">
+				<span class="cf-live <?php echo null === $open ? '' : ( $open ? 'is-open' : 'is-shut' ); ?>"><i></i><?php echo null === $open ? 'Today' : ( $open ? 'Open now' : 'Closed now' ); ?></span>
+				<span class="cf-clock"><b data-cf-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b> · <?php echo esc_html( current_time( 'l j F' ) ); ?></span>
+			</p>
+			<h2 class="cf-hero__line">Order. Sit. <em>Sip.</em></h2>
+			<?php if ( $big ) : ?>
+				<p class="cf-hero__sub">Saucy wings, stacked burgers, golden fries and warm pastries. Made fresh to order at 1904 Cafe, Ifako-Ijaiye.</p>
+			<?php endif; ?>
+			<div class="cf-hero__facts">
+				<?php foreach ( $facts as $i => $f ) : ?>
+					<span class="cf-fact cf-fact--<?php echo (int) $i; ?>"><b><?php echo esc_html( $f[0] ); ?></b><small><?php echo esc_html( $f[1] ); ?></small></span>
+				<?php endforeach; ?>
+				<span class="cf-fact cf-fact--2"><b>Up to 30 min</b><small>made to order</small></span>
+			</div>
+		</div>
+		<div class="cf-hero__art" aria-hidden="true">
+			<span class="cf-blob"></span>
+			<?php echo c1904_cafe_cup_art(); // phpcs:ignore ?>
+			<span class="cf-sticker cf-sticker--a"><?php echo c1904_food_art( 'burger' ); // phpcs:ignore ?></span>
+			<span class="cf-sticker cf-sticker--b"><?php echo c1904_food_art( 'fries' ); // phpcs:ignore ?></span>
+			<span class="cf-sticker cf-sticker--c"><?php echo c1904_food_art( 'sweets' ); // phpcs:ignore ?></span>
+			<span class="cf-sticker cf-sticker--d"><?php echo c1904_food_art( 'wings' ); // phpcs:ignore ?></span>
+		</div>
+	</aside>
+	<?php
+}
