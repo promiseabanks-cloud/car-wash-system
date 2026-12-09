@@ -109,14 +109,21 @@
 .ui-clock .ck-confirm__media{border-radius:18px;overflow:hidden;background:#0E1B3D;max-height:44vh;display:grid;place-items:center}
 .ui-clock .ck-confirm__media .ck-preview{width:100%;height:100%;max-height:44vh;object-fit:cover}
 .ui-clock .ck-textbtn{border:0;background:none;color:var(--muted);font:700 .9rem var(--body);min-height:40px;text-decoration:underline;text-underline-offset:3px}
-.ui-clock .ck-late{display:grid;gap:12px;text-align:left;width:100%;padding:14px;border-radius:18px;background:#FFF7E0;border:1px solid #F3DFA5}
+/* Late reason: a calm card, big tap tiles */
+.ui-clock .ck-late{display:grid;gap:14px;text-align:left;width:100%;padding:16px;border-radius:20px;background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:inset 4px 0 0 #F5B73A}
 .ui-clock .ck-late__head{display:flex;gap:12px;align-items:center}
-.ui-clock .ck-late__ico{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:#FFE29A;color:#6b4a00}
-.ui-clock .ck-late__ico .ui-i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.ui-clock .ck-late__head div{display:grid;gap:1px}
-.ui-clock .ck-late__head b{font:800 1rem/1.2 var(--body)}
-.ui-clock .ck-late__head small{font:500 .82rem var(--body);color:#6b5a2a}
+.ui-clock .ck-late__ico{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#FFF1CC;color:#8a5a00}
+.ui-clock .ck-late__ico .ui-i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ui-clock .ck-late__head div{display:grid;gap:2px}
+.ui-clock .ck-late__head b{font:800 1.15rem/1.15 var(--head);letter-spacing:-.01em}
+.ui-clock .ck-late__head small{font:500 .9rem var(--body);color:var(--muted)}
+.ui-clock .ck-late__ask{margin:2px 0 -4px;font:700 .95rem var(--body)}
+.ui-clock .ck-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ui-clock .ck-tile{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 12px;border-radius:16px;border:1.5px solid rgba(11,31,77,.14);background:#F7F8FB;color:#0B1F4D;font:700 .92rem/1.2 var(--body);text-align:left}
+.ui-clock .ck-tile .ui-i{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.ui-clock .ck-tile.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}
+.ui-clock .ck-tile.is-on .ui-i{opacity:1}
+.ui-clock .ck-reason{width:100%;border-radius:14px;border:1.5px solid rgba(11,31,77,.2);padding:12px;background:#fff;font:500 16px/1.4 var(--body);resize:none}
 .ui-clock .ck-chips{display:flex;flex-wrap:wrap;gap:8px}
 .ui-clock .ck-chip{border:1.5px solid rgba(11,31,77,.16);background:#fff;color:#0B1F4D;border-radius:99px;min-height:36px;padding:0 13px;font:700 .84rem var(--body)}
 .ui-clock .ck-chip.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}
-.ui-clock .ck-reason{width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(0,0,0,.14);padding:0 12px;background:#fff;font:500 16px var(--body)}

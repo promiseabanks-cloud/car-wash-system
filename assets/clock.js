@@ -123,22 +123,31 @@
 	}
 	/* ---- Late arrivals: after the grace period a clock-in needs a reason ---- */
 	function isLate() { var c = parseInt(localStorage.getItem('c1904-clock-cut') || '0', 10), n = new Date(); return !!c && n.getHours() * 60 + n.getMinutes() > c; }
-	var REASONS = ['Traffic', 'Transport problem', 'Not feeling well', 'Family matter', 'Power or network', 'Other'];
+	var REASONS = ['Traffic', 'Transport', 'Sick', 'Family', 'Power or network', 'Other'];
 	function lateInfo() {
 		var st = parseInt(localStorage.getItem('c1904-clock-start') || '0', 10), n = new Date(), m = n.getHours() * 60 + n.getMinutes() - st;
 		if (!st || m <= 0) return null;
 		var h = Math.floor(st / 60), mm = st % 60, ap = h >= 12 ? 'pm' : 'am', h12 = h % 12 || 12;
 		return { mins: m, start: h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap };
 	}
+	var RICON = { 'Traffic': '<path d="M5 17h14M6 17V9l2-4h8l2 4v8M8 13h.01M16 13h.01"/>', 'Transport': '<circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/><path d="M4 17V8h9l5 5v4M13 8v5h5"/>', 'Sick': '<path d="M12 21s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.4-7 10-7 10z"/>', 'Family': '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c.4-3.5 3-5.5 6-5.5s5.6 2 6 5.5M15 15.2c2.4-.4 5 .9 6 4.3"/>', 'Power or network': '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', 'Other': '<path d="M5 12h.01M12 12h.01M19 12h.01"/>' };
 	function reasonHtml() {
 		var li = lateInfo(), t = li ? 'You are ' + (li.mins >= 60 ? Math.floor(li.mins / 60) + ' h ' + (li.mins % 60) + ' min' : li.mins + ' min') + ' late' : 'You were late';
-		return '<div class="ck-late"><div class="ck-late__head"><span class="ck-late__ico">' + icon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 3h6"/>') + '</span><div><b>' + esc(t) + '</b><small>' + (li ? 'Work starts at ' + esc(li.start) + '. ' : '') + 'Tell HR why.</small></div></div>' +
-			'<div class="ck-chips">' + REASONS.map(function (r) { return '<button type="button" class="ck-chip" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div><input type="text" class="ck-reason" data-reasontext maxlength="200" placeholder="Or write your own reason" autocapitalize="sentences"></div>';
+		return '<div class="ck-late"><div class="ck-late__head"><span class="ck-late__ico">' + icon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 3h6"/>') + '</span><div><b>' + esc(t) + '</b><small>' + (li ? 'Work starts at ' + esc(li.start) + '.' : 'You clocked in after the grace period.') + '</small></div></div>' +
+			'<p class="ck-late__ask">Why were you late?</p><div class="ck-tiles">' + REASONS.map(function (r) { return '<button type="button" class="ck-tile" data-reason="' + esc(r) + '">' + icon(RICON[r] || '') + '<span>' + esc(r) + '</span></button>'; }).join('') + '</div>' +
+			'<textarea class="ck-reason" data-reasontext rows="2" maxlength="200" placeholder="Write your reason" autocapitalize="sentences" hidden></textarea></div>';
 	}
 	function reasonWire(el, onChange) {
 		var txt = el.querySelector('[data-reasontext]'), pick = '';
-		function val() { return (txt.value.trim() || pick).trim(); }
-		Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (b) { b.onclick = function () { pick = b.getAttribute('data-reason'); Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (x) { x.classList.toggle('is-on', x === b); }); if (pick !== 'Other' && !txt.value) { txt.value = ''; } if (pick === 'Other') txt.focus(); onChange(val()); }; });
+		function val() { return pick === 'Other' ? txt.value.trim() : pick; }
+		Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (b) {
+			b.onclick = function () {
+				pick = b.getAttribute('data-reason');
+				Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (x) { x.classList.toggle('is-on', x === b); });
+				txt.hidden = pick !== 'Other'; if (pick === 'Other') txt.focus();
+				onChange(val());
+			};
+		});
 		txt.addEventListener('input', function () { onChange(val()); });
 		return val;
 	}
