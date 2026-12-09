@@ -368,12 +368,21 @@
 		openStream().then(function (s) {
 			stream = s;
 			getGeo();
-			root.innerHTML = '<section class="ui-card ck-card"><div class="ck-cam"><video autoplay playsinline muted></video>' + (state.video ? '<span class="ck-cam__rec" data-rec hidden>Recording</span>' : '') + '<div class="ck-cam__tip">Please ' + esc(state.gesture) + '.</div></div>' +
-				'<button class="ui-btn ui-btn--block" data-shoot>' + (state.video ? 'Record 4 seconds' : 'Take photo') + '</button>' +
+			root.innerHTML = '<section class="ui-card ck-card"><div class="ck-cam"><video autoplay playsinline muted></video>' + (state.video ? '<span class="ck-cam__rec" data-rec hidden>Recording</span>' : '') + '<div class="ck-cam__tip">Please ' + esc(state.gesture) + '.</div><div class="ck-count" data-count></div></div>' +
+				'<p class="ui-fine ck-auto" style="margin:0;text-align:center" data-auto>Get ready. The ' + (state.video ? 'recording' : 'photo') + ' starts by itself.</p>' +
+				'<button class="ui-btn ui-btn--block" data-shoot>' + (state.video ? 'Record now' : 'Take photo now') + '</button>' +
 				'<button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
 			var v = root.querySelector('video'); v.srcObject = s; v.play().catch(function () {});
-			root.querySelector('[data-back]').onclick = function () { stop(); spot(); };
-			root.querySelector('[data-shoot]').onclick = function () { state.video ? record(v) : photo(v); };
+			var cnt = 5, ct = null, cel = root.querySelector('[data-count]');
+			function fire() { clearInterval(ct); cel.textContent = ''; state.video ? record(v) : photo(v); }
+			function tickc() {
+				if (!root.contains(cel)) { clearInterval(ct); return; }
+				if (cnt <= 0) { fire(); return; }
+				cel.textContent = cnt; cnt--;
+			}
+			ct = setInterval(tickc, 1000); tickc();
+			root.querySelector('[data-back]').onclick = function () { clearInterval(ct); stop(); spot(); };
+			root.querySelector('[data-shoot]').onclick = function () { clearInterval(ct); fire(); };
 		}).catch(function (e) { fallbackPick(help(e)); });
 	}
 

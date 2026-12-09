@@ -99,3 +99,5 @@
 .ui-clock .ck-chip{border:1.5px solid rgba(11,31,77,.18);background:#fff;color:#0B1F4D;border-radius:99px;min-height:42px;padding:0 14px;font:700 .9rem var(--body)}
 .ui-clock .ck-chip.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}
 .ui-clock .ck-plan-wrap{width:100%}
+
+.ui-clock .ck-count{position:absolute;inset:auto 0 64px 0;text-align:center;font:800 4.2rem/1 var(--head);color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none}
