@@ -373,7 +373,7 @@
 				'<button class="ui-btn ui-btn--block" data-shoot>' + (state.video ? 'Record now' : 'Take photo now') + '</button>' +
 				'<button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
 			var v = root.querySelector('video'); v.srcObject = s; v.play().catch(function () {});
-			var cnt = 5, ct = null, cel = root.querySelector('[data-count]');
+			var cnt = 3, ct = null, cel = root.querySelector('[data-count]');
 			function fire() { clearInterval(ct); cel.textContent = ''; state.video ? record(v) : photo(v); }
 			function tickc() {
 				if (!root.contains(cel)) { clearInterval(ct); return; }
