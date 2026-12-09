@@ -39,11 +39,13 @@
 	function inAppBrowser() { return /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat|TikTok|GSA\//i.test(navigator.userAgent || ''); }
 	function err(m) { return m ? '<div class="ck-err" role="alert">' + esc(m) + '</div>' : ''; }
 
-	function home(msg) {
+	function home(msg, forceList) {
 		stop();
 		root.innerHTML = '<p class="ui-fine">Loading…</p>';
 		api('people').then(function (d) {
 			var last = parseInt(localStorage.getItem(KEY) || '0', 10);
+			var me = d.people.filter(function (p) { return p.id === last; })[0];
+			if (me && me.state === 'in' && !forceList) { quick(me, msg); return; }
 			if (!d.people.length) { root.innerHTML = '<section class="ui-card ck-card">' + err('No one is on the list yet. Ask HR to add you.') + '</section>'; return; }
 			var opts = '<option value="">Pick your name</option>' + d.people.map(function (p) {
 				return '<option value="' + p.id + '" data-state="' + p.state + '"' + (p.id === last ? ' selected' : '') + '>' + esc(p.name) + (p.job ? ', ' + esc(p.job) : '') + '</option>';
@@ -71,6 +73,29 @@
 					.catch(function (e) { home(e.message); });
 			});
 		}).catch(function (e) { root.innerHTML = '<section class="ui-card ck-card">' + err(e.message) + '<button class="ui-btn ui-btn--block" data-retry>Try again</button></section>'; var b = root.querySelector('[data-retry]'); if (b) b.onclick = function () { home(); }; });
+	}
+
+	function begin(id, btn, again) {
+		btn.disabled = true; btn.textContent = 'One moment…';
+		var f = new FormData(); f.append('person_id', id);
+		api('start', { method: 'POST', body: f })
+			.then(function (s) { localStorage.setItem(KEY, id); state = s; spot(); })
+			.catch(function (e) { home(e.message, again); });
+	}
+
+	/* This phone remembers who clocked in, so coming back is one tap to clock out. */
+	function quick(me, msg) {
+		root.innerHTML = '<div class="ck-time"><b data-now></b><small data-date></small></div><section class="ui-card ck-card">' + err(msg) +
+			'<div class="ck-state"><span class="ck-dot is-in"></span><span>You are clocked in</span></div>' +
+			'<h2 style="margin:0">Hi ' + esc(me.name.split(' ')[0]) + '</h2>' +
+			(me.since ? '<p class="ui-fine" style="margin:0">Since ' + esc(me.since) + '.</p>' : '') +
+			'<button class="ui-btn ui-btn--block" data-out>Clock out</button>' +
+			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
+		function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
+		tick(); clearInterval(window.__ckt); window.__ckt = setInterval(tick, 20000);
+		root.querySelector('[data-out]').onclick = function () { begin(me.id, this, false); };
+		root.querySelector('[data-other]').onclick = function () { home('', true); };
+		paintInstall();
 	}
 
 	function spot(msg) {

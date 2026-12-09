@@ -353,7 +353,10 @@ add_action(
 function c1904_hr_rest_people() {
 	$out = array();
 	foreach ( c1904_hr_people() as $p ) {
-		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => c1904_hr_state( $p->id ) );
+		$last    = c1904_hr_last( $p->id );
+		$in      = $last && 'in' === $last->kind;
+		$ts      = $in ? strtotime( $last->server_time ) : 0;
+		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
 	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ) ) );
 }
