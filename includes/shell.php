@@ -102,12 +102,13 @@ add_action(
 		wp_dequeue_style( 'global-styles' );
 		wp_dequeue_style( 'classic-theme-styles' );
 		wp_enqueue_style( 'c1904-fonts', 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap', array(), null );
-		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), C1904_VERSION );
-		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), C1904_VERSION, true );
+		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), c1904_asset_ver( 'assets/app.css' ) );
+		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), c1904_asset_ver( 'assets/app.js' ), true );
+		wp_add_inline_script( 'c1904-app', c1904_back_js() );
 		if ( c1904_is_staff_site() && ! empty( c1904_shell()['cafe'] ) ) {
-			wp_enqueue_style( 'c1904-cafe', C1904_URL . 'assets/cafe.css', array( 'c1904-app' ), C1904_VERSION );
-			wp_enqueue_style( 'c1904-cafe-app', C1904_URL . 'assets/cafe-app.css', array( 'c1904-cafe' ), C1904_VERSION );
-			wp_enqueue_script( 'c1904-cafe', C1904_URL . 'assets/cafe.js', array( 'c1904-app' ), C1904_VERSION, true );
+			wp_enqueue_style( 'c1904-cafe', C1904_URL . 'assets/cafe.css', array( 'c1904-app' ), c1904_asset_ver( 'assets/cafe.css' ) );
+			wp_enqueue_style( 'c1904-cafe-app', C1904_URL . 'assets/cafe-app.css', array( 'c1904-cafe' ), c1904_asset_ver( 'assets/cafe-app.css' ) );
+			wp_enqueue_script( 'c1904-cafe', C1904_URL . 'assets/cafe.js', array( 'c1904-app' ), c1904_asset_ver( 'assets/cafe.js' ), true );
 		}
 		wp_localize_script(
 			'c1904-app',
@@ -306,6 +307,13 @@ function c1904_shell() {
 				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
 			}
 		}
+		// Every screen gets a Back button (0.28.1): to the page it was opened from, else up to the side's home screen.
+		if ( '' === $s['back'] && is_user_logged_in() && c1904_is_staff() && ! in_array( $screen, array( 'login', 'denied', 'forgot', 'reset' ), true ) ) {
+			$root = $s['cafe'] ? ( current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe' ) : ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ? 'fin_today' : c1904_home_screen() );
+			if ( $screen !== $root ) {
+				$s['back'] = c1904_staff_link( $root );
+			}
+		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 		$s['screen'] = $screen;
 		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
@@ -364,6 +372,12 @@ function c1904_shell() {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
 		}
 	}
+	if ( '' === $s['back'] && is_user_logged_in() && ! in_array( $screen, array( 'login', 'register', 'forgot', 'reset' ), true ) ) {
+		$root = c1904_side_home( c1904_app_side() );
+		if ( $screen !== $root && 'pick' !== $screen ) {
+			$s['back'] = c1904_app_link( $root );
+		}
+	}
 	$s['title']  = array( 'login' => 'Log in', 'register' => 'Create account', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 	$s['screen'] = $screen;
 	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'addresses' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe' )[ $screen ] ?? $screen;
@@ -387,4 +401,15 @@ function c1904_toast() {
 	}
 	$err = false !== strpos( $html, 'c1904-notice-error' );
 	return '<div class="ui-toast' . ( $err ? ' is-error' : '' ) . '" role="status" data-toast>' . c1904_icon( $err ? 'close' : 'check' ) . '<span>' . wp_strip_all_tags( $html ) . '</span></div>';
+}
+
+/** File-time cache bust, so a changed file is fetched at once (the installed app keeps an older copy by URL otherwise). */
+function c1904_asset_ver( $rel ) {
+	$t = @filemtime( C1904_DIR . $rel ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	return C1904_VERSION . ( $t ? '.' . $t : '' );
+}
+
+/** Back buttons return to the page the person came from when it was on this site; otherwise they go to their fallback link. */
+function c1904_back_js() {
+	return "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.ui-top__back');if(!a)return;try{var r=document.referrer;if(r&&new URL(r).origin===location.origin&&r!==location.href&&history.length>1){e.preventDefault();history.back();}}catch(x){}});";
 }

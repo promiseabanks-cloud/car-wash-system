@@ -236,8 +236,10 @@ a.cafe-fchip span{color:var(--muted)!important}
 a.cafe-fchip.is-on,a.cafe-fchip.is-on b{color:#fff!important}
 a.cafe-fchip.is-on span{color:rgba(255,255,255,.7)!important}
 [data-theme=dark] a.cafe-fchip.is-on,[data-theme=dark] a.cafe-fchip.is-on b{color:#0B1220!important}
-.cafe-cat{flex-wrap:wrap}
-.cafe-cat__name{flex:1 1 100%}
+.cafe-cat{flex-wrap:nowrap}
+.cafe-cat__name{flex:1 1 auto}
 .cafe-cat__name input{flex:1}
-.cafe-cat__acts{margin-left:auto}
+.cafe-cat__acts{margin-left:auto;flex:none}
 .cafe-cat--add{flex-wrap:nowrap}
+@media (max-width:520px){.cafe-cat{flex-wrap:wrap}.cafe-cat__name{flex:1 1 100%}}
+.cx-cat .ui-sec__head a{color:var(--ink)!important;font-weight:700;text-decoration:none;font-size:.85rem}
