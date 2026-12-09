@@ -190,6 +190,7 @@ function c1904_shell() {
 				'dashboard' => 'Dashboard',
 			'expenses'  => 'Expenses',
 			'expense'   => 'Add an expense',
+			'exp_items' => 'Items and prices',
 			'profile'   => 'Edit profile',
 			'report'    => 'Report a concern',
 			'concerns'  => 'Staff reports',
@@ -215,7 +216,7 @@ function c1904_shell() {
 			'hr_home'      => 'HR desk',
 			'hr_people'    => 'People',
 			'hr_review'    => 'Review selfies',
-			'hr_spots'     => 'Spots and rules',
+			'hr_spots'     => 'Work hours',
 			'hr_log'       => 'Attendance log',
 		);
 		if ( 'reset' === $screen || ( ! is_user_logged_in() && 'forgot' === $screen ) ) {
@@ -240,7 +241,7 @@ function c1904_shell() {
 			if ( in_array( $screen, array( 'reports', 'team', 'dashboard', 'washers', 'pay', 'combined', 'cafe_dash' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = c1904_home_screen();
 			}
-			if ( in_array( $screen, array( 'expenses', 'expense' ), true ) && ! current_user_can( 'c1904_expenses' ) ) {
+			if ( in_array( $screen, array( 'expenses', 'expense', 'exp_items' ), true ) && ! current_user_can( 'c1904_expenses' ) ) {
 				$screen = 'more';
 			}
 			if ( 'concerns' === $screen && ! current_user_can( 'c1904_ceo' ) ) {
@@ -295,7 +296,7 @@ function c1904_shell() {
 			if ( 'fin_payslip' === $screen ) {
 				$s['back'] = c1904_staff_link( 'fin_run', array( 'run' => (int) ( $_GET['run'] ?? 0 ) ) ); // phpcs:ignore
 			}
-			if ( 'expense' === $screen ) {
+			if ( in_array( $screen, array( 'expense', 'exp_items' ), true ) ) {
 				$s['back'] = c1904_staff_link( 'expenses' );
 			}
 			if ( 'daily' === $screen ) {
@@ -323,7 +324,7 @@ function c1904_shell() {
 		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 		$s['screen'] = $screen;
-		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( in_array( $screen, array( 'expense', 'exp_items' ), true ) ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
 		if ( $s['cafe'] ) {
 			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu', 'cafe_pay' => 'cafe_dash' )[ $screen ] ?? $screen;
 		}

@@ -19,3 +19,16 @@
 .ui-sidepick__opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .ui-exp-same{display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-s);color:var(--accent-d)}
 [data-theme="dark"] .ui-sidekpi.is-on,[data-theme="dark"] .ui-sidepick__opt>span{background:var(--card)}
+
+/* Price tracking */
+.ui-trend{display:inline-block;padding:2px 8px;border-radius:999px;font:700 12px/1.5 var(--body);background:var(--soft);color:var(--muted)}
+.ui-trend.is-up{background:#FDE7E3;color:#B3261E}
+.ui-trend.is-down{background:#E2F4EC;color:#1E7A55}
+.ui-movers{display:grid;gap:0;padding:4px 14px}
+.ui-mover{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ui-mover:last-child{border-bottom:0}
+.ui-mover span{display:grid;gap:1px}
+.ui-mover small{color:var(--muted);font-size:13px}
+.ui-itemblock{display:grid;gap:10px}
+.ui-itemnote.is-warn{padding:10px 12px;border-radius:var(--r-sm);background:#FFF1CC;color:#6B4500}
+.ui-itemform{margin:8px 14px 12px;box-shadow:none;border:1px solid var(--line)}

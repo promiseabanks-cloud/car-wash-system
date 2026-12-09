@@ -243,7 +243,7 @@ function c1904_unit_gate( $screen ) {
 		return current_user_can( 'c1904_hr_review' ) ? $screen : c1904_home_screen();
 	}
 	if ( c1904_hr_only() ) {
-		return in_array( $screen, array( 'more', 'profile', 'report' ), true ) ? $screen : 'hr_home';
+		return in_array( $screen, array( 'more', 'profile', 'report', 'expenses', 'expense', 'exp_items' ), true ) ? $screen : 'hr_home';
 	}
 	if ( 0 === strpos( $screen, 'fin_' ) ) {
 		// Finance screens: Accountant, CFO, CEO and super admins. The audit trail is for the CFO and CEO only.
