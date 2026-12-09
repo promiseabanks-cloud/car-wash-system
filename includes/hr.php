@@ -380,6 +380,7 @@ add_action(
 		register_rest_route( 'c1904/v1', '/clock/people', array( 'methods' => 'GET', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_people' ) );
 		register_rest_route( 'c1904/v1', '/clock/start', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_start' ) );
 		register_rest_route( 'c1904/v1', '/clock/offline', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_offline' ) );
+		register_rest_route( 'c1904/v1', '/clock/history', array( 'methods' => 'GET', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_history' ) );
 		register_rest_route( 'c1904/v1', '/clock/submit', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_submit' ) );
 	}
 );
@@ -453,7 +454,7 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 		return new WP_Error( 'c1904_rate', 'Too many tries. Wait a few minutes and try again.', array( 'status' => 429 ) );
 	}
 	$d = c1904_hr_unsign( (string) $req->get_param( 'token' ) );
-	if ( ! $d || time() - (int) $d['t'] > C1904_HR_TOKEN_TTL || time() < (int) $d['t'] ) {
+	if ( ! $d || ! empty( $d['x'] ) || time() - (int) $d['t'] > C1904_HR_TOKEN_TTL || time() < (int) $d['t'] ) {
 		return new WP_Error( 'c1904_token', 'That request ran out. Start again.', array( 'status' => 400 ) );
 	}
 	if ( get_transient( 'c1904_hr_used_' . $d['n'] ) ) {
@@ -577,6 +578,7 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			'kind' => $kind,
 			'time' => current_time( 'g:i a' ),
 			'name' => $p->name,
+			'ht'   => c1904_hr_history_token( $p->id ),
 			'late' => in_array( 'late', $flags, true ),
 		)
 	);
@@ -716,6 +718,112 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 			'kind' => $kind,
 			'time' => mysql2date( 'g:i a', $stamp ),
 			'name' => $p->name,
+			'ht'   => c1904_hr_history_token( $p->id ),
+		)
+	);
+}
+
+
+/* ---------- A worker's own hours (week or month) ---------- */
+
+/** A phone gets this after it sends a clock-in, so only that phone can open that worker's history. */
+function c1904_hr_history_token( $person_id ) {
+	return c1904_hr_sign( array( 'x' => 'hist', 'p' => (int) $person_id, 't' => time() ) );
+}
+
+function c1904_hr_rest_history( WP_REST_Request $req ) {
+	global $wpdb;
+	if ( ! c1904_hr_rate_ok( 'hist', 120, 600 ) ) {
+		return new WP_Error( 'c1904_rate', 'Too many tries. Wait a few minutes and try again.', array( 'status' => 429 ) );
+	}
+	$d = c1904_hr_unsign( (string) $req->get_param( 'ht' ) );
+	if ( ! $d || 'hist' !== ( $d['x'] ?? '' ) || time() - (int) $d['t'] > 150 * DAY_IN_SECONDS ) {
+		return new WP_Error( 'c1904_hist', 'Clock in once on this phone to see your hours.', array( 'status' => 403 ) );
+	}
+	$p = c1904_hr_person( (int) $d['p'] );
+	if ( ! $p || ! $p->active ) {
+		return new WP_Error( 'c1904_hist', 'You are not on the list.', array( 'status' => 403 ) );
+	}
+	$range  = 'month' === $req->get_param( 'range' ) ? 'month' : 'week';
+	$offset = max( -24, min( 0, (int) $req->get_param( 'offset' ) ) );
+	$today  = c1904_today();
+	if ( 'month' === $range ) {
+		$first = gmdate( 'Y-m-01', strtotime( $today . ' ' . $offset . ' month' ) );
+		$last  = gmdate( 'Y-m-t', strtotime( $first ) );
+		$label = gmdate( 'F Y', strtotime( $first ) );
+	} else {
+		$mon   = gmdate( 'Y-m-d', strtotime( 'monday this week', strtotime( $today ) ) );
+		$first = gmdate( 'Y-m-d', strtotime( $mon . ' ' . ( $offset * 7 ) . ' day' ) );
+		$last  = gmdate( 'Y-m-d', strtotime( $first . ' +6 day' ) );
+		$label = gmdate( 'j M', strtotime( $first ) ) . ' to ' . gmdate( 'j M Y', strtotime( $last ) );
+	}
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT kind, server_time, work_date, status, flags FROM ' . c1904_table( 'hr_attendance' ) . " WHERE person_id = %d AND work_date BETWEEN %s AND %s AND status <> 'rejected' ORDER BY server_time ASC, id ASC", (int) $p->id, $first, $last ) ); // phpcs:ignore
+	$by = array();
+	foreach ( $rows as $r ) {
+		$by[ $r->work_date ][] = $r;
+	}
+	$days  = array();
+	$tot_s = 0;
+	$late  = 0;
+	foreach ( $by as $date => $list ) {
+		$open = null;
+		$sec  = 0;
+		$in1  = '';
+		$out1 = '';
+		$fl   = array();
+		$pend = false;
+		foreach ( $list as $r ) {
+			$ts = strtotime( $r->server_time );
+			if ( 'pending' === $r->status ) {
+				$pend = true;
+			}
+			foreach ( array_filter( explode( ',', (string) $r->flags ) ) as $f ) {
+				$fl[ $f ] = 1;
+			}
+			if ( 'in' === $r->kind ) {
+				if ( null === $open ) {
+					$open = $ts;
+				}
+				if ( '' === $in1 ) {
+					$in1 = gmdate( 'g:i a', $ts );
+				}
+			} elseif ( null !== $open ) {
+				$sec  += max( 0, $ts - $open );
+				$open  = null;
+				$out1  = gmdate( 'g:i a', $ts );
+			}
+		}
+		$tot_s += $sec;
+		if ( isset( $fl['late'] ) ) {
+			$late++;
+		}
+		$days[] = array(
+			'd'       => $date,
+			'label'   => gmdate( 'D j M', strtotime( $date ) ),
+			'in'      => $in1,
+			'out'     => $out1,
+			'mins'    => (int) round( $sec / 60 ),
+			'open'    => null !== $open,
+			'late'    => isset( $fl['late'] ),
+			'pending' => $pend,
+			'forgot'  => isset( $fl['no_clock_out'] ),
+		);
+	}
+	usort(
+		$days,
+		function ( $a, $b ) {
+			return strcmp( $b['d'], $a['d'] );
+		}
+	);
+	return rest_ensure_response(
+		array(
+			'name'   => $p->name,
+			'range'  => $range,
+			'offset' => $offset,
+			'label'  => $label,
+			'older'  => $offset > -24,
+			'days'   => $days,
+			'totals' => array( 'days' => count( $days ), 'mins' => (int) round( $tot_s / 60 ), 'late' => $late ),
 		)
 	);
 }

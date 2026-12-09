@@ -81,8 +81,8 @@
 				f.append('media', it.blob, it.fname || 'selfie.jpg');
 				if (it.fallback) f.append('fallback', '1');
 				if (it.geo) { f.append('lat', it.geo.lat); f.append('lng', it.geo.lng); f.append('acc', it.geo.acc); }
-				return api('offline', { method: 'POST', body: f, timeout: 60000 }).then(function () {
-					sent++;
+				return api('offline', { method: 'POST', body: f, timeout: 60000 }).then(function (res) {
+					sent++; storeHt(it.person_id, res);
 					var c = cachedPeople(); if (c) cachePeople(applyItem(c, it));
 					return qdel(it.uid).then(next);
 				}, function (e) {
@@ -147,6 +147,47 @@
 		}
 	}
 	function inAppBrowser() { return /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat|TikTok|GSA\//i.test(navigator.userAgent || ''); }
+	/* Each phone keeps a private key per worker, handed out after that worker clocks in here. It opens "My hours". */
+	var HT = 'c1904-clock-ht';
+	function htMap() { try { return JSON.parse(localStorage.getItem(HT) || '{}') || {}; } catch (e) { return {}; } }
+	function storeHt(pid, res) { if (!pid || !res || !res.ht) return; var m = htMap(); m[pid] = res.ht; try { localStorage.setItem(HT, JSON.stringify(m)); } catch (e) {} }
+	function hasHt(pid) { return !!htMap()[pid]; }
+	function fmtMins(m) { var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h ' + (r < 10 ? '0' : '') + r + 'm' : r + 'm'; }
+
+	function hours(pid, range, offset, back) {
+		range = range || 'week'; offset = offset || 0;
+		root.innerHTML = '<div class="ck-hero ck-hero--sm"><small>My hours</small></div><section class="ui-card ck-card ck-up"><p class="ui-fine">Loading…</p></section>';
+		var ck = 'c1904-clock-hist-' + pid + '-' + range + '-' + offset;
+		api('history?ht=' + encodeURIComponent(htMap()[pid] || '') + '&range=' + range + '&offset=' + offset, { timeout: 12000 }).then(function (d) {
+			try { localStorage.setItem(ck, JSON.stringify(d)); } catch (e) {}
+			paintHours(pid, d, false);
+		}).catch(function (e) {
+			var c = null; try { c = JSON.parse(localStorage.getItem(ck) || 'null'); } catch (x) {}
+			if (e.net && c) { paintHours(pid, c, true); return; }
+			root.innerHTML = '<div class="ck-hero ck-hero--sm"><small>My hours</small></div><section class="ui-card ck-card ck-up">' + err(e.net ? 'No signal. Your hours need a connection.' : e.message) + '<button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
+			root.querySelector('[data-back]').onclick = function () { home(); };
+		});
+	}
+	function paintHours(pid, d, cached) {
+		var rows = d.days.length ? d.days.map(function (x) {
+			var tags = (x.late ? '<span class="ck-tag ck-tag--late">Late</span>' : '') + (x.forgot ? '<span class="ck-tag ck-tag--warn">No clock out</span>' : '') + (x.pending ? '<span class="ck-tag">Waiting for HR</span>' : '');
+			return '<div class="ck-day"><div><b>' + esc(x.label) + '</b><small>' + (x.in ? esc(x.in) : '') + (x.out ? ' to ' + esc(x.out) : (x.open ? ' to now' : '')) + '</small>' + (tags ? '<div class="ck-tags">' + tags + '</div>' : '') + '</div><span class="ck-hrs">' + (x.mins ? fmtMins(x.mins) : (x.open ? 'Still in' : '-')) + '</span></div>';
+		}).join('') : '<p class="ui-fine" style="margin:0">No clock-ins in this ' + (d.range === 'month' ? 'month' : 'week') + '.</p>';
+		root.innerHTML = '<div class="ck-hero ck-hero--sm"><small>My hours</small><b class="ck-hero__name">' + esc(d.name.split(' ')[0]) + '</b></div>' +
+			'<section class="ui-card ck-card ck-up">' + (cached ? '<div class="ck-note"><b>No signal</b><span>Showing what this phone saved last time.</span></div>' : '') +
+			'<div class="ck-seg"><button data-r="week" class="' + (d.range === 'week' ? 'is-on' : '') + '">Week</button><button data-r="month" class="' + (d.range === 'month' ? 'is-on' : '') + '">Month</button></div>' +
+			'<div class="ck-nav"><button data-prev ' + (d.older ? '' : 'disabled') + ' aria-label="Earlier">&#8249;</button><b>' + esc(d.label) + '</b><button data-next ' + (d.offset < 0 ? '' : 'disabled') + ' aria-label="Later">&#8250;</button></div>' +
+			'<div class="ck-sum"><div><b>' + d.totals.days + '</b><small>days</small></div><div><b>' + fmtMins(d.totals.mins) + '</b><small>worked</small></div><div><b>' + d.totals.late + '</b><small>late</small></div></div>' +
+			'<div class="ck-days">' + rows + '</div>' +
+			'<p class="ui-fine" style="margin:0">Hours count from your clock-in to your clock-out. HR may adjust them after checking.</p>' +
+			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
+		Array.prototype.forEach.call(root.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { hours(pid, b.getAttribute('data-r'), 0); }; });
+		var pv = root.querySelector('[data-prev]'), nx = root.querySelector('[data-next]');
+		pv.onclick = function () { hours(pid, d.range, d.offset - 1); };
+		nx.onclick = function () { hours(pid, d.range, d.offset + 1); };
+		root.querySelector('[data-back]').onclick = function () { home(); };
+	}
+
 	function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening'); }
 	function initials(n) { return String(n).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(''); }
 	function hero(who) { return '<div class="ck-hero"><small>' + esc(greet()) + (who ? ', ' + esc(who) : '') + '</small><b data-now></b><small data-date></small></div>'; }
@@ -167,7 +208,7 @@
 			root.innerHTML = hero('') + '<section class="ui-card ck-card ck-up">' + err(msg) +
 				'<div class="ck-state"><span class="ck-dot" data-dot></span><span data-status>Pick your name to begin</span></div>' +
 				'<label class="ui-field"><span>Who are you?</span><select data-person>' + opts + '</select></label>' +
-				'<button class="ui-btn ui-btn--block ck-go" data-go disabled>Clock in</button>' +
+				'<button class="ui-btn ui-btn--block ck-go" data-go disabled>Clock in</button><button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours hidden>My hours</button>' +
 				'<p class="ui-fine">You will take a quick live selfie, anywhere in the facility.</p></section><div data-install></div>';
 			var sel = root.querySelector('[data-person]'), go = root.querySelector('[data-go]');
 			function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
@@ -175,6 +216,7 @@
 			function upd() {
 				var o = sel.options[sel.selectedIndex], st = o && o.dataset.state;
 				go.disabled = !sel.value;
+				var mhb = root.querySelector('[data-myhours]'); if (mhb) { mhb.hidden = !(sel.value && hasHt(parseInt(sel.value, 10))); mhb.onclick = function () { hours(parseInt(sel.value, 10), 'week', 0); }; }
 				go.textContent = st === 'in' ? 'Clock out' : 'Clock in'; go.setAttribute('data-kind', st === 'in' ? 'out' : 'in');
 				root.querySelector('[data-status]').textContent = !sel.value ? 'Pick your name to begin' : (st === 'in' ? 'You are clocked in' : 'You are not clocked in');
 				root.querySelector('[data-dot]').className = 'ck-dot' + (st === 'in' ? ' is-in' : '');
@@ -209,11 +251,12 @@
 			'<div class="ck-me"><span class="ck-av">' + esc(initials(me.name)) + '</span><div><div class="ck-state"><span class="ck-dot is-in"></span><span>You are clocked in</span></div>' +
 			(me.since ? '<p class="ui-fine" style="margin:2px 0 0">Since ' + esc(me.since) + '</p>' : '') + '</div></div>' +
 			'<button class="ui-btn ui-btn--block ck-go" data-kind="out" data-out>Clock out</button>' +
-			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
+			(hasHt(me.id) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>My hours</button>' : '') + '<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
 		function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
 		tick(); clearInterval(window.__ckt); window.__ckt = setInterval(tick, 20000);
 		root.querySelector('[data-out]').onclick = function () { begin(me.id, this, false); };
 		root.querySelector('[data-other]').onclick = function () { home('', true); };
+		var mh = root.querySelector('[data-myhours]'); if (mh) mh.onclick = function () { hours(me.id, 'week', 0); };
 		paintInstall();
 	}
 
@@ -353,11 +396,14 @@
 	}
 
 	function done(r) {
+		storeHt(state.pid, r);
 		root.innerHTML = '<section class="ui-card ck-card ck-center"><div class="ck-check">' + CHECK + '</div><div class="ck-big">' + esc(r.time) + '</div><b>' + (r.kind === 'in' ? 'You are clocked in' : 'You are clocked out') + ', ' + esc(r.name.split(' ')[0]) + '</b>' +
 			'<span class="ck-pill">Waiting for HR to check your selfie</span>' + (r.late ? '<p class="ui-fine" style="margin:0">Noted as late.</p>' : '') +
 			'<p class="ui-fine" style="margin:0">' + (r.kind === 'in' ? 'Remember to clock out when you leave.' : 'See you next time.') + '</p>' +
+			(hasHt(state.pid) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>See my hours</button>' : '') +
 			'<button class="ui-btn ui-btn--block" data-done>Done</button></section>';
 		root.querySelector('[data-done]').onclick = function () { home(); };
+		var mh = root.querySelector('[data-myhours]'); if (mh) mh.onclick = function () { hours(state.pid, 'week', 0); };
 	}
 
 	if ('serviceWorker' in navigator && cfg.sw) { navigator.serviceWorker.register(cfg.sw, { scope: '/' }).catch(function () {}); }
