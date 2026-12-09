@@ -18,6 +18,4 @@
 .ui-sidepick__opt input:checked+span b{color:var(--sd)}
 .ui-sidepick__opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .ui-exp-same{display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-s);color:var(--accent-d)}
-.ui-dock{flex-wrap:wrap}
-.ui-dock .ui-btn--ghost{min-width:0;flex:1 1 100%;order:3;min-height:44px}
 [data-theme="dark"] .ui-sidekpi.is-on,[data-theme="dark"] .ui-sidepick__opt>span{background:var(--card)}

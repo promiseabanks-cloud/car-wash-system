@@ -606,9 +606,11 @@ function c1904_staff_screen_expense() {
 			</label>
 		</section>
 
+		<button class="ui-btn ui-btn--ghost ui-btn--block ui-exp-more" type="submit" name="add_another" value="1"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Save and add another item</button>
+		<p class="ui-fine ui-exp-more__hint">Several things on one receipt? Save this item, then add the next with its own category and side. The proof is reused.</p>
+
 		<div class="ui-dock" data-dock>
 			<div class="ui-dock__sum"><small data-exp-sumlabel><?php echo esc_html( $v['category'] ? $v['category'] : 'New expense' ); ?></small><b data-exp-sum>₦<?php echo esc_html( number_format( (float) str_replace( ',', '', $v['amount'] ) ) ); ?></b></div>
-			<button class="ui-btn ui-btn--ghost" type="submit" name="add_another" value="1">Save and add another item</button>
 			<button class="ui-btn" type="submit">Save expense</button>
 		</div>
 	</form>
