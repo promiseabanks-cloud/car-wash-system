@@ -54,7 +54,7 @@ function c1904_exp_groups() {
 }
 
 function c1904_exp_kinds() {
-	return array( 'regular' => 'Everyday item', 'durable' => 'Equipment (lasts a while)' );
+	return array( 'regular' => 'Everyday', 'durable' => 'Equipment' );
 }
 
 function c1904_exp_items( $active_only = true ) {
@@ -237,11 +237,12 @@ function c1904_exp_form_items( $selected = 0, $qty = '' ) {
 		var blk = document.querySelector('[data-exp-itemblock]'); if (!blk) return;
 		var form = blk.closest('form'), data = []; try { data = JSON.parse(blk.querySelector('[data-exp-itemdata]').textContent) || []; } catch (e) {}
 		var sel = blk.querySelector('[data-exp-item-id]'), qtyBox = blk.querySelector('[data-exp-itemqty]'), qty = blk.querySelector('[data-exp-qtynum]'), note = blk.querySelector('[data-exp-itemnote]');
-		var catIn = form.querySelector('[data-exp-cat]'), amount = form.querySelector('[data-exp-amount]');
+		var catIn = form.querySelector('[data-exp-cat]'), amount = null;
 		var byId = {}; data.forEach(function (d) { byId[d.id] = d; });
 		function naira(n) { n = Number(n) || 0; return '₦' + n.toLocaleString('en-NG', { maximumFractionDigits: n < 100 ? 2 : 0 }); }
 		function months(d) { return Math.round(d / 30); }
 		function refresh() {
+			amount = amount || form.querySelector('[data-exp-amount]');
 			var cat = (catIn.value || '').toLowerCase(), any = false;
 			Array.prototype.forEach.call(sel.options, function (o) {
 				if (!o.value) return;
@@ -258,7 +259,7 @@ function c1904_exp_form_items( $selected = 0, $qty = '' ) {
 				blk.querySelector('[data-exp-itemqty-label]').textContent = 'How many' + (cur.uom ? ' (' + cur.uom + ')' : '');
 				var form_side = form.querySelector('input[name="unit"][value="' + cur.unit + '"]'); if (form_side && !form.querySelector('input[name="unit"]:checked')) form_side.checked = true;
 				if (cur.last > 0) lines.push('Last price: ' + naira(cur.last) + (cur.uom ? ' per ' + cur.uom : '') + (cur.date ? ' (bought ' + cur.date + ')' : '') + '.');
-				var a = parseFloat(String(amount.value).replace(/[^0-9.]/g, '')) || 0, q = parseFloat(String(qty.value).replace(/[^0-9.]/g, '')) || 0;
+				var a = parseFloat(String(amount ? amount.value : '').replace(/[^0-9.]/g, '')) || 0, q = parseFloat(String(qty.value).replace(/[^0-9.]/g, '')) || 0;
 				if (a && q) lines.push('This purchase: ' + naira(a / q) + (cur.uom ? ' per ' + cur.uom : ' each') + (cur.last > 0 ? (a / q > cur.last * 1.005 ? ' (higher than last time)' : (a / q < cur.last * 0.995 ? ' (lower than last time)' : ' (same as last time)')) : '') + '.');
 				if (cur.kind === 'durable' && cur.ago !== null && cur.ago < cur.gap) lines.push('Heads up: this equipment was bought ' + cur.ago + ' days ago. It should last at least ' + months(cur.gap) + ' months, so this will be flagged as an early re-buy.');
 			}
@@ -270,7 +271,8 @@ function c1904_exp_form_items( $selected = 0, $qty = '' ) {
 			if (cur && t && !t.value) t.value = cur.name;
 			refresh();
 		});
-		[qty, amount].forEach(function (i) { if (i) i.addEventListener('input', refresh); });
+		qty.addEventListener('input', refresh);
+		form.addEventListener('input', function (e) { if (e.target && e.target.hasAttribute('data-exp-amount')) refresh(); });
 		var lbl = form.querySelector('[data-exp-cat-label]');
 		if (lbl && window.MutationObserver) new MutationObserver(refresh).observe(lbl, { childList: true, characterData: true, subtree: true });
 		form.addEventListener('click', function () { setTimeout(refresh, 80); });
