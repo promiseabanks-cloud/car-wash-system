@@ -194,7 +194,7 @@
 					if (!p) { home('No signal, and this phone has not saved the name list yet. Open the app once with signal.', again); return; }
 					var g = cfg.gesture || {}, list = Object.keys(g).map(function (k) { return g[k]; });
 					localStorage.setItem(KEY, id);
-					state = { offline: true, uid: uuid(), pid: p.id, kind: p.state === 'in' ? 'out' : 'in', gesture: list.length ? list[Math.floor(Math.random() * list.length)] : 'point at the camera', video: !!p.video, name: p.name };
+					state = { offline: true, uid: uuid(), pid: p.id, kind: p.state === 'in' ? 'out' : 'in', gesture: list.length ? list[Math.floor(Math.random() * list.length)] : 'point at the camera', video: !!p.video, enrol: !!p.enrol && !p.video, name: p.name };
 					spot();
 				});
 			});
@@ -220,6 +220,7 @@
 		root.innerHTML = '<section class="ui-card ck-card">' + err(msg) +
 			'<h2 style="margin:0">' + (state.kind === 'in' ? 'Clock in' : 'Clock out') + ', ' + esc(state.name.split(' ')[0]) + '</h2>' +
 			'<div class="ck-spot">' + PIN + '<span>Take a quick selfie anywhere in the facility. Please <b>' + esc(state.gesture) + '</b>.' + (state.video ? ' This time we need a short video, about 4 seconds.' : '') + '</span></div>' +
+			(state.enrol ? '<div class="ck-note"><b>First time here</b><span>This selfie is saved as your face reference, so please look straight at the camera in good light.</span></div>' : '') +
 			'<p class="ui-fine" style="margin:0">Your phone will ask to use the camera. Tap <b>Allow</b>.</p>' +
 			'<button class="ui-btn ui-btn--block" data-open>Open camera</button>' +
 			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-cancel>Cancel</button></section>';

@@ -13,7 +13,8 @@
 [data-theme=dark] .hr-t-amber{background:rgba(255,197,49,.14)!important}[data-theme=dark] .hr-t-coral{background:rgba(255,107,87,.16)!important}
 .hr-quick .ui-stat b{font-size:1rem}
 .hr-list{display:grid;gap:14px}
-.hr-row{display:flex;align-items:center;gap:12px}
+.hr-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hr-face{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-left:52px}
 .hr-row form{margin:0}
 .hr-row__who{flex:1;min-width:0;display:grid;gap:2px}
 .hr-row__who b{font-weight:700}
@@ -43,3 +44,8 @@
 @media (min-width:720px){.hr-card__media,.hr-card__media img,.hr-card__media video,.hr-nomedia{width:140px}.hr-card__media img,.hr-card__media video,.hr-nomedia{height:186px}}
 .ui-row2>.ui-field{min-width:0}
 .ui-field input[type=datetime-local],.ui-field input[type=date],.ui-field input[type=time]{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+
+.hr-ref{width:72px;height:96px;object-fit:cover;border-radius:10px;background:var(--soft);display:block;flex:none}
+.hr-ref--sm{width:34px;height:44px;border-radius:8px}
+.hr-refbox{display:flex;gap:10px;align-items:center;background:var(--accent-s);border-radius:12px;padding:8px 10px;font-size:13.5px;margin:8px 0}
+.hr-enrol{background:#FFF6DA;color:#5c4600;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:8px 0}

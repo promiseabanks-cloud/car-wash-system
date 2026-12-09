@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'C1904_CLOCK_DOMAIN' ) ) {
 	define( 'C1904_CLOCK_DOMAIN', 'clock.1904solutions.com' );
 }
-define( 'C1904_HR_DB', 2 );
+define( 'C1904_HR_DB', 3 );
 define( 'C1904_HR_TOKEN_TTL', 900 ); // A spot request is good for 15 minutes.
 
 /* ---------- Setup: tables, role, permission ---------- */
@@ -45,6 +45,8 @@ add_action(
 			active TINYINT(1) NOT NULL DEFAULT 1,
 			created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
+			ref_att_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			ref_state VARCHAR(8) NOT NULL DEFAULT 'none',
 			PRIMARY KEY  (id),
 			KEY active (active)
 		) $cs;"
@@ -205,6 +207,29 @@ function c1904_hr_state( $person_id ) {
 	return ( $last && 'in' === $last->kind ) ? 'in' : 'out';
 }
 
+/**
+ * Face reference: a worker's first photo clock-in is kept as the reference HR compares later selfies to.
+ * No face-matching software. States: none (needs a first scan), pending (HR has not confirmed), set.
+ */
+function c1904_hr_needs_enrol( $p ) {
+	return $p && 'none' === ( $p->ref_state ?? 'none' );
+}
+
+/** Call before saving a selfie: adds the 'enrol' flag when this photo will be the reference. */
+function c1904_hr_enrol_flag( $p, $mime, &$flags ) {
+	if ( c1904_hr_needs_enrol( $p ) && 0 === strpos( (string) $mime, 'image/' ) ) {
+		$flags[] = 'enrol';
+		return true;
+	}
+	return false;
+}
+
+/** Call after the row is saved. */
+function c1904_hr_enrol_save( $p, $att_id ) {
+	global $wpdb;
+	$wpdb->update( c1904_table( 'hr_people' ), array( 'ref_att_id' => (int) $att_id, 'ref_state' => 'pending' ), array( 'id' => (int) $p->id ) );
+}
+
 /** A person with a rejected entry in the last 14 days sends a short video next time. */
 function c1904_hr_needs_video( $person_id ) {
 	global $wpdb;
@@ -233,6 +258,7 @@ function c1904_hr_flag_labels() {
 		'far'           => 'Location far from the facility',
 		'no_location'   => 'Location not shared',
 		'slow'          => 'Took a long time to send',
+		'enrol'         => 'First scan: becomes their face reference',
 		'offline'       => 'Sent later: time is from the phone',
 		'out_of_order'  => 'Two in a row (a clock-in or out is missing)',
 		'phone_clock'   => 'Phone clock looked wrong, time set when received',
@@ -364,7 +390,7 @@ function c1904_hr_rest_people() {
 		$last    = c1904_hr_last( $p->id );
 		$in      = $last && 'in' === $last->kind;
 		$ts      = $in ? strtotime( $last->server_time ) : 0;
-		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
+		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
 	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ) ) );
 }
@@ -399,6 +425,7 @@ function c1904_hr_rest_start( WP_REST_Request $req ) {
 			'spot'    => '',
 			'gesture' => c1904_hr_gestures()[ $gk ],
 			'video'   => $vid,
+			'enrol'   => c1904_hr_needs_enrol( $p ) && ! $vid,
 			'name'    => $p->name,
 		)
 	);
@@ -516,6 +543,7 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			$flags[] = 'shared_device';
 		}
 	}
+	$enrol = c1904_hr_enrol_flag( $p, $mime, $flags );
 	$wpdb->insert(
 		c1904_table( 'hr_attendance' ),
 		array(
@@ -539,6 +567,9 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			'source'      => 'self',
 		)
 	);
+	if ( $enrol ) {
+		c1904_hr_enrol_save( $p, $wpdb->insert_id );
+	}
 	set_transient( 'c1904_hr_used_' . $d['n'], 1, HOUR_IN_SECONDS );
 	return rest_ensure_response(
 		array(
@@ -650,6 +681,7 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 			$flags[] = 'shared_device';
 		}
 	}
+	$enrol = c1904_hr_enrol_flag( $p, $mime, $flags );
 	$wpdb->insert(
 		$t,
 		array(
@@ -675,6 +707,9 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 			'received_at' => c1904_now(),
 		)
 	);
+	if ( $enrol ) {
+		c1904_hr_enrol_save( $p, $wpdb->insert_id );
+	}
 	return rest_ensure_response(
 		array(
 			'ok'   => true,
@@ -740,6 +775,15 @@ add_action(
 			}
 			c1904_redirect_with( $back, 'Could not find that person.', true );
 		}
+		if ( 'rescan_person' === $action ) {
+			$p = c1904_hr_person( (int) ( $post['id'] ?? 0 ) );
+			if ( $p ) {
+				$wpdb->update( c1904_table( 'hr_people' ), array( 'ref_att_id' => 0, 'ref_state' => 'none' ), array( 'id' => (int) $p->id ) );
+				c1904_hr_audit( 'face reference reset', $p->name );
+				c1904_redirect_with( $back, $p->name . '\'s next clock-in will be saved as their new face reference.' );
+			}
+			c1904_redirect_with( $back, 'Could not find that person.', true );
+		}
 		if ( 'add_spot' === $action ) {
 			$name = sanitize_text_field( $post['name'] ?? '' );
 			$unit = sanitize_key( $post['unit'] ?? 'both' );
@@ -783,10 +827,12 @@ add_action(
 					c1904_redirect_with( $back, 'Say why you are rejecting it. The worker is not shown the reason, but it is kept.', true );
 				}
 				$wpdb->update( $t, array( 'status' => 'rejected', 'reviewed_by' => $me, 'reviewed_at' => c1904_now(), 'review_note' => $note ), array( 'id' => (int) $row->id ) );
+				$wpdb->query( $wpdb->prepare( 'UPDATE ' . c1904_table( 'hr_people' ) . " SET ref_att_id = 0, ref_state = 'none' WHERE id = %d AND ref_att_id = %d", (int) $row->person_id, (int) $row->id ) ); // phpcs:ignore
 				c1904_hr_audit( 'rejected', $row->person_name . ' ' . $row->kind . ' #' . $row->id . ': ' . $note );
 				c1904_redirect_with( $back, $row->person_name . '\'s ' . ( 'in' === $row->kind ? 'clock-in' : 'clock-out' ) . ' was voided. Their next one asks for a short video.' );
 			}
 			$wpdb->update( $t, array( 'status' => 'approved', 'reviewed_by' => $me, 'reviewed_at' => c1904_now() ), array( 'id' => (int) $row->id ) );
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . c1904_table( 'hr_people' ) . " SET ref_state = 'set' WHERE id = %d AND ref_att_id = %d", (int) $row->person_id, (int) $row->id ) ); // phpcs:ignore
 			c1904_hr_audit( 'approved', $row->person_name . ' ' . $row->kind . ' #' . $row->id );
 			c1904_redirect_with( $back, 'Approved.' );
 		}
@@ -969,7 +1015,7 @@ add_action(
 		}
 		// Approved selfies are deleted after the keep period. The record stays.
 		$days = max( 7, (int) get_site_option( 'c1904_hr_keep_days', 60 ) );
-		$old  = $wpdb->get_results( $wpdb->prepare( "SELECT id, media_path FROM $t WHERE status = 'approved' AND media_path <> '' AND server_time < %s LIMIT 500", gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - $days * DAY_IN_SECONDS ) ) ); // phpcs:ignore
+		$old  = $wpdb->get_results( $wpdb->prepare( "SELECT id, media_path FROM $t WHERE status = 'approved' AND media_path <> '' AND id NOT IN (SELECT ref_att_id FROM " . c1904_table( 'hr_people' ) . " WHERE active = 1 AND ref_att_id > 0) AND server_time < %s LIMIT 500", gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - $days * DAY_IN_SECONDS ) ) ); // phpcs:ignore
 		foreach ( $old as $r ) {
 			$p    = realpath( c1904_hr_uploads() . '/' . $r->media_path );
 			$root = realpath( c1904_hr_uploads() . '/1904-clock' );
@@ -1103,7 +1149,17 @@ function c1904_staff_screen_hr_people() {
 	foreach ( $people as $p ) {
 		$last = c1904_hr_last( $p->id );
 		echo '<div class="hr-row"><span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $p->name ) ) . '">' . esc_html( c1904_hr_initials( $p->name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $p->name ) . '</b><small>' . esc_html( trim( $p->job . ', ' . c1904_hr_units()[ $p->unit ], ', ' ) ) . ( $last ? ' · last ' . esc_html( $last->kind ) . ' ' . esc_html( mysql2date( 'j M, g:i a', $last->server_time ) ) : '' ) . '</small></div>';
-		echo '<form method="post" data-confirm="Remove ' . esc_attr( $p->name ) . ' from the clock list? Their past records stay." data-confirm-title="Remove worker" data-confirm-ok="Remove">' . c1904_hr_nonce( 'remove_person' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><button class="ui-btn ui-btn--sm ui-btn--ghost">Remove</button></form></div>'; // phpcs:ignore
+		echo '<form method="post" data-confirm="Remove ' . esc_attr( $p->name ) . ' from the clock list? Their past records stay." data-confirm-title="Remove worker" data-confirm-ok="Remove">' . c1904_hr_nonce( 'remove_person' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><button class="ui-btn ui-btn--sm ui-btn--ghost">Remove</button></form>'; // phpcs:ignore
+		echo '<div class="hr-face">';
+		$face = 'none' === $p->ref_state ? 'Face not scanned yet' : ( 'pending' === $p->ref_state ? 'Face waiting for your check' : 'Face reference saved' );
+		if ( 'none' !== $p->ref_state && $p->ref_att_id ) {
+			echo '<img class="hr-ref hr-ref--sm" src="' . esc_url( c1904_hr_media_url( $p->ref_att_id ) ) . '" alt="Face reference of ' . esc_attr( $p->name ) . '" loading="lazy">'; // phpcs:ignore
+		}
+		echo '<span class="hr-flag">' . esc_html( $face ) . '</span>';
+		if ( 'none' !== $p->ref_state ) {
+			echo '<form method="post" data-confirm="Reset ' . esc_attr( $p->name ) . '\'s face reference? Their next clock-in is saved as the new one." data-confirm-title="Scan face again" data-confirm-ok="Reset">' . c1904_hr_nonce( 'rescan_person' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><button class="ui-btn ui-btn--sm ui-btn--ghost">Scan again</button></form>'; // phpcs:ignore
+		}
+		echo '</div></div>';
 	}
 	echo '</div></section>';
 	?>
@@ -1166,6 +1222,14 @@ function c1904_hr_review_card( $r ) {
 		echo '<span class="hr-card__meta">Spot: ' . esc_html( $r->spot_name ) . ( $gest ? ' · ' . esc_html( ucfirst( $gest ) ) : '' ) . '</span>';
 	}
 	echo '<div class="hr-flags">' . c1904_hr_flag_html( $r->flags ) . '</div>'; // phpcs:ignore
+	if ( in_array( 'enrol', explode( ',', (string) $r->flags ), true ) ) {
+		echo '<p class="hr-enrol"><b>First scan.</b> If this is clearly ' . esc_html( $r->person_name ) . ', approve it. It is then kept as their face reference and shown beside every later selfie. If not, reject it and their next clock-in is scanned again.</p>';
+	} else {
+		$pp = c1904_hr_person( (int) $r->person_id );
+		if ( $pp && $pp->ref_att_id && (int) $pp->ref_att_id !== (int) $r->id && 'none' !== $pp->ref_state ) {
+			echo '<div class="hr-refbox"><img class="hr-ref" src="' . esc_url( c1904_hr_media_url( $pp->ref_att_id ) ) . '" alt="Face reference of ' . esc_attr( $r->person_name ) . '" loading="lazy"><span>Face reference' . ( 'pending' === $pp->ref_state ? ' (not confirmed yet)' : '' ) . '. Does the selfie show the same person?</span></div>'; // phpcs:ignore
+		}
+	}
 	echo '<form method="post" class="hr-card__act">' . c1904_hr_nonce( 'approve' ) . '<input type="hidden" name="id" value="' . (int) $r->id . '"><button class="ui-btn ui-btn--sm">Approve</button></form>'; // phpcs:ignore
 	echo '<form method="post" class="hr-card__rej">' . c1904_hr_nonce( 'reject' ) . '<input type="hidden" name="id" value="' . (int) $r->id . '"><input type="text" name="note" placeholder="Why reject?" aria-label="Reason" required><button class="ui-btn ui-btn--sm ui-btn--ghost">Reject</button></form></div></article>'; // phpcs:ignore
 }
