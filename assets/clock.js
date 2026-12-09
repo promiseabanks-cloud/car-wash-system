@@ -188,6 +188,39 @@
 		root.querySelector('[data-back]').onclick = function () { home(); };
 	}
 
+	/* ---- Plan: workers with a weekly minimum say which days they are coming ---- */
+	function minOf(pid) { var c = cachedPeople() || [], m = 0; c.forEach(function (p) { if (p.id === pid) m = p.min || 0; }); return m; }
+	function canPlan(pid) { return minOf(pid) > 0 && hasHt(pid); }
+	function planBox(pid, el) {
+		el.innerHTML = '<p class="ui-fine" style="margin:0">Loading your days…</p>';
+		api('plan?ht=' + encodeURIComponent(htMap()[pid] || ''), { timeout: 12000 }).then(function (d) {
+			var left = Math.max(0, d.min - d.done - d.planned);
+			el.innerHTML = '<div class="ck-plan"><b>When are you coming next?</b><p class="ui-fine" style="margin:0">Your minimum is ' + d.min + ' days a week. This week: ' + d.done + ' worked, ' + d.planned + ' planned' + (left ? ', ' + left + ' still to plan' : '') + '. Tap the days you will be in.</p>' +
+				'<div class="ck-chips">' + d.days.map(function (x) { return '<button type="button" class="ck-chip' + (x.picked ? ' is-on' : '') + '" data-d="' + esc(x.d) + '">' + esc(x.label) + '</button>'; }).join('') + '</div>' +
+				'<button class="ui-btn ui-btn--block" data-plansave>Tell HR my days</button><div data-planmsg></div></div>';
+			Array.prototype.forEach.call(el.querySelectorAll('.ck-chip'), function (b) { b.onclick = function () { b.classList.toggle('is-on'); }; });
+			el.querySelector('[data-plansave]').onclick = function () {
+				var btn = this, f = new FormData(), n = 0;
+				f.append('ht', htMap()[pid] || '');
+				Array.prototype.forEach.call(el.querySelectorAll('.ck-chip.is-on'), function (b) { f.append('dates[]', b.getAttribute('data-d')); n++; });
+				btn.disabled = true; btn.textContent = 'Saving…';
+				api('plan', { method: 'POST', body: f, timeout: 12000 }).then(function () {
+					btn.disabled = false; btn.textContent = 'Tell HR my days';
+					el.querySelector('[data-planmsg]').innerHTML = '<div class="ck-note"><b>Saved</b><span>' + (n ? 'HR can see you are coming on ' + n + ' day' + (n > 1 ? 's' : '') + '.' : 'No days planned yet.') + '</span></div>';
+				}).catch(function (e) {
+					btn.disabled = false; btn.textContent = 'Tell HR my days';
+					el.querySelector('[data-planmsg]').innerHTML = err(e.net ? 'No signal. Try again when you have network.' : e.message);
+				});
+			};
+		}).catch(function (e) {
+			el.innerHTML = '<p class="ui-fine" style="margin:0">' + esc(e.net ? 'No signal. Plan your days from My days when you are online.' : e.message) + '</p>';
+		});
+	}
+	function planScreen(pid) {
+		root.innerHTML = '<div class="ck-hero ck-hero--sm"><small>My days</small></div><section class="ui-card ck-card ck-up"><div data-plan></div><button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
+		planBox(pid, root.querySelector('[data-plan]'));
+		root.querySelector('[data-back]').onclick = function () { home(); };
+	}
 	function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening'); }
 	function initials(n) { return String(n).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(''); }
 	function hero(who) { return '<div class="ck-hero"><small>' + esc(greet()) + (who ? ', ' + esc(who) : '') + '</small><b data-now></b><small data-date></small></div>'; }
@@ -251,12 +284,13 @@
 			'<div class="ck-me"><span class="ck-av">' + esc(initials(me.name)) + '</span><div><div class="ck-state"><span class="ck-dot is-in"></span><span>You are clocked in</span></div>' +
 			(me.since ? '<p class="ui-fine" style="margin:2px 0 0">Since ' + esc(me.since) + '</p>' : '') + '</div></div>' +
 			'<button class="ui-btn ui-btn--block ck-go" data-kind="out" data-out>Clock out</button>' +
-			(hasHt(me.id) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>My hours</button>' : '') + '<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
+			(hasHt(me.id) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>My hours</button>' : '') + (canPlan(me.id) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myplan>My days</button>' : '') + '<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
 		function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
 		tick(); clearInterval(window.__ckt); window.__ckt = setInterval(tick, 20000);
 		root.querySelector('[data-out]').onclick = function () { begin(me.id, this, false); };
 		root.querySelector('[data-other]').onclick = function () { home('', true); };
 		var mh = root.querySelector('[data-myhours]'); if (mh) mh.onclick = function () { hours(me.id, 'week', 0); };
+		var mp = root.querySelector('[data-myplan]'); if (mp) mp.onclick = function () { planScreen(me.id); };
 		paintInstall();
 	}
 
@@ -400,10 +434,12 @@
 		root.innerHTML = '<section class="ui-card ck-card ck-center"><div class="ck-check">' + CHECK + '</div><div class="ck-big">' + esc(r.time) + '</div><b>' + (r.kind === 'in' ? 'You are clocked in' : 'You are clocked out') + ', ' + esc(r.name.split(' ')[0]) + '</b>' +
 			'<span class="ck-pill">Waiting for HR to check your selfie</span>' + (r.late ? '<p class="ui-fine" style="margin:0">Noted as late.</p>' : '') +
 			'<p class="ui-fine" style="margin:0">' + (r.kind === 'in' ? 'Remember to clock out when you leave.' : 'See you next time.') + '</p>' +
+			(r.kind === 'out' && canPlan(state.pid) ? '<div data-plan class="ck-plan-wrap"></div>' : '') +
 			(hasHt(state.pid) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>See my hours</button>' : '') +
 			'<button class="ui-btn ui-btn--block" data-done>Done</button></section>';
 		root.querySelector('[data-done]').onclick = function () { home(); };
 		var mh = root.querySelector('[data-myhours]'); if (mh) mh.onclick = function () { hours(state.pid, 'week', 0); };
+		var pb = root.querySelector('[data-plan]'); if (pb) planBox(state.pid, pb);
 	}
 
 	if ('serviceWorker' in navigator && cfg.sw) { navigator.serviceWorker.register(cfg.sw, { scope: '/' }).catch(function () {}); }

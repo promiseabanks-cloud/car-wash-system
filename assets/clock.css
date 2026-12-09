@@ -92,3 +92,10 @@
 .ui-clock .ck-tag--late{background:#FFE3DE;color:#8a2a1e}
 .ui-clock .ck-tag--warn{background:#FFF6DA;color:#8a6a00}
 .ui-clock .ck-sum b{white-space:nowrap;font-size:1.05rem}
+
+.ui-clock .ck-plan{display:grid;gap:10px;text-align:left;width:100%;border-top:1px solid rgba(0,0,0,.08);padding-top:14px}
+.ui-clock .ck-plan b{font:800 1.02rem var(--body)}
+.ui-clock .ck-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ui-clock .ck-chip{border:1.5px solid rgba(11,31,77,.18);background:#fff;color:#0B1F4D;border-radius:99px;min-height:42px;padding:0 14px;font:700 .9rem var(--body)}
+.ui-clock .ck-chip.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}
+.ui-clock .ck-plan-wrap{width:100%}

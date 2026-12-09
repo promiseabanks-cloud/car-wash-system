@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'C1904_CLOCK_DOMAIN' ) ) {
 	define( 'C1904_CLOCK_DOMAIN', 'clock.1904solutions.com' );
 }
-define( 'C1904_HR_DB', 3 );
+define( 'C1904_HR_DB', 4 );
 define( 'C1904_HR_TOKEN_TTL', 900 ); // A spot request is good for 15 minutes.
 
 /* ---------- Setup: tables, role, permission ---------- */
@@ -47,8 +47,20 @@ add_action(
 			created_at DATETIME NOT NULL,
 			ref_att_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			ref_state VARCHAR(8) NOT NULL DEFAULT 'none',
+			min_days TINYINT UNSIGNED NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			KEY active (active)
+		) $cs;"
+		);
+		dbDelta(
+			'CREATE TABLE ' . c1904_table( 'hr_plan' ) . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			person_id BIGINT UNSIGNED NOT NULL,
+			plan_date DATE NOT NULL,
+			set_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY person_date (person_id, plan_date),
+			KEY plan_date (plan_date)
 		) $cs;"
 		);
 		dbDelta(
@@ -381,6 +393,7 @@ add_action(
 		register_rest_route( 'c1904/v1', '/clock/start', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_start' ) );
 		register_rest_route( 'c1904/v1', '/clock/offline', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_offline' ) );
 		register_rest_route( 'c1904/v1', '/clock/history', array( 'methods' => 'GET', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_history' ) );
+		register_rest_route( 'c1904/v1', '/clock/plan', array( 'methods' => array( 'GET', 'POST' ), 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_plan' ) );
 		register_rest_route( 'c1904/v1', '/clock/submit', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_submit' ) );
 	}
 );
@@ -391,7 +404,7 @@ function c1904_hr_rest_people() {
 		$last    = c1904_hr_last( $p->id );
 		$in      = $last && 'in' === $last->kind;
 		$ts      = $in ? strtotime( $last->server_time ) : 0;
-		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
+		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'min' => (int) $p->min_days, 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
 	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ) ) );
 }
@@ -727,6 +740,62 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 /* ---------- A worker's own hours (week or month) ---------- */
 
 /** A phone gets this after it sends a clock-in, so only that phone can open that worker's history. */
+/** Monday and Sunday of the current week. */
+function c1904_hr_week_range() {
+	$mon = gmdate( 'Y-m-d', strtotime( 'monday this week', strtotime( c1904_today() ) ) );
+	return array( $mon, gmdate( 'Y-m-d', strtotime( $mon . ' +6 day' ) ) );
+}
+
+/** Days worked so far this week and days still planned for the rest of it. */
+function c1904_hr_week_stats( $person_id ) {
+	global $wpdb;
+	list( $mon, $sun ) = c1904_hr_week_range();
+	$done    = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT work_date) FROM ' . c1904_table( 'hr_attendance' ) . " WHERE person_id = %d AND kind = 'in' AND status <> 'rejected' AND work_date BETWEEN %s AND %s", (int) $person_id, $mon, $sun ) ); // phpcs:ignore
+	$planned = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . c1904_table( 'hr_plan' ) . ' WHERE person_id = %d AND plan_date > %s AND plan_date <= %s', (int) $person_id, c1904_today(), $sun ) ); // phpcs:ignore
+	return array( 'done' => $done, 'planned' => $planned );
+}
+
+function c1904_hr_plan_payload( $p ) {
+	global $wpdb;
+	$today  = c1904_today();
+	$picked = $wpdb->get_col( $wpdb->prepare( 'SELECT plan_date FROM ' . c1904_table( 'hr_plan' ) . ' WHERE person_id = %d AND plan_date > %s', (int) $p->id, $today ) ); // phpcs:ignore
+	$days   = array();
+	for ( $i = 1; $i <= 7; $i++ ) {
+		$d      = gmdate( 'Y-m-d', strtotime( $today . " +$i day" ) );
+		$days[] = array( 'd' => $d, 'label' => 1 === $i ? 'Tomorrow' : gmdate( 'D j M', strtotime( $d ) ), 'picked' => in_array( $d, $picked, true ) );
+	}
+	$st = c1904_hr_week_stats( $p->id );
+	return array( 'name' => $p->name, 'min' => (int) $p->min_days, 'done' => $st['done'], 'planned' => $st['planned'], 'days' => $days );
+}
+
+function c1904_hr_rest_plan( WP_REST_Request $req ) {
+	global $wpdb;
+	if ( ! c1904_hr_rate_ok( 'plan', 120, 600 ) ) {
+		return new WP_Error( 'c1904_rate', 'Too many tries. Wait a few minutes and try again.', array( 'status' => 429 ) );
+	}
+	$d = c1904_hr_unsign( (string) $req->get_param( 'ht' ) );
+	if ( ! $d || 'hist' !== ( $d['x'] ?? '' ) || time() - (int) $d['t'] > 150 * DAY_IN_SECONDS ) {
+		return new WP_Error( 'c1904_hist', 'Clock in once on this phone to plan your days.', array( 'status' => 403 ) );
+	}
+	$p = c1904_hr_person( (int) $d['p'] );
+	if ( ! $p || ! $p->active ) {
+		return new WP_Error( 'c1904_hist', 'You are not on the list.', array( 'status' => 403 ) );
+	}
+	if ( 'POST' === $req->get_method() ) {
+		$today = c1904_today();
+		$ok    = array();
+		for ( $i = 1; $i <= 7; $i++ ) {
+			$ok[] = gmdate( 'Y-m-d', strtotime( $today . " +$i day" ) );
+		}
+		$want = array_values( array_intersect( $ok, array_map( 'sanitize_text_field', (array) $req->get_param( 'dates' ) ) ) );
+		$wpdb->query( 'DELETE FROM ' . c1904_table( 'hr_plan' ) . ' WHERE person_id = ' . (int) $p->id . " AND plan_date IN ('" . implode( "','", $ok ) . "')" ); // phpcs:ignore
+		foreach ( $want as $w ) {
+			$wpdb->insert( c1904_table( 'hr_plan' ), array( 'person_id' => (int) $p->id, 'plan_date' => $w, 'set_at' => c1904_now() ) );
+		}
+	}
+	return rest_ensure_response( c1904_hr_plan_payload( $p ) );
+}
+
 function c1904_hr_history_token( $person_id ) {
 	return c1904_hr_sign( array( 'x' => 'hist', 'p' => (int) $person_id, 't' => time() ) );
 }
@@ -873,6 +942,16 @@ add_action(
 			);
 			c1904_hr_audit( 'person added', $name );
 			c1904_redirect_with( $back, $name . ' is on the list. They can now clock in.' );
+		}
+		if ( 'set_min_days' === $action ) {
+			$p = c1904_hr_person( (int) ( $post['id'] ?? 0 ) );
+			if ( $p ) {
+				$n = max( 0, min( 7, (int) ( $post['min_days'] ?? 0 ) ) );
+				$wpdb->update( c1904_table( 'hr_people' ), array( 'min_days' => $n ), array( 'id' => (int) $p->id ) );
+				c1904_hr_audit( 'minimum days set', $p->name . ' = ' . $n );
+				c1904_redirect_with( $back, $p->name . ( $n ? ' should work at least ' . $n . ' days a week.' : ' has no weekly minimum.' ) );
+			}
+			c1904_redirect_with( $back, 'Could not find that person.', true );
 		}
 		if ( 'remove_person' === $action ) {
 			$p = c1904_hr_person( (int) ( $post['id'] ?? 0 ) );
@@ -1198,6 +1277,7 @@ function c1904_hr_colour( $name ) {
 }
 
 function c1904_staff_screen_hr_home() {
+	global $wpdb;
 	$u = wp_get_current_user();
 	c1904_hello( $u, 'HR' );
 	$n   = c1904_hr_today_numbers();
@@ -1257,6 +1337,17 @@ function c1904_staff_screen_hr_home() {
 	}
 	echo '</div></section>';
 
+	$tmw  = gmdate( 'Y-m-d', strtotime( c1904_today() . ' +1 day' ) );
+	$plan = $wpdb->get_results( $wpdb->prepare( 'SELECT p.name, p.job FROM ' . c1904_table( 'hr_plan' ) . ' l JOIN ' . c1904_table( 'hr_people' ) . ' p ON p.id = l.person_id WHERE l.plan_date = %s AND p.active = 1 ORDER BY p.name', $tmw ) ); // phpcs:ignore
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Coming tomorrow</h3><a href="' . esc_url( c1904_hr_link( 'hr_people' ) ) . '">Minimum days</a></div><div class="ui-card hr-list">';
+	if ( ! $plan ) {
+		echo '<p class="ui-fine" style="margin:12px 14px">Nobody has said they are coming tomorrow yet. Workers with a weekly minimum pick their days when they clock out.</p>';
+	}
+	foreach ( $plan as $pl ) {
+		echo '<div class="hr-row"><span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $pl->name ) ) . '">' . esc_html( c1904_hr_initials( $pl->name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $pl->name ) . '</b><small>' . esc_html( $pl->job ) . '</small></div></div>'; // phpcs:ignore
+	}
+	echo '</div></section>';
+
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>This week</h3><a href="' . esc_url( c1904_hr_link( 'hr_log' ) ) . '">Report</a></div><div class="ui-card"><div class="hr-week">';
 	$max = max( 1, $n['total'] );
 	for ( $i = 0; $i < 7; $i++ ) {
@@ -1280,6 +1371,18 @@ function c1904_staff_screen_hr_people() {
 		$last = c1904_hr_last( $p->id );
 		echo '<div class="hr-row"><span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $p->name ) ) . '">' . esc_html( c1904_hr_initials( $p->name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $p->name ) . '</b><small>' . esc_html( trim( $p->job . ', ' . c1904_hr_units()[ $p->unit ], ', ' ) ) . ( $last ? ' · last ' . esc_html( $last->kind ) . ' ' . esc_html( mysql2date( 'j M, g:i a', $last->server_time ) ) : '' ) . '</small></div>';
 		echo '<form method="post" data-confirm="Remove ' . esc_attr( $p->name ) . ' from the clock list? Their past records stay." data-confirm-title="Remove worker" data-confirm-ok="Remove">' . c1904_hr_nonce( 'remove_person' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><button class="ui-btn ui-btn--sm ui-btn--ghost">Remove</button></form>'; // phpcs:ignore
+		$st = c1904_hr_week_stats( $p->id );
+		echo '<div class="hr-face hr-days">';
+		if ( (int) $p->min_days ) {
+			$left = max( 0, (int) $p->min_days - $st['done'] - $st['planned'] );
+			echo '<span class="hr-flag' . ( $left ? ' hr-flag--warn' : '' ) . '">This week: ' . (int) $st['done'] . ' of ' . (int) $p->min_days . ' days' . ( $st['planned'] ? ', ' . (int) $st['planned'] . ' planned' : '' ) . ( $left ? ', ' . (int) $left . ' not planned' : '' ) . '</span>';
+		}
+		echo '<form method="post" class="hr-mindays">' . c1904_hr_nonce( 'set_min_days' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><label>Minimum days a week <select name="min_days" onchange="this.form.submit()">'; // phpcs:ignore
+		echo '<option value="0"' . selected( 0, (int) $p->min_days, false ) . '>Not set</option>';
+		for ( $n = 1; $n <= 7; $n++ ) {
+			echo '<option value="' . (int) $n . '"' . selected( $n, (int) $p->min_days, false ) . '>' . (int) $n . '</option>'; // phpcs:ignore
+		}
+		echo '</select></label><noscript><button class="ui-btn ui-btn--sm ui-btn--ghost">Save</button></noscript></form></div>';
 		echo '<div class="hr-face">';
 		$face = 'none' === $p->ref_state ? 'Face not scanned yet' : ( 'pending' === $p->ref_state ? 'Face waiting for your check' : 'Face reference saved' );
 		if ( 'none' !== $p->ref_state && $p->ref_att_id ) {
