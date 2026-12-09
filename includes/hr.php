@@ -108,7 +108,11 @@ add_action(
 	'init',
 	function () {
 		if ( ! get_role( 'c1904_hr' ) ) {
-			add_role( 'c1904_hr', 'HR', array( 'read' => true, 'c1904_staff' => true, 'c1904_hr_review' => true ) );
+			add_role( 'c1904_hr', 'HR', array( 'read' => true, 'c1904_staff' => true, 'c1904_hr_review' => true, 'c1904_expenses' => true ) );
+		}
+		$hr = get_role( 'c1904_hr' );
+		if ( $hr && ! $hr->has_cap( 'c1904_expenses' ) ) {
+			$hr->add_cap( 'c1904_expenses' );
 		}
 	}
 );
@@ -136,7 +140,7 @@ function c1904_hr_nav() {
 		'hr_home'   => array( 'Today', 'chart' ),
 		'hr_people' => array( 'People', 'users' ),
 		'hr_review' => array( 'Review', 'check' ),
-		'hr_log'    => array( 'Log', 'clock' ),
+		'expenses'  => array( 'Expenses', 'receipt' ),
 		'more'      => array( 'More', 'more' ),
 	);
 }
