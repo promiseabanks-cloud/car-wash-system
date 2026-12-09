@@ -112,7 +112,7 @@
 	function loadPeople() {
 		return flush().then(function () { return api('people'); }).then(function (d) {
 			cachePeople(d.people);
-			if (d.cut) { try { localStorage.setItem('c1904-clock-cut', String(d.cut)); } catch (e) {} }
+			if (d.cut) { try { localStorage.setItem('c1904-clock-cut', String(d.cut)); localStorage.setItem('c1904-clock-start', String(d.start || 0)); } catch (e) {} }
 			return qall().then(function (q) { return { people: overlay(d.people, q), off: false, q: q }; });
 		}).catch(function (e) {
 			var c = cachedPeople();
@@ -124,8 +124,16 @@
 	/* ---- Late arrivals: after the grace period a clock-in needs a reason ---- */
 	function isLate() { var c = parseInt(localStorage.getItem('c1904-clock-cut') || '0', 10), n = new Date(); return !!c && n.getHours() * 60 + n.getMinutes() > c; }
 	var REASONS = ['Traffic', 'Transport problem', 'Not feeling well', 'Family matter', 'Power or network', 'Other'];
+	function lateInfo() {
+		var st = parseInt(localStorage.getItem('c1904-clock-start') || '0', 10), n = new Date(), m = n.getHours() * 60 + n.getMinutes() - st;
+		if (!st || m <= 0) return null;
+		var h = Math.floor(st / 60), mm = st % 60, ap = h >= 12 ? 'pm' : 'am', h12 = h % 12 || 12;
+		return { mins: m, start: h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap };
+	}
 	function reasonHtml() {
-		return '<div class="ck-late"><b>You are late</b><p class="ui-fine" style="margin:0">Tell HR why. Tap a reason or write your own.</p><div class="ck-chips">' + REASONS.map(function (r) { return '<button type="button" class="ck-chip" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div><input type="text" class="ck-reason" data-reasontext maxlength="200" placeholder="Write your reason" autocapitalize="sentences"></div>';
+		var li = lateInfo(), t = li ? 'You are ' + (li.mins >= 60 ? Math.floor(li.mins / 60) + ' h ' + (li.mins % 60) + ' min' : li.mins + ' min') + ' late' : 'You were late';
+		return '<div class="ck-late"><div class="ck-late__head"><span class="ck-late__ico">' + icon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 3h6"/>') + '</span><div><b>' + esc(t) + '</b><small>' + (li ? 'Work starts at ' + esc(li.start) + '. ' : '') + 'Tell HR why.</small></div></div>' +
+			'<div class="ck-chips">' + REASONS.map(function (r) { return '<button type="button" class="ck-chip" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div><input type="text" class="ck-reason" data-reasontext maxlength="200" placeholder="Or write your own reason" autocapitalize="sentences"></div>';
 	}
 	function reasonWire(el, onChange) {
 		var txt = el.querySelector('[data-reasontext]'), pick = '';
@@ -422,9 +430,9 @@
 		var late = state.kind === 'in' && isLate();
 		if (!state.shotAt) state.shotAt = Math.floor(Date.now() / 1000);
 		var media = ext === 'video' ? '<video class="ck-preview" src="' + url + '" controls playsinline muted></video>' : '<img class="ck-preview" src="' + url + '" alt="Your selfie">';
-		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is your face clear in the picture?</p>' + (late ? reasonHtml() : '') +
-			'<button class="ui-btn ui-btn--block" data-send' + (late ? ' disabled' : '') + '>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
-			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-again>Retake</button></section>';
+		root.innerHTML = '<section class="ui-card ck-card ck-confirm"><div class="ck-confirm__head"><b>Check your ' + (ext === 'video' ? 'video' : 'photo') + '</b><small>Is your face clear?</small></div><div class="ck-confirm__media">' + media + '</div>' + (late ? reasonHtml() : '') +
+			'<button class="ui-btn ui-btn--block ck-go" data-kind="' + state.kind + '" data-send' + (late ? ' disabled' : '') + '>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
+			'<button class="ck-textbtn" data-again>Retake</button></section>';
 		root.querySelector('[data-again]').onclick = camera;
 		var send = root.querySelector('[data-send]'), getReason = null;
 		state.reason = '';

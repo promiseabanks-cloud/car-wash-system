@@ -410,7 +410,7 @@ function c1904_hr_rest_people() {
 	}
 	$st  = explode( ':', c1904_hr_start_time() );
 	$cut = (int) $st[0] * 60 + (int) $st[1] + c1904_hr_grace();
-	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ), 'cut' => $cut ) );
+	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ), 'cut' => $cut, 'start' => (int) $st[0] * 60 + (int) $st[1] ) );
 }
 
 function c1904_hr_rest_start( WP_REST_Request $req ) {
