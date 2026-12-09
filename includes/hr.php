@@ -761,7 +761,7 @@ function c1904_hr_clean_reason( $v ) {
 
 /** Who hears about a late arrival: HR logins, the CEO and super admins. */
 function c1904_hr_late_watchers() {
-	$to   = c1904_expense_watchers( 0 );
+	$to   = array(); // HR people only (Promise 2026-12-09): no CEO or super admin copies.
 	$site = get_blog_id_from_url( C1904_STAFF_DOMAIN );
 	foreach ( get_users( array( 'blog_id' => $site ? $site : get_current_blog_id(), 'role' => 'c1904_hr' ) ) as $u ) {
 		$to[] = $u->user_email;
