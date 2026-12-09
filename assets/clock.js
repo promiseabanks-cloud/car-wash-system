@@ -147,6 +147,9 @@
 		}
 	}
 	function inAppBrowser() { return /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat|TikTok|GSA\//i.test(navigator.userAgent || ''); }
+	function greet() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening'); }
+	function initials(n) { return String(n).trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(''); }
+	function hero(who) { return '<div class="ck-hero"><small>' + esc(greet()) + (who ? ', ' + esc(who) : '') + '</small><b data-now></b><small data-date></small></div>'; }
 	function err(m) { return m ? '<div class="ck-err" role="alert">' + esc(m) + '</div>' : ''; }
 
 	function home(msg, forceList) {
@@ -161,10 +164,10 @@
 			var opts = '<option value="">Pick your name</option>' + d.people.map(function (p) {
 				return '<option value="' + p.id + '" data-state="' + p.state + '"' + (p.id === last ? ' selected' : '') + '>' + esc(p.name) + (p.job ? ', ' + esc(p.job) : '') + '</option>';
 			}).join('');
-			root.innerHTML = '<div class="ck-time"><b data-now></b><small data-date></small></div><section class="ui-card ck-card">' + err(msg) +
+			root.innerHTML = hero('') + '<section class="ui-card ck-card ck-up">' + err(msg) +
 				'<div class="ck-state"><span class="ck-dot" data-dot></span><span data-status>Pick your name to begin</span></div>' +
 				'<label class="ui-field"><span>Who are you?</span><select data-person>' + opts + '</select></label>' +
-				'<button class="ui-btn ui-btn--block" data-go disabled>Clock in</button>' +
+				'<button class="ui-btn ui-btn--block ck-go" data-go disabled>Clock in</button>' +
 				'<p class="ui-fine">You will take a quick live selfie, anywhere in the facility.</p></section><div data-install></div>';
 			var sel = root.querySelector('[data-person]'), go = root.querySelector('[data-go]');
 			function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
@@ -172,7 +175,7 @@
 			function upd() {
 				var o = sel.options[sel.selectedIndex], st = o && o.dataset.state;
 				go.disabled = !sel.value;
-				go.textContent = st === 'in' ? 'Clock out' : 'Clock in';
+				go.textContent = st === 'in' ? 'Clock out' : 'Clock in'; go.setAttribute('data-kind', st === 'in' ? 'out' : 'in');
 				root.querySelector('[data-status]').textContent = !sel.value ? 'Pick your name to begin' : (st === 'in' ? 'You are clocked in' : 'You are not clocked in');
 				root.querySelector('[data-dot]').className = 'ck-dot' + (st === 'in' ? ' is-in' : '');
 			}
@@ -202,11 +205,10 @@
 
 	/* This phone remembers who clocked in, so coming back is one tap to clock out. */
 	function quick(me, msg) {
-		root.innerHTML = '<div class="ck-time"><b data-now></b><small data-date></small></div><section class="ui-card ck-card">' + err(msg) +
-			'<div class="ck-state"><span class="ck-dot is-in"></span><span>You are clocked in</span></div>' +
-			'<h2 style="margin:0">Hi ' + esc(me.name.split(' ')[0]) + '</h2>' +
-			(me.since ? '<p class="ui-fine" style="margin:0">Since ' + esc(me.since) + '.</p>' : '') +
-			'<button class="ui-btn ui-btn--block" data-out>Clock out</button>' +
+		root.innerHTML = hero(me.name.split(' ')[0]) + '<section class="ui-card ck-card ck-up">' + err(msg) +
+			'<div class="ck-me"><span class="ck-av">' + esc(initials(me.name)) + '</span><div><div class="ck-state"><span class="ck-dot is-in"></span><span>You are clocked in</span></div>' +
+			(me.since ? '<p class="ui-fine" style="margin:2px 0 0">Since ' + esc(me.since) + '</p>' : '') + '</div></div>' +
+			'<button class="ui-btn ui-btn--block ck-go" data-kind="out" data-out>Clock out</button>' +
 			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-other>Not ' + esc(me.name.split(' ')[0]) + '? Pick another name</button></section><div data-install></div>';
 		function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
 		tick(); clearInterval(window.__ckt); window.__ckt = setInterval(tick, 20000);

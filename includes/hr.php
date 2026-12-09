@@ -1109,6 +1109,11 @@ function c1904_staff_screen_hr_home() {
 	if ( ! $n['people'] ) {
 		echo c1904_empty( 'users', 'No workers yet', 'Add your workers under People. They pick their name on the clock app.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_hr_link( 'hr_people' ) ) . '">Add workers</a>' ); // phpcs:ignore
 	}
+	global $wpdb;
+	$today_rows = array();
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'hr_attendance' ) . ' WHERE work_date = %s ORDER BY server_time DESC', c1904_today() ) ) as $tr ) { // phpcs:ignore
+		$today_rows[ (int) $tr->person_id ][] = $tr;
+	}
 	foreach ( $n['people'] as $p ) {
 		$state = c1904_hr_state( $p->id );
 		$in    = $n['by'][ $p->id ] ?? null;
@@ -1123,7 +1128,24 @@ function c1904_staff_screen_hr_home() {
 			$chip = array( 'Not in yet', 'p-pend' );
 			$when = '';
 		}
-		echo '<div class="hr-row"><span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $p->name ) ) . '">' . esc_html( c1904_hr_initials( $p->name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $p->name ) . '</b><small>' . esc_html( trim( $p->job . ', ' . c1904_hr_units()[ $p->unit ], ', ' ) ) . '</small></div><div class="hr-row__st"><span class="hr-pill ' . esc_attr( $chip[1] ) . '">' . esc_html( $chip[0] ) . '</span><small>' . $when . '</small></div></div>'; // phpcs:ignore
+		$mine = $today_rows[ (int) $p->id ] ?? array();
+		$row  = '<span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $p->name ) ) . '">' . esc_html( c1904_hr_initials( $p->name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $p->name ) . '</b><small>' . esc_html( trim( $p->job . ', ' . c1904_hr_units()[ $p->unit ], ', ' ) ) . '</small></div><div class="hr-row__st"><span class="hr-pill ' . esc_attr( $chip[1] ) . '">' . esc_html( $chip[0] ) . '</span><small>' . $when . '</small></div>';
+		if ( ! $mine ) {
+			echo '<div class="hr-row">' . $row . '</div>'; // phpcs:ignore
+			continue;
+		}
+		// Tap a worker to see today's clock-ins with their selfies, and approve or reject right here.
+		$todo = 0;
+		foreach ( $mine as $m ) {
+			if ( 'pending' === $m->status ) {
+				$todo++;
+			}
+		}
+		echo '<details class="hr-det"><summary class="hr-row">' . $row . '<span class="hr-det__chev" aria-hidden="true"></span></summary><div class="hr-det__body">'; // phpcs:ignore
+		foreach ( $mine as $m ) {
+			c1904_hr_review_card( $m );
+		}
+		echo '</div></details>';
 	}
 	echo '</div></section>';
 
@@ -1229,6 +1251,11 @@ function c1904_hr_review_card( $r ) {
 		if ( $pp && $pp->ref_att_id && (int) $pp->ref_att_id !== (int) $r->id && 'none' !== $pp->ref_state ) {
 			echo '<div class="hr-refbox"><img class="hr-ref" src="' . esc_url( c1904_hr_media_url( $pp->ref_att_id ) ) . '" alt="Face reference of ' . esc_attr( $r->person_name ) . '" loading="lazy"><span>Face reference' . ( 'pending' === $pp->ref_state ? ' (not confirmed yet)' : '' ) . '. Does the selfie show the same person?</span></div>'; // phpcs:ignore
 		}
+	}
+	if ( 'pending' !== $r->status ) {
+		$lab = 'approved' === $r->status ? 'Approved' : ( 'rejected' === $r->status ? 'Voided' : ucfirst( $r->status ) );
+		echo '<span class="hr-pill ' . ( 'approved' === $r->status ? 'p-ok' : 'p-grey' ) . '">' . esc_html( $lab ) . '</span></div></article>';
+		return;
 	}
 	echo '<form method="post" class="hr-card__act">' . c1904_hr_nonce( 'approve' ) . '<input type="hidden" name="id" value="' . (int) $r->id . '"><button class="ui-btn ui-btn--sm">Approve</button></form>'; // phpcs:ignore
 	echo '<form method="post" class="hr-card__rej">' . c1904_hr_nonce( 'reject' ) . '<input type="hidden" name="id" value="' . (int) $r->id . '"><input type="text" name="note" placeholder="Why reject?" aria-label="Reason" required><button class="ui-btn ui-btn--sm ui-btn--ghost">Reject</button></form></div></article>'; // phpcs:ignore
