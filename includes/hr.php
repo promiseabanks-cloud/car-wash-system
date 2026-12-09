@@ -157,7 +157,7 @@ function c1904_hr_gestures() {
 		'thumb'  => 'give a thumbs up',
 		'wave'   => 'wave at the camera',
 		'three'  => 'hold up three fingers',
-		'point'  => 'point at the sign',
+		'point'  => 'point at the camera',
 	);
 }
 
