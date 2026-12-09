@@ -32,3 +32,22 @@
 .ui-itemblock{display:grid;gap:10px}
 .ui-itemnote.is-warn{padding:10px 12px;border-radius:var(--r-sm);background:#FFF1CC;color:#6B4500}
 .ui-itemform{margin:8px 14px 12px;box-shadow:none;border:1px solid var(--line)}
+
+/* Expenses head and the purchases basket */
+.ui-exphead{display:grid;gap:10px;margin:0 0 14px}
+.ui-exphead__hero{display:grid;gap:2px;padding:18px;border-radius:var(--r);background:#0E1B3D;color:#fff}
+.ui-exphead__hero small{opacity:.72;font-weight:600}
+.ui-exphead__hero>b{font:800 2.1rem/1.1 var(--head);letter-spacing:-.02em}
+.ui-exphead__row{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.14);font-size:.82rem;opacity:.9}
+.ui-exphead__row b{font-weight:800;margin-left:4px}
+.ui-exphead__btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ui-exphead__main{grid-column:1/-1}
+.ui-basket .ui-dayline{display:grid;gap:8px;padding:12px;border-radius:var(--r-sm);background:var(--card);border:1px solid rgba(0,0,0,.08);margin-bottom:10px}
+.ui-basket .ui-dayline__top{display:grid;grid-template-columns:1fr 40px;gap:8px;align-items:center}
+.ui-basket .ui-dayline select,.ui-basket .ui-dayline [data-l-name]{width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(0,0,0,.15);padding:0 12px;background:#fff;font:600 16px var(--body)}
+.ui-basket .ui-dayline__x{width:40px;height:40px;border-radius:12px;border:0;background:rgba(0,0,0,.06);font-size:22px;line-height:1;color:var(--muted)}
+.ui-basket .ui-dayline__nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ui-basket .ui-dayline__nums .ui-field[hidden]+.ui-field{grid-column:1/-1}
+.ui-basket .ui-dayline__note{margin:0}
+.ui-basket .ui-dayline__note.is-warn{color:#b3392a}
+.ui-basket-err{color:#b3392a;font-weight:700;background:#FFE3DE;border-radius:12px;padding:10px 12px}

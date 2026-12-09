@@ -407,6 +407,25 @@ function c1904_litres( $l ) {
 
 /* ---------- Screens ---------- */
 
+/** Top of the Expenses screen: today's spend, and the buttons for logging. */
+function c1904_expense_head() {
+	global $wpdb;
+	$r     = c1904_expense_ranges();
+	$today = c1904_expense_total( $r['today'][1], $r['today'][2] );
+	$n     = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . c1904_table( 'expenses' ) . " WHERE status = 'OK' AND spent_on = %s", $r['today'][1] ) ); // phpcs:ignore
+	echo '<div class="ui-exphead"><div class="ui-exphead__hero"><small>Spent today</small><b>' . esc_html( c1904_naira( $today ) ) . '</b><small>' . (int) $n . ( 1 === $n ? ' item' : ' items' ) . ' logged</small>';
+	echo '<div class="ui-exphead__row"><span>This week <b>' . esc_html( c1904_naira( c1904_expense_total( $r['week'][1], $r['week'][2] ) ) ) . '</b></span><span>This month <b>' . esc_html( c1904_naira( c1904_expense_total( $r['month'][1], $r['month'][2] ) ) ) . '</b></span></div></div>';
+	echo '<div class="ui-exphead__btns">';
+	if ( function_exists( 'c1904_staff_screen_exp_day' ) ) {
+		echo '<a class="ui-btn ui-btn--block ui-exphead__main" href="' . esc_url( c1904_staff_link( 'exp_day' ) ) . '">' . c1904_icon( 'plus' ) . 'Log today\'s purchases</a>'; // phpcs:ignore
+	}
+	echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">Add one expense</a>';
+	if ( function_exists( 'c1904_exp_price_movers' ) ) {
+		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'exp_items' ) ) . '">Items and prices</a>';
+	}
+	echo '</div></div>';
+}
+
 /** Totals tiles: today, this week, this month, all time. */
 function c1904_expense_kpis() {
 	$r = c1904_expense_ranges();
@@ -420,8 +439,9 @@ function c1904_expense_kpis() {
 
 function c1904_staff_screen_expenses() {
 	$ranges = c1904_expense_ranges();
-	$key    = sanitize_key( $_GET['range'] ?? 'month' );
-	$key    = isset( $ranges[ $key ] ) ? $key : 'month';
+	$def    = function_exists( 'c1904_hr_only' ) && c1904_hr_only() ? 'today' : 'month';
+	$key    = sanitize_key( $_GET['range'] ?? $def );
+	$key    = isset( $ranges[ $key ] ) ? $key : $def;
 	$cat    = sanitize_text_field( wp_unslash( $_GET['cat'] ?? '' ) );
 	$range  = $ranges[ $key ];
 	$sides  = c1904_expense_sides();
@@ -434,13 +454,7 @@ function c1904_staff_screen_expenses() {
 	}
 	$ok = array_filter( $rows, fn( $e ) => 'OK' === $e->status );
 
-	c1904_expense_kpis();
-
-	echo '<a class="ui-btn ui-btn--block ui-exp-add" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">' . c1904_icon( 'plus' ) . 'Add an expense</a>'; // phpcs:ignore
-
-	if ( function_exists( 'c1904_exp_price_movers' ) ) {
-		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_staff_link( 'exp_items' ) ) . '">' . c1904_icon( 'receipt' ) . 'Items and prices</a>'; // phpcs:ignore
-	}
+	c1904_expense_head();
 
 	echo '<div class="ui-hscroll ui-ranges">';
 	foreach ( $ranges as $k => $r ) {
@@ -708,7 +722,7 @@ function c1904_expense_watchers( $except = 0 ) {
 }
 
 function c1904_send_expense_alert( $e ) {
-	if ( ! $e ) {
+	if ( ! $e || ! empty( $GLOBALS['c1904_exp_quiet'] ) ) {
 		return;
 	}
 	$to = c1904_expense_watchers( $e->recorded_by );
@@ -776,3 +790,4 @@ function c1904_export_expenses_csv( $key ) {
 }
 
 require_once __DIR__ . '/expense-items.php';
+require_once __DIR__ . '/expense-day.php';
