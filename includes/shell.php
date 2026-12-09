@@ -199,6 +199,7 @@ function c1904_shell() {
 			'cafe'         => 'Cafe counter',
 			'cafe_receipt' => 'Receipt',
 			'cafe_menu'    => 'Cafe menu',
+			'cafe_pay'     => 'Cafe payments',
 			'cafe_item'    => 'Menu item',
 			'cafe_sales'   => 'Cafe sales',
 			'cafe_orders'  => 'Orders today',
@@ -240,8 +241,11 @@ function c1904_shell() {
 				$screen = 'more';
 			}
 			$screen = c1904_unit_gate( $screen );
-			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
+			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales', 'cafe_pay' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
+			}
+			if ( 'cafe_pay' === $screen && ! current_user_can( 'manage_network_options' ) ) {
+				$screen = 'cafe_dash';
 			}
 			if ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ) {
 				$s['nav'] = c1904_fin_nav();
@@ -295,6 +299,9 @@ function c1904_shell() {
 			if ( 'cafe_item' === $screen ) {
 				$s['back'] = c1904_staff_link( 'cafe_menu' );
 			}
+			if ( 'cafe_pay' === $screen ) {
+				$s['back'] = c1904_staff_link( 'cafe_dash' );
+			}
 			if ( in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) && ! ( $s['cafe'] && 'profile' === $screen ) ) {
 				$s['back'] = add_query_arg( 'tab', 'more', home_url( '/' ) );
 			}
@@ -303,7 +310,7 @@ function c1904_shell() {
 		$s['screen'] = $screen;
 		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( 'expense' === $screen ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
 		if ( $s['cafe'] ) {
-			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu' )[ $screen ] ?? $screen;
+			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu', 'cafe_pay' => 'cafe_dash' )[ $screen ] ?? $screen;
 		}
 		if ( in_array( $screen, array( 'fin_run', 'fin_profile', 'fin_payslip' ), true ) ) {
 			$s['tab'] = 'fin_payroll';

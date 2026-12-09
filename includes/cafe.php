@@ -92,6 +92,96 @@ function c1904_cafe_remove_category( $id ) {
 	return $c->name . ' and its items were removed from the menu.';
 }
 
+/** Renames a category (0.28.0). */
+function c1904_cafe_rename_category( $id, $name ) {
+	global $wpdb;
+	$c    = c1904_cafe_category( $id );
+	$name = trim( preg_replace( '/\s+/', ' ', sanitize_text_field( (string) $name ) ) );
+	if ( ! $c ) {
+		return new WP_Error( 'c1904_cafe', 'Category not found.' );
+	}
+	if ( mb_strlen( $name ) < 2 ) {
+		return new WP_Error( 'c1904_cafe', 'Give the category a name, like Hot drinks.' );
+	}
+	$t   = c1904_table( 'cafe_categories' );
+	$dup = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE LOWER(name) = %s AND id <> %d AND active = 1", strtolower( $name ), (int) $id ) ); // phpcs:ignore
+	if ( $dup ) {
+		return new WP_Error( 'c1904_cafe', $name . ' is already a category.' );
+	}
+	$wpdb->update( $t, array( 'name' => $name ), array( 'id' => (int) $id ) );
+	return 'Category renamed to ' . $name . '.';
+}
+
+/** Moves a category up or down the menu by swapping places with its neighbour (0.28.0). */
+function c1904_cafe_move_category( $id, $dir ) {
+	global $wpdb;
+	$cats = array_values( c1904_cafe_categories() );
+	foreach ( $cats as $i => $c ) {
+		if ( (int) $c->id !== (int) $id ) {
+			continue;
+		}
+		$j = 'up' === $dir ? $i - 1 : $i + 1;
+		if ( ! isset( $cats[ $j ] ) ) {
+			return 'Already there.';
+		}
+		$t = c1904_table( 'cafe_categories' );
+		// Sort orders can tie, so write a clean 1..n order for every active category.
+		$order = $cats;
+		$tmp   = $order[ $i ];
+		$order[ $i ] = $order[ $j ];
+		$order[ $j ] = $tmp;
+		foreach ( $order as $n => $c2 ) {
+			$wpdb->update( $t, array( 'sort_order' => $n + 1 ), array( 'id' => (int) $c2->id ) );
+		}
+		return 'Moved.';
+	}
+	return new WP_Error( 'c1904_cafe', 'Category not found.' );
+}
+
+/**
+ * Changes only the price of an item, from the menu list (0.28.0). An item that was waiting for a price
+ * (price 0, parked as sold out) goes on sale as soon as it gets one.
+ *
+ * @return string|WP_Error
+ */
+function c1904_cafe_set_price( $id, $price ) {
+	global $wpdb;
+	$it    = c1904_cafe_item( $id );
+	$price = (int) preg_replace( '/[^0-9]/', '', (string) $price );
+	if ( ! $it ) {
+		return new WP_Error( 'c1904_cafe', 'Item not found.' );
+	}
+	if ( $price < 1 ) {
+		return new WP_Error( 'c1904_cafe', 'Enter the price in naira.' );
+	}
+	$row = array( 'price' => $price );
+	$was = (int) $it->price < 1 && (int) $it->sold_out;
+	if ( $was ) {
+		$row['sold_out'] = 0;
+	}
+	$wpdb->update( c1904_table( 'cafe_items' ), $row, array( 'id' => (int) $id ) );
+	return $it->name . ' is now ' . c1904_naira( $price ) . ( $was ? ' and on sale.' : '.' );
+}
+
+/** Replaces just the photo of an item, from the menu list (0.28.0). */
+function c1904_cafe_set_photo( $id, $file ) {
+	global $wpdb;
+	$it = c1904_cafe_item( $id );
+	if ( ! $it ) {
+		return new WP_Error( 'c1904_cafe', 'Item not found.' );
+	}
+	if ( empty( $file ) || ! isset( $file['error'] ) || UPLOAD_ERR_NO_FILE === (int) $file['error'] ) {
+		return new WP_Error( 'c1904_cafe', 'Choose a photo first.' );
+	}
+	$p = c1904_cafe_store_photo( $file );
+	if ( is_wp_error( $p ) ) {
+		return $p;
+	}
+	c1904_cafe_delete_photo_file( $it->photo_file );
+	$wpdb->update( c1904_table( 'cafe_items' ), array( 'photo_url' => $p['url'], 'photo_file' => $p['file'] ), array( 'id' => (int) $id ) );
+	return 'Photo updated for ' . $it->name . '.';
+}
+
 /** Allowed menu photo types. */
 function c1904_cafe_photo_mimes() {
 	return array( 'jpg|jpeg|jpe' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif' );
@@ -619,6 +709,29 @@ function c1904_cafe_handle( $action, array $post, $me ) {
 				return;
 			}
 			c1904_redirect_with( $menu, $r );
+			break;
+		case 'cafe_item_price':
+			$r = c1904_cafe_set_price( (int) ( $post['item_id'] ?? 0 ), $post['price'] ?? '' );
+			c1904_redirect_with( c1904_back_url( $menu ), is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
+			break;
+		case 'cafe_item_photo':
+			$r = c1904_cafe_set_photo( (int) ( $post['item_id'] ?? 0 ), $_FILES['photo'] ?? array() ); // phpcs:ignore WordPress.Security.NonceVerification
+			c1904_redirect_with( c1904_back_url( $menu ), is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
+			break;
+		case 'cafe_cat_rename':
+			$r = c1904_cafe_rename_category( (int) ( $post['cat_id'] ?? 0 ), $post['cat_name'] ?? '' );
+			c1904_redirect_with( c1904_back_url( $menu ), is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
+			break;
+		case 'cafe_cat_move':
+			$r = c1904_cafe_move_category( (int) ( $post['cat_id'] ?? 0 ), 'up' === ( $post['dir'] ?? '' ) ? 'up' : 'down' );
+			c1904_redirect_with( c1904_back_url( $menu ), is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
+			break;
+		case 'cafe_pay_save':
+			if ( ! current_user_can( 'manage_network_options' ) ) {
+				c1904_redirect_with( $menu, 'Only a super admin can change payment keys.', true );
+			}
+			c1904_gateway_save( $post );
+			c1904_redirect_with( c1904_staff_link( 'cafe_pay' ), 'Payment settings saved.' );
 			break;
 		case 'cafe_item_soldout':
 			$r = c1904_cafe_set_soldout( (int) ( $post['item_id'] ?? 0 ), ! empty( $post['sold_out'] ) );

@@ -166,50 +166,7 @@ function c1904_staff_screen_cafe_receipt() {
 	<?php
 }
 
-/* ---------- Menu manager ---------- */
-
-function c1904_staff_screen_cafe_menu() {
-	$cats  = c1904_cafe_categories();
-	$items = c1904_cafe_items();
-	echo '<a class="ui-btn ui-btn--block" href="' . esc_url( c1904_staff_link( 'cafe_item' ) ) . '">' . c1904_icon( 'plus' ) . 'Add a menu item</a>'; // phpcs:ignore
-	if ( ! $items ) {
-		echo c1904_empty( 'cup', 'No items yet', 'Add your first item with a name, price and photo. Categories are ready below.' ); // phpcs:ignore
-	}
-	foreach ( $cats as $c ) {
-		$mine = array_filter( $items, fn( $i ) => (int) $i->category_id === (int) $c->id );
-		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>' . esc_html( $c->name ) . ' <small class="cafe-count">' . count( $mine ) . '</small></h3>';
-		echo '<form method="post" data-confirm="Remove the ' . esc_attr( $c->name ) . ' category and hide all ' . count( $mine ) . ' of its items from the menu? Past sales stay in the records." data-confirm-title="Remove category" data-confirm-ok="Remove" data-tone="danger">' . c1904_s_nonce( 'cafe_cat_remove' ) . '<input type="hidden" name="cat_id" value="' . (int) $c->id . '"><button class="ui-iconbtn" aria-label="Remove ' . esc_attr( $c->name ) . '">' . c1904_icon( 'trash' ) . '</button></form></div>'; // phpcs:ignore
-		echo '<div class="ui-list">';
-		if ( ! $mine ) {
-			echo '<p class="ui-fine">Nothing here yet.</p>';
-		}
-		foreach ( $mine as $it ) {
-			?>
-			<div class="ui-item cafe-row<?php echo (int) $it->sold_out ? ' is-out' : ''; ?>">
-				<?php echo c1904_cafe_thumb( $it ); // phpcs:ignore ?>
-				<a class="ui-item__body" href="<?php echo esc_url( c1904_staff_link( 'cafe_item', array( 'id' => $it->id ) ) ); ?>"><b><?php echo esc_html( $it->name ); ?></b><small><?php echo esc_html( c1904_naira( $it->price ) . ( (int) $it->sold_out ? ' · sold out' : '' ) ); ?></small></a>
-				<form method="post" data-busy>
-					<?php echo c1904_s_nonce( 'cafe_item_soldout' ); // phpcs:ignore ?>
-					<input type="hidden" name="item_id" value="<?php echo (int) $it->id; ?>">
-					<?php if ( ! (int) $it->sold_out ) : ?><input type="hidden" name="sold_out" value="1"><?php endif; ?>
-					<button class="ui-btn ui-btn--sm ui-btn--ghost"><?php echo (int) $it->sold_out ? 'Back on sale' : 'Sold out'; ?></button>
-				</form>
-			</div>
-			<?php
-		}
-		echo '</div></section>';
-	}
-	?>
-	<section class="ui-sec">
-		<div class="ui-sec__head"><h3>Add a category</h3></div>
-		<form method="post" class="ui-card ui-form" data-busy>
-			<?php echo c1904_s_nonce( 'cafe_cat_add' ); // phpcs:ignore ?>
-			<label class="ui-field"><span>Name</span><input type="text" name="cat_name" required maxlength="80" placeholder="e.g. Pastries" autocapitalize="words"></label>
-			<button class="ui-btn ui-btn--block">Add category</button>
-		</form>
-	</section>
-	<?php
-}
+/* ---------- Menu manager: see cafe-admin.php (0.28.0) ---------- */
 
 /** Add or edit one menu item. */
 function c1904_staff_screen_cafe_item() {
@@ -403,3 +360,5 @@ function c1904_staff_screen_cafe_screen() {
 	<?php endif; ?>
 	<?php
 }
+
+require_once C1904_DIR . 'includes/cafe-admin.php';

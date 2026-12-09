@@ -297,3 +297,23 @@ add_action(
 		);
 	}
 );
+
+/** Saves the card gateway choice and keys. Blank key boxes keep what is saved; the secrets are never shown back. */
+function c1904_gateway_save( array $post ) {
+	update_site_option( 'c1904_gateway', 'flutterwave' === ( $post['gateway'] ?? '' ) ? 'flutterwave' : 'paystack' );
+	update_site_option( 'c1904_paystack_public', sanitize_text_field( $post['paystack_public'] ?? '' ) );
+	$map = array( 'paystack_secret' => 'c1904_paystack_secret', 'flw_secret' => 'c1904_flw_secret', 'flw_hash' => 'c1904_flw_hash' );
+	foreach ( $map as $field => $opt ) {
+		$val = sanitize_text_field( $post[ $field ] ?? '' );
+		if ( '' !== $val ) {
+			update_site_option( $opt, $val );
+		}
+	}
+	if ( ! empty( $post['clear_secret'] ) ) {
+		update_site_option( 'c1904_paystack_secret', '' );
+	}
+	if ( ! empty( $post['clear_flw'] ) ) {
+		update_site_option( 'c1904_flw_secret', '' );
+		update_site_option( 'c1904_flw_hash', '' );
+	}
+}
