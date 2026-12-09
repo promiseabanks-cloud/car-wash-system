@@ -66,3 +66,4 @@
 .ui-clock .ck-install{background:#F3F6FF;border-color:rgba(31,79,216,.14);box-shadow:none}
 @media (prefers-reduced-motion:reduce){.ui-clock .ck-up,.ui-clock .ck-check,.ui-clock .ck-dot{animation:none}}
 .ui-clock .ck-note:first-child{margin-top:14px}
+.ui-clock .ck-install{margin-top:20px}
