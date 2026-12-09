@@ -709,6 +709,7 @@ function c1904_staff_screen_settings() {
 		return;
 	}
 	$secret = c1904_paystack_secret();
+	$flw    = c1904_flw_secret();
 	?>
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Wash types and prices</h3></div>
@@ -765,6 +766,14 @@ function c1904_staff_screen_settings() {
 				<label class="ui-check"><input type="checkbox" name="clear_secret" value="1"><span>Remove the saved secret key</span></label>
 			<?php endif; ?>
 			<p class="ui-fine" style="margin-top:0!important">Use test keys first. In the Paystack dashboard, set the webhook URL to <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/paystack-webhook' ) ); ?></code></p>
+			<label class="ui-field"><span>Card gateway customers use</span><select name="gateway"><option value="paystack" <?php selected( 'paystack', c1904_gateway() ); ?>>Paystack</option><option value="flutterwave" <?php selected( 'flutterwave', c1904_gateway() ); ?>>Flutterwave</option></select></label>
+			<p class="ui-fine" style="margin-top:0!important">Used for wallet top-ups and cafe card orders. If the chosen one has no key yet, the other is used. Payments already started finish with the gateway that took them.</p>
+			<label class="ui-field"><span>Flutterwave secret key</span><input type="password" name="flw_secret" autocomplete="off" placeholder="<?php echo $flw ? esc_attr( 'Saved (' . substr( $flw, 0, 8 ) . '…). Leave blank to keep.' ) : 'FLWSECK_TEST-...'; ?>"></label>
+			<label class="ui-field"><span>Flutterwave webhook secret hash</span><input type="password" name="flw_hash" autocomplete="off" placeholder="<?php echo c1904_flw_hash() ? 'Saved. Leave blank to keep.' : 'The secret hash you set in Flutterwave'; ?>"></label>
+			<?php if ( $flw ) : ?>
+				<label class="ui-check"><input type="checkbox" name="clear_flw" value="1"><span>Remove the saved Flutterwave keys</span></label>
+			<?php endif; ?>
+			<p class="ui-fine" style="margin-top:0!important">Use test keys first. In Flutterwave (Settings, Webhooks), set the URL to <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/flutterwave-webhook' ) ); ?></code> and a secret hash of your choice, then type the same hash above.</p>
 			<button class="ui-btn ui-btn--block" type="submit">Save settings</button>
 		</form>
 	</section>

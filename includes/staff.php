@@ -260,6 +260,17 @@ function c1904_staff_handle_post() {
 			if ( ! empty( $post['clear_secret'] ) ) {
 				update_site_option( 'c1904_paystack_secret', '' );
 			}
+			update_site_option( 'c1904_gateway', 'flutterwave' === ( $post['gateway'] ?? '' ) ? 'flutterwave' : 'paystack' );
+			foreach ( array( 'flw_secret' => 'flw_secret', 'flw_hash' => 'flw_hash' ) as $field => $opt ) {
+				$val = sanitize_text_field( $post[ $field ] ?? '' );
+				if ( '' !== $val ) {
+					update_site_option( 'c1904_' . $opt, $val );
+				}
+			}
+			if ( ! empty( $post['clear_flw'] ) ) {
+				update_site_option( 'c1904_flw_secret', '' );
+				update_site_option( 'c1904_flw_hash', '' );
+			}
 			c1904_redirect_with( c1904_staff_link( 'settings' ), 'Settings saved.' );
 			break;
 	}

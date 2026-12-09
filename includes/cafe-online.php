@@ -258,7 +258,7 @@ function c1904_co_place( $uid, array $post ) {
 	if ( ! in_array( $method, array( 'WALLET', 'CARD' ), true ) ) {
 		return new WP_Error( 'c1904_co', 'Choose how you want to pay: wallet or card.' );
 	}
-	if ( 'CARD' === $method && ! c1904_paystack_enabled() ) {
+	if ( 'CARD' === $method && ! c1904_card_enabled() ) {
 		return new WP_Error( 'c1904_co', 'Card payment is not available yet. Please pay from your wallet.' );
 	}
 	$u     = get_userdata( $uid );
@@ -379,7 +379,7 @@ function c1904_co_expire_unpaid() {
 	}
 }
 
-/** Starts Paystack for a waiting card order. @return string|WP_Error checkout URL */
+/** Starts the card gateway for a waiting card order. @return string|WP_Error checkout URL */
 function c1904_co_pay_url( $o ) {
 	global $wpdb;
 	if ( ! $o || 'PENDING' !== $o->status || 'CARD' !== $o->payment_method ) {
@@ -389,24 +389,13 @@ function c1904_co_pay_url( $o ) {
 	if ( ! $u ) {
 		return new WP_Error( 'c1904_co', 'Account not found.' );
 	}
-	$ref  = 'CF' . (int) $o->id . '-' . strtoupper( wp_generate_password( 10, false ) );
-	$data = c1904_paystack_request(
-		'POST',
-		'/transaction/initialize',
-		array(
-			'email'        => $u->user_email,
-			'amount'       => (int) $o->amount * 100,
-			'currency'     => 'NGN',
-			'reference'    => $ref,
-			'callback_url' => c1904_app_link( 'track', array( 'id' => (int) $o->id ) ),
-			'metadata'     => array( 'c1904_user' => (int) $o->customer_id, 'c1904_cafe_order' => (int) $o->id ),
-		)
-	);
-	if ( is_wp_error( $data ) ) {
-		return $data;
+	$ref = c1904_card_ref( 'CF' . (int) $o->id . '-' . strtoupper( wp_generate_password( 10, false ) ) );
+	$url = c1904_card_checkout( $ref, $u->user_email, (int) $o->amount, c1904_app_link( 'track', array( 'id' => (int) $o->id ) ), array( 'c1904_user' => (int) $o->customer_id, 'c1904_cafe_order' => (int) $o->id ), $u->display_name );
+	if ( is_wp_error( $url ) ) {
+		return $url;
 	}
 	$wpdb->update( c1904_table( 'cafe_orders' ), array( 'pay_ref' => $ref ), array( 'id' => (int) $o->id ) );
-	return $data['authorization_url'];
+	return $url;
 }
 
 /** Confirms a card order with Paystack. Safe to call repeatedly (callback page and webhook both do). */
@@ -421,7 +410,7 @@ function c1904_co_settle( $reference ) {
 	if ( 'PENDING' !== $o->status && ! $late ) {
 		return true; // Already confirmed (or cancelled).
 	}
-	$data = c1904_paystack_request( 'GET', '/transaction/verify/' . rawurlencode( $reference ) );
+	$data = c1904_card_verify( $reference );
 	if ( is_wp_error( $data ) ) {
 		return $data;
 	}
@@ -534,7 +523,7 @@ function c1904_co_cancel( $id, $reason, $actor ) {
 	$wpdb->update( c1904_table( 'cafe_orders' ), array( 'stage' => 'CANCELLED' ), array( 'id' => (int) $o->id ) );
 	c1904_co_mail_customer( c1904_cafe_get_order( (int) $o->id ), 'cancelled' );
 	return 'CARD' === $o->payment_method
-		? 'Order cancelled. Refund ' . c1904_naira( $o->amount ) . ' to the customer in the Paystack dashboard.'
+		? 'Order cancelled. Refund ' . c1904_naira( $o->amount ) . ' to the customer in the ' . c1904_card_label( c1904_ref_gateway( $o->pay_ref ) ) . ' dashboard.'
 		: 'Order cancelled and ' . c1904_naira( $o->amount ) . ' went back to the customer\'s wallet.';
 }
 
@@ -571,7 +560,7 @@ function c1904_co_announce( $o ) {
 			'Customer'  => $o->customer_name . ' · ' . $o->phone,
 			'Items'     => c1904_co_items_text( $o ),
 			'Note'      => $o->note ? $o->note : '—',
-			'Paid by'   => 'WALLET' === $o->payment_method ? 'Wallet' : 'Card (Paystack)',
+			'Paid by'   => 'WALLET' === $o->payment_method ? 'Wallet' : 'Card (' . c1904_card_label( c1904_ref_gateway( $o->pay_ref ) ) . ')',
 			'Total'     => c1904_naira( $o->amount ),
 			'Ready by'  => mysql2date( 'g:i a', $o->eta_at ),
 			'How'       => c1904_co_is_delivery( $o ) ? 'DELIVERY to ' . $o->delivery_address . ' (' . $o->delivery_zone . ', fee ' . c1904_naira( $o->delivery_fee ) . ')' : 'Pickup · collected by ' . c1904_co_collector_text( $o ),
@@ -832,7 +821,7 @@ function c1904_app_screen_checkout() {
 		return;
 	}
 	$bal   = $guest ? 0 : c1904_wallet_balance( $uid );
-	$card  = c1904_paystack_enabled();
+	$card  = c1904_card_enabled();
 	$p     = ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && ! empty( $_POST['c1904_customer_action'] ) ) ? wp_unslash( $_POST ) : array(); // phpcs:ignore WordPress.Security.NonceVerification
 	$phone = $p['phone'] ?? ( $guest ? '' : get_user_meta( $uid, 'c1904_phone', true ) );
 	$name  = $p['name'] ?? ( $guest ? '' : $u->display_name );
@@ -938,7 +927,7 @@ function c1904_app_screen_checkout() {
 			<div class="ui-sec__head"><h3><i class="co-n"><?php echo $zones_on ? 4 : 3; ?></i>Pay with</h3></div>
 			<?php if ( $guest ) : ?>
 			<input type="hidden" name="pay" value="CARD">
-			<div class="co-pay"><span class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>"><span class="co-pay__body" style="box-shadow:inset 0 0 0 2px #14181F"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with Paystack' : 'Card payment opens very soon'; ?></small></span></span></span></div>
+			<div class="co-pay"><span class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>"><span class="co-pay__body" style="box-shadow:inset 0 0 0 2px #14181F"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with ' . c1904_card_label() : 'Card payment opens very soon'; ?></small></span></span></span></div>
 			<?php else : ?>
 			<div class="co-pay">
 				<label class="co-pay__opt <?php echo $bal ? '' : 'is-low'; ?>">
@@ -947,7 +936,7 @@ function c1904_app_screen_checkout() {
 				</label>
 				<label class="co-pay__opt <?php echo $card ? '' : 'is-off'; ?>">
 					<input type="radio" name="pay" value="CARD" <?php checked( 'CARD' === $pay ); ?> <?php disabled( ! $card ); ?> data-co-pay="CARD">
-					<span class="co-pay__body"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with Paystack' : 'Not available yet'; ?></small></span></span>
+					<span class="co-pay__body"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?><span><b>Card, bank or USSD</b><small><?php echo $card ? 'Pay securely with ' . c1904_card_label() : 'Not available yet'; ?></small></span></span>
 				</label>
 			</div>
 			<?php endif; ?>
@@ -1030,7 +1019,7 @@ function c1904_app_screen_track() {
 		return;
 	}
 	// Back from Paystack: confirm the payment right away.
-	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? ( $_GET['trxref'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? ( $_GET['trxref'] ?? ( $_GET['tx_ref'] ?? '' ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	if ( $ref && 'PENDING' === $o->status ) {
 		$r = c1904_co_settle( $ref );
 		$o = c1904_cafe_get_order( (int) $o->id );
@@ -1147,7 +1136,7 @@ function c1904_co_board() {
 				<?php endif; ?>
 			</div>
 			<?php if ( 'OUT' !== $o->stage ) : ?>
-			<form method="post" class="ui-voidform" data-confirm="Cancel this order<?php echo 'WALLET' === $o->payment_method ? ' and refund the wallet' : ' (you will refund the card in Paystack)'; ?>?" data-confirm-title="Cancel online order" data-confirm-ok="Cancel order" data-tone="danger">
+			<form method="post" class="ui-voidform" data-confirm="Cancel this order<?php echo 'WALLET' === $o->payment_method ? ' and refund the wallet' : ' (you will refund the card in ' . c1904_card_label( c1904_ref_gateway( $o->pay_ref ) ) . ')'; ?>?" data-confirm-title="Cancel online order" data-confirm-ok="Cancel order" data-tone="danger">
 				<?php echo c1904_s_nonce( 'cafe_online_cancel' ); // phpcs:ignore ?>
 				<input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>">
 				<input type="text" name="reason" required placeholder="Reason (customer sees it)" aria-label="Reason for cancelling">
@@ -1225,7 +1214,7 @@ add_action(
 			c1904_flash( $cart->get_error_message(), 'error' );
 			return;
 		}
-		if ( ! c1904_paystack_enabled() ) { // Checked first so no account is made for an order that cannot be paid yet.
+		if ( ! c1904_card_enabled() ) { // Checked first so no account is made for an order that cannot be paid yet.
 			c1904_flash( 'Card payment opens very soon. You can still look around, and we will be ready when it does.', 'error' );
 			return;
 		}

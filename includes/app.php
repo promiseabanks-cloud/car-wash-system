@@ -141,7 +141,7 @@ function c1904_app_screen_home() {
 	$washes   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'washes' ) . " WHERE customer_id = %d AND status = 'OK' ORDER BY id DESC LIMIT 3", $uid ) );
 
 	// Back from Paystack checkout.
-	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? '' ) );
+	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? ( $_GET['tx_ref'] ?? '' ) ) );
 	if ( $ref ) {
 		$r = c1904_paystack_settle( $ref );
 		echo '<div class="ui-toast' . ( is_wp_error( $r ) ? ' is-error' : '' ) . '" data-toast>' . c1904_icon( is_wp_error( $r ) ? 'close' : 'check' ) . '<span>' . esc_html( is_wp_error( $r ) ? $r->get_error_message() : 'Payment received. Your wallet has been topped up.' ) . '</span></div>'; // phpcs:ignore
@@ -362,7 +362,7 @@ function c1904_app_screen_wallet() {
 	?>
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Top up</h3></div>
-		<?php if ( c1904_paystack_enabled() ) : ?>
+		<?php if ( c1904_card_enabled() ) : ?>
 			<form method="post" class="ui-card ui-form" data-busy>
 				<?php echo c1904_nonce( 'topup' ); // phpcs:ignore ?>
 				<div class="ui-amounts">
@@ -371,7 +371,7 @@ function c1904_app_screen_wallet() {
 					<?php endforeach; ?>
 				</div>
 				<label class="ui-field"><span>Amount (₦)</span><input type="number" name="amount" inputmode="numeric" min="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" step="100" required data-amount-input></label>
-				<button class="ui-btn ui-btn--block">Pay with Paystack</button>
+				<button class="ui-btn ui-btn--block">Pay with <?php echo esc_html( c1904_card_label() ); ?></button>
 				<p class="ui-fine">Card, bank transfer or USSD. Your balance updates as soon as payment is confirmed.</p>
 			</form>
 		<?php else : ?>
