@@ -36,7 +36,7 @@
 				'<div class="ck-state"><span class="ck-dot" data-dot></span><span data-status>Pick your name to begin</span></div>' +
 				'<label class="ui-field"><span>Who are you?</span><select data-person>' + opts + '</select></label>' +
 				'<button class="ui-btn ui-btn--block" data-go disabled>Clock in</button>' +
-				'<p class="ui-fine">You will be sent to a spot in the facility for a quick live selfie.</p></section>';
+				'<p class="ui-fine">You will take a quick live selfie, anywhere in the facility.</p></section>';
 			var sel = root.querySelector('[data-person]'), go = root.querySelector('[data-go]');
 			function tick() { var n = new Date(), e = root.querySelector('[data-now]'); if (!e) return; e.textContent = n.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); root.querySelector('[data-date]').textContent = n.toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' }); }
 			tick(); clearInterval(window.__ckt); window.__ckt = setInterval(tick, 20000);
@@ -60,7 +60,7 @@
 	function spot(msg) {
 		root.innerHTML = '<section class="ui-card ck-card">' + err(msg) +
 			'<h2 style="margin:0">' + (state.kind === 'in' ? 'Clock in' : 'Clock out') + ', ' + esc(state.name.split(' ')[0]) + '</h2>' +
-			'<div class="ck-spot">' + PIN + '<span>Go to the <b>' + esc(state.spot) + '</b> and find the sign with its name. Your selfie must show the sign. Please <b>' + esc(state.gesture) + '</b>.' + (state.video ? ' This time we need a short video, about 4 seconds.' : '') + '</span></div>' +
+			'<div class="ck-spot">' + PIN + '<span>Take a quick selfie anywhere in the facility. Please <b>' + esc(state.gesture) + '</b>.' + (state.video ? ' This time we need a short video, about 4 seconds.' : '') + '</span></div>' +
 			'<button class="ui-btn ui-btn--block" data-open>I am here, open camera</button>' +
 			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-cancel>Cancel</button></section>';
 		root.querySelector('[data-cancel]').onclick = function () { home(); };
@@ -79,7 +79,7 @@
 		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { spot('This phone cannot open the camera here. Use your phone\'s normal browser, or ask HR.'); return; }
 		navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(function (s) {
 			stream = s;
-			root.innerHTML = '<section class="ui-card ck-card"><div class="ck-cam"><video autoplay playsinline muted></video>' + (state.video ? '<span class="ck-cam__rec" data-rec hidden>Recording</span>' : '') + '<div class="ck-cam__tip">Show the <b>' + esc(state.spot) + '</b> sign and ' + esc(state.gesture) + '.</div></div>' +
+			root.innerHTML = '<section class="ui-card ck-card"><div class="ck-cam"><video autoplay playsinline muted></video>' + (state.video ? '<span class="ck-cam__rec" data-rec hidden>Recording</span>' : '') + '<div class="ck-cam__tip">Look at the camera and ' + esc(state.gesture) + '.</div></div>' +
 				'<button class="ui-btn ui-btn--block" data-shoot>' + (state.video ? 'Record 4 seconds' : 'Take photo') + '</button>' +
 				'<button class="ui-btn ui-btn--block ui-btn--ghost" data-back>Back</button></section>';
 			var v = root.querySelector('video'); v.srcObject = s; v.play().catch(function () {});
@@ -108,7 +108,7 @@
 
 	function confirmShot(blob, url, ext) {
 		var media = ext === 'video' ? '<video class="ck-preview" src="' + url + '" controls playsinline muted></video>' : '<img class="ck-preview" src="' + url + '" alt="Your selfie">';
-		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is the <b>' + esc(state.spot) + '</b> sign clearly in the picture?</p>' +
+		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is your face clear in the picture?</p>' +
 			'<button class="ui-btn ui-btn--block" data-send>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
 			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-again>Retake</button></section>';
 		root.querySelector('[data-again]').onclick = camera;

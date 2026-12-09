@@ -136,7 +136,7 @@ function c1904_hr_nav() {
 		'hr_home'   => array( 'Today', 'chart' ),
 		'hr_people' => array( 'People', 'users' ),
 		'hr_review' => array( 'Review', 'check' ),
-		'hr_spots'  => array( 'Spots', 'pin' ),
+		'hr_log'    => array( 'Log', 'clock' ),
 		'more'      => array( 'More', 'more' ),
 	);
 }
@@ -349,11 +349,7 @@ function c1904_hr_rest_start( WP_REST_Request $req ) {
 	if ( ! $p || ! $p->active ) {
 		return new WP_Error( 'c1904_person', 'Pick your name from the list.', array( 'status' => 400 ) );
 	}
-	$spots = array_filter( c1904_hr_spots(), fn( $s ) => 'both' === $s->unit || $s->unit === $p->unit || 'both' === $p->unit );
-	if ( ! $spots ) {
-		return new WP_Error( 'c1904_spots', 'No spots are set up yet. Ask HR.', array( 'status' => 409 ) );
-	}
-	$spot = $spots[ array_rand( $spots ) ];
+	// No fixed spot: workers take the selfie anywhere in the facility.
 	$gk   = array_rand( c1904_hr_gestures() );
 	$kind = 'in' === c1904_hr_state( $p->id ) ? 'out' : 'in';
 	$vid  = c1904_hr_needs_video( $p->id );
@@ -361,7 +357,7 @@ function c1904_hr_rest_start( WP_REST_Request $req ) {
 		array(
 			'p' => (int) $p->id,
 			'k' => $kind,
-			's' => (int) $spot->id,
+			's' => 0,
 			'g' => $gk,
 			't' => time(),
 			'v' => $vid ? 1 : 0,
@@ -372,7 +368,7 @@ function c1904_hr_rest_start( WP_REST_Request $req ) {
 		array(
 			'token'   => $tok,
 			'kind'    => $kind,
-			'spot'    => $spot->name,
+			'spot'    => '',
 			'gesture' => c1904_hr_gestures()[ $gk ],
 			'video'   => $vid,
 			'name'    => $p->name,
@@ -930,7 +926,7 @@ function c1904_staff_screen_hr_home() {
 	}
 	echo '</div></div></section>';
 
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Quick actions</h3></div><div class="ui-stats hr-quick"><a class="ui-stat" href="' . esc_url( c1904_hr_link( 'hr_people' ) ) . '"><b>Add a worker</b><small>Name, job, side</small></a><a class="ui-stat" href="' . esc_url( c1904_hr_link( 'hr_spots' ) ) . '"><b>Spots and signs</b><small>Where workers take selfies</small></a></div></section>';
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Quick actions</h3></div><div class="ui-stats hr-quick"><a class="ui-stat" href="' . esc_url( c1904_hr_link( 'hr_people' ) ) . '"><b>Add a worker</b><small>Name, job, side</small></a><a class="ui-stat" href="' . esc_url( c1904_hr_link( 'hr_log' ) ) . '"><b>Attendance log</b><small>Every clock-in, with CSV</small></a><a class="ui-stat" href="' . esc_url( c1904_hr_link( 'hr_spots' ) ) . '"><b>Work hours</b><small>Start time and privacy</small></a></div></section>';
 }
 
 function c1904_staff_screen_hr_people() {
@@ -1027,30 +1023,10 @@ function c1904_hr_manual_form() {
 }
 
 function c1904_staff_screen_hr_spots() {
-	$spots = c1904_hr_spots();
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Clock-in spots</h3></div><p class="ui-fine">Workers are sent to one of these at random. Put a big printed sign with the spot\'s name there. The selfie must show the sign.</p><div class="ui-card hr-list">';
-	if ( ! $spots ) {
-		echo c1904_empty( 'pin', 'No spots yet', 'Add places like Gate, Back yard or Kitchen.' ); // phpcs:ignore
-	}
-	foreach ( $spots as $s ) {
-		echo '<div class="hr-row"><span class="hr-av" style="background:#0E1B3D">' . c1904_icon( 'pin' ) . '</span><div class="hr-row__who"><b>' . esc_html( $s->name ) . '</b><small>' . esc_html( c1904_hr_units()[ $s->unit ] ) . '</small></div><form method="post">' . c1904_hr_nonce( 'remove_spot' ) . '<input type="hidden" name="id" value="' . (int) $s->id . '"><button class="ui-btn ui-btn--sm ui-btn--ghost">Remove</button></form></div>'; // phpcs:ignore
-	}
-	echo '</div></section>';
 	?>
 	<form method="post" class="ui-step">
-		<?php echo c1904_hr_nonce( 'add_spot' ); // phpcs:ignore ?>
-		<h3><span>+</span>Add a spot</h3>
-		<label class="ui-field"><span>Spot name</span><input type="text" name="name" required placeholder="Back yard"></label>
-		<div class="ui-seg ui-seg--chips">
-			<?php foreach ( array( 'both' => 'Both sides' ) + c1904_hr_units() as $k => $l ) : if ( 'both' === $k && 'Both sides' !== $l ) { continue; } ?>
-				<label><input type="radio" name="unit" value="<?php echo esc_attr( $k ); ?>" <?php checked( 'both', $k ); ?>><span><?php echo esc_html( $l ); ?></span></label>
-			<?php endforeach; ?>
-		</div>
-		<button class="ui-btn ui-btn--block" type="submit">Add spot</button>
-	</form>
-	<form method="post" class="ui-step" style="margin-top:14px">
 		<?php echo c1904_hr_nonce( 'save_rules' ); // phpcs:ignore ?>
-		<h3><span>2</span>Work hours and privacy</h3>
+		<h3><span>1</span>Work hours and privacy</h3>
 		<div class="ui-row2">
 			<label class="ui-field"><span>Work starts</span><input type="time" name="start" value="<?php echo esc_attr( c1904_hr_start_time() ); ?>"></label>
 			<label class="ui-field"><span>Grace, minutes</span><input type="number" name="grace" min="0" max="120" value="<?php echo (int) c1904_hr_grace(); ?>"></label>
