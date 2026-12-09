@@ -229,7 +229,8 @@ function c1904_hr_flag_labels() {
 		'late'          => 'Late',
 		'far'           => 'Location far from the facility',
 		'no_location'   => 'Location not shared',
-		'slow'          => 'Took a long time at the spot',
+		'slow'          => 'Took a long time to send',
+		'file_pick'     => 'Photo from the phone camera app (not live)',
 		'shared_device' => 'Same phone used by someone else',
 		'no_clock_out'  => 'Forgot to clock out',
 		'manual'        => 'Entered by a manager',
@@ -246,6 +247,18 @@ function c1904_hr_flag_html( $flags ) {
 }
 
 /* ---------- Clock site: the workers' app ---------- */
+
+// The clock blog must keep Lagos time like the staff site, or every time shows an hour behind.
+add_action(
+	'init',
+	function () {
+		if ( c1904_is_clock_site() && '' === (string) get_option( 'timezone_string' ) ) {
+			update_option( 'timezone_string', 'Africa/Lagos' );
+			update_option( 'gmt_offset', '' );
+		}
+	},
+	2
+);
 
 add_filter(
 	'template_include',
@@ -463,6 +476,9 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 	}
 	if ( time() - (int) $d['t'] > 600 ) {
 		$flags[] = 'slow';
+	}
+	if ( $req->get_param( 'fallback' ) ) {
+		$flags[] = 'file_pick';
 	}
 	$lat = $req->get_param( 'lat' );
 	$lng = $req->get_param( 'lng' );

@@ -9,7 +9,12 @@ $ver = function ( $f ) {
 	$p = C1904_DIR . 'assets/' . $f;
 	return file_exists( $p ) ? filemtime( $p ) : C1904_VERSION;
 };
+// The camera must be allowed on this site (the network-wide header turns off location only).
+if ( ! headers_sent() ) {
+	header( 'Permissions-Policy: camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()' );
+}
 $cfg = array(
+	'geo'    => (int) get_site_option( 'c1904_hr_geo_radius', 0 ) > 0,
 	'rest'   => esc_url_raw( rest_url( 'c1904/v1/clock/' ) ),
 	'sw'     => home_url( '/?c1904_sw=1' ),
 	'gesture' => c1904_hr_gestures(),
