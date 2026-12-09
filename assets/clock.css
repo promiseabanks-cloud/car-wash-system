@@ -101,3 +101,7 @@
 .ui-clock .ck-plan-wrap{width:100%}
 
 .ui-clock .ck-count{position:absolute;inset:auto 0 64px 0;text-align:center;font:800 4.2rem/1 var(--head);color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none}
+
+.ui-clock .ck-late{display:grid;gap:10px;text-align:left;width:100%;padding:12px;border-radius:14px;background:#FFF4D6}
+.ui-clock .ck-late b{font:800 1rem var(--body)}
+.ui-clock .ck-reason{width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(0,0,0,.15);padding:0 12px;background:#fff;font:600 16px var(--body)}

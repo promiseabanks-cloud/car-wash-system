@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'C1904_CLOCK_DOMAIN' ) ) {
 	define( 'C1904_CLOCK_DOMAIN', 'clock.1904solutions.com' );
 }
-define( 'C1904_HR_DB', 4 );
+define( 'C1904_HR_DB', 5 );
 define( 'C1904_HR_TOKEN_TTL', 900 ); // A spot request is good for 15 minutes.
 
 /* ---------- Setup: tables, role, permission ---------- */
@@ -99,6 +99,7 @@ add_action(
 			review_note VARCHAR(255) NOT NULL DEFAULT '',
 			client_uid VARCHAR(40) NOT NULL DEFAULT '',
 			received_at DATETIME NULL,
+			late_reason VARCHAR(200) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY client_uid (client_uid),
 			KEY person_time (person_id, server_time),
@@ -394,6 +395,7 @@ add_action(
 		register_rest_route( 'c1904/v1', '/clock/offline', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_offline' ) );
 		register_rest_route( 'c1904/v1', '/clock/history', array( 'methods' => 'GET', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_history' ) );
 		register_rest_route( 'c1904/v1', '/clock/plan', array( 'methods' => array( 'GET', 'POST' ), 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_plan' ) );
+		register_rest_route( 'c1904/v1', '/clock/reason', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_reason' ) );
 		register_rest_route( 'c1904/v1', '/clock/submit', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_submit' ) );
 	}
 );
@@ -406,7 +408,9 @@ function c1904_hr_rest_people() {
 		$ts      = $in ? strtotime( $last->server_time ) : 0;
 		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'min' => (int) $p->min_days, 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
-	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ) ) );
+	$st  = explode( ':', c1904_hr_start_time() );
+	$cut = (int) $st[0] * 60 + (int) $st[1] + c1904_hr_grace();
+	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ), 'cut' => $cut ) );
 }
 
 function c1904_hr_rest_start( WP_REST_Request $req ) {
@@ -579,10 +583,15 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			'status'      => 'pending',
 			'flags'       => implode( ',', $flags ),
 			'source'      => 'self',
+			'late_reason' => in_array( 'late', $flags, true ) ? c1904_hr_clean_reason( $req->get_param( 'reason' ) ) : '',
 		)
 	);
+	$new_id = (int) $wpdb->insert_id;
 	if ( $enrol ) {
-		c1904_hr_enrol_save( $p, $wpdb->insert_id );
+		c1904_hr_enrol_save( $p, $new_id );
+	}
+	if ( in_array( 'late', $flags, true ) ) {
+		c1904_hr_notify_late( $new_id );
 	}
 	set_transient( 'c1904_hr_used_' . $d['n'], 1, HOUR_IN_SECONDS );
 	return rest_ensure_response(
@@ -593,6 +602,7 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			'name' => $p->name,
 			'ht'   => c1904_hr_history_token( $p->id ),
 			'late' => in_array( 'late', $flags, true ),
+			'rt'   => in_array( 'late', $flags, true ) && '' === c1904_hr_clean_reason( $req->get_param( 'reason' ) ) ? c1904_hr_reason_token( $new_id ) : '',
 		)
 	);
 }
@@ -720,10 +730,15 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 			'source'      => 'self',
 			'client_uid'  => $uid,
 			'received_at' => c1904_now(),
+			'late_reason' => in_array( 'late', $flags, true ) ? c1904_hr_clean_reason( $req->get_param( 'reason' ) ) : '',
 		)
 	);
+	$new_id = (int) $wpdb->insert_id;
 	if ( $enrol ) {
-		c1904_hr_enrol_save( $p, $wpdb->insert_id );
+		c1904_hr_enrol_save( $p, $new_id );
+	}
+	if ( in_array( 'late', $flags, true ) ) {
+		c1904_hr_notify_late( $new_id );
 	}
 	return rest_ensure_response(
 		array(
@@ -740,6 +755,73 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 /* ---------- A worker's own hours (week or month) ---------- */
 
 /** A phone gets this after it sends a clock-in, so only that phone can open that worker's history. */
+function c1904_hr_clean_reason( $v ) {
+	return mb_substr( trim( sanitize_text_field( (string) $v ) ), 0, 200 );
+}
+
+/** Who hears about a late arrival: HR logins, the CEO and super admins. */
+function c1904_hr_late_watchers() {
+	$to   = c1904_expense_watchers( 0 );
+	$site = get_blog_id_from_url( C1904_STAFF_DOMAIN );
+	foreach ( get_users( array( 'blog_id' => $site ? $site : get_current_blog_id(), 'role' => 'c1904_hr' ) ) as $u ) {
+		$to[] = $u->user_email;
+	}
+	return array_values( array_unique( array_filter( $to ) ) );
+}
+
+function c1904_hr_notify_late( $att_id ) {
+	global $wpdb;
+	$r = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'hr_attendance' ) . ' WHERE id = %d', (int) $att_id ) ); // phpcs:ignore
+	if ( ! $r || false === strpos( (string) $r->flags, 'late' ) ) {
+		return;
+	}
+	$to = c1904_hr_late_watchers();
+	if ( ! $to ) {
+		return;
+	}
+	$when = mysql2date( 'g:i a', $r->server_time );
+	$rows = array(
+		'Worker'       => $r->person_name,
+		'Clocked in'   => $when . ', ' . mysql2date( 'D j M', $r->work_date . ' 12:00:00' ),
+		'Work starts'  => date( 'g:i a', strtotime( $r->work_date . ' ' . c1904_hr_start_time() ) ) . ' (' . c1904_hr_grace() . ' minutes grace)',
+		'Reason given' => '' !== $r->late_reason ? $r->late_reason : 'None yet',
+	);
+	c1904_send_email(
+		$to,
+		sprintf( 'Late: %s clocked in at %s', $r->person_name, $when ),
+		array(
+			'title'     => esc_html( $r->person_name ) . ' is late.',
+			'eyebrow'   => '1904 HR',
+			'tone'      => 'coral',
+			'preheader' => $r->person_name . ' clocked in at ' . $when . '.',
+			'intro'     => '<p style="margin:0">' . esc_html( $r->person_name ) . ' clocked in after the grace period.</p>',
+			'body'      => c1904_email_rows( $rows ),
+			'cta'       => array( 'Open HR', c1904_staff_url( '/' ) ),
+		)
+	);
+}
+
+function c1904_hr_reason_token( $att_id ) {
+	return c1904_hr_sign( array( 'x' => 'reason', 'a' => (int) $att_id, 't' => time() ) );
+}
+
+function c1904_hr_rest_reason( WP_REST_Request $req ) {
+	global $wpdb;
+	if ( ! c1904_hr_rate_ok( 'reason', 60, 600 ) ) {
+		return new WP_Error( 'c1904_rate', 'Too many tries. Wait a few minutes and try again.', array( 'status' => 429 ) );
+	}
+	$d      = c1904_hr_unsign( (string) $req->get_param( 'rt' ) );
+	$reason = c1904_hr_clean_reason( $req->get_param( 'reason' ) );
+	if ( ! $d || 'reason' !== ( $d['x'] ?? '' ) || time() - (int) $d['t'] > 2 * HOUR_IN_SECONDS ) {
+		return new WP_Error( 'c1904_reason', 'This took too long. Tell HR why you were late.', array( 'status' => 403 ) );
+	}
+	if ( '' === $reason ) {
+		return new WP_Error( 'c1904_reason', 'Say why you were late.', array( 'status' => 400 ) );
+	}
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . c1904_table( 'hr_attendance' ) . " SET late_reason = %s WHERE id = %d AND late_reason = '' AND flags LIKE %s", $reason, (int) $d['a'], '%late%' ) ); // phpcs:ignore
+	return rest_ensure_response( array( 'ok' => true ) );
+}
+
 /** Monday and Sunday of the current week. */
 function c1904_hr_week_range() {
 	$mon = gmdate( 'Y-m-d', strtotime( 'monday this week', strtotime( c1904_today() ) ) );
@@ -1150,13 +1232,13 @@ add_action(
 		header( 'Content-Disposition: attachment; filename="attendance-' . $from . '-to-' . $to . '.csv"' );
 		$out = fopen( 'php://output', 'w' ); // phpcs:ignore
 		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore
-		fputcsv( $out, array( 'Name', 'Side', 'Date', 'Time', 'In or out', 'Status', 'Spot', 'Flags', 'Source' ) );
+		fputcsv( $out, array( 'Name', 'Side', 'Date', 'Time', 'In or out', 'Status', 'Spot', 'Flags', 'Source', 'Why late' ) );
 		$clean = function ( $v ) {
 			$v = (string) $v;
 			return preg_match( '/^[=+\-@\t\r]/', $v ) ? "'" . $v : $v;
 		};
 		foreach ( $rows as $r ) {
-			fputcsv( $out, array( $clean( $r->person_name ), $r->unit, $r->work_date, mysql2date( 'H:i', $r->server_time ), $r->kind, $r->status, $clean( $r->spot_name ), $r->flags, $r->source ) );
+			fputcsv( $out, array( $clean( $r->person_name ), $r->unit, $r->work_date, mysql2date( 'H:i', $r->server_time ), $r->kind, $r->status, $clean( $r->spot_name ), $r->flags, $r->source, $clean( $r->late_reason ?? '' ) ) );
 		}
 		fclose( $out ); // phpcs:ignore
 		exit;
@@ -1292,6 +1374,15 @@ function c1904_staff_screen_hr_home() {
 	echo '<div class="hr-bar"><i style="width:' . (int) $pct . '%"></i></div>';
 	echo '<div class="hr-panel__foot"><span>' . (int) $n['late'] . ' late</span><span>' . (int) $not . ' not in yet</span><span>' . (int) $n['pending'] . ' to check</span></div></section>';
 	echo '<div class="ui-stats hr-tiles"><a class="ui-stat hr-t-amber" href="' . esc_url( c1904_hr_link( 'hr_review' ) ) . '"><b>' . (int) $n['pending'] . '</b><small>selfies to check</small></a><div class="ui-stat hr-t-coral"><b>' . (int) $n['late'] . '</b><small>late today</small></div><div class="ui-stat hr-t-blue"><b>' . (int) $n['ontime'] . '%</b><small>on time this week</small></div></div>';
+
+	$lates = $wpdb->get_results( $wpdb->prepare( 'SELECT person_name, server_time, late_reason FROM ' . c1904_table( 'hr_attendance' ) . " WHERE work_date = %s AND kind = 'in' AND status <> 'rejected' AND flags LIKE %s ORDER BY server_time", c1904_today(), '%late%' ) ); // phpcs:ignore
+	if ( $lates ) {
+		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Late today</h3></div><div class="ui-card hr-list">';
+		foreach ( $lates as $l ) {
+			echo '<div class="hr-row"><span class="hr-av" style="background:' . esc_attr( c1904_hr_colour( $l->person_name ) ) . '">' . esc_html( c1904_hr_initials( $l->person_name ) ) . '</span><div class="hr-row__who"><b>' . esc_html( $l->person_name ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $l->server_time ) ) . ' · ' . ( '' !== $l->late_reason ? esc_html( $l->late_reason ) : 'no reason given' ) . '</small></div></div>'; // phpcs:ignore
+		}
+		echo '</div></section>';
+	}
 
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Who is in</h3><a href="' . esc_url( c1904_hr_link( 'hr_log' ) ) . '">See all</a></div><div class="ui-card hr-list">';
 	if ( ! $n['people'] ) {
@@ -1455,6 +1546,11 @@ function c1904_hr_review_card( $r ) {
 		echo '<span class="hr-card__meta">Spot: ' . esc_html( $r->spot_name ) . ( $gest ? ' · ' . esc_html( ucfirst( $gest ) ) : '' ) . '</span>';
 	}
 	echo '<div class="hr-flags">' . c1904_hr_flag_html( $r->flags ) . '</div>'; // phpcs:ignore
+	if ( ! empty( $r->late_reason ) ) {
+		echo '<p class="hr-late"><b>Why late:</b> ' . esc_html( $r->late_reason ) . '</p>';
+	} elseif ( false !== strpos( (string) $r->flags, 'late' ) && 'in' === $r->kind ) {
+		echo '<p class="hr-late hr-late--none">Late, no reason given.</p>';
+	}
 	if ( in_array( 'enrol', explode( ',', (string) $r->flags ), true ) ) {
 		echo '<p class="hr-enrol"><b>First scan.</b> If this is clearly ' . esc_html( $r->person_name ) . ', approve it. It is then kept as their face reference and shown beside every later selfie. If not, reject it and their next clock-in is scanned again.</p>';
 	} else {

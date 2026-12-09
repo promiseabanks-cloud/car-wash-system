@@ -77,7 +77,7 @@
 				if (it.failed) return next();
 				var f = new FormData();
 				f.append('uid', it.uid); f.append('person_id', it.person_id); f.append('kind', it.kind); f.append('claimed', it.claimed);
-				f.append('gesture', it.gesture || ''); f.append('device', it.device || '');
+				f.append('gesture', it.gesture || ''); f.append('device', it.device || ''); if (it.reason) f.append('reason', it.reason);
 				f.append('media', it.blob, it.fname || 'selfie.jpg');
 				if (it.fallback) f.append('fallback', '1');
 				if (it.geo) { f.append('lat', it.geo.lat); f.append('lng', it.geo.lng); f.append('acc', it.geo.acc); }
@@ -112,6 +112,7 @@
 	function loadPeople() {
 		return flush().then(function () { return api('people'); }).then(function (d) {
 			cachePeople(d.people);
+			if (d.cut) { try { localStorage.setItem('c1904-clock-cut', String(d.cut)); } catch (e) {} }
 			return qall().then(function (q) { return { people: overlay(d.people, q), off: false, q: q }; });
 		}).catch(function (e) {
 			var c = cachedPeople();
@@ -120,8 +121,21 @@
 			return qall().then(function (q) { return { people: overlay(c, q), off: true, q: q }; });
 		});
 	}
+	/* ---- Late arrivals: after the grace period a clock-in needs a reason ---- */
+	function isLate() { var c = parseInt(localStorage.getItem('c1904-clock-cut') || '0', 10), n = new Date(); return !!c && n.getHours() * 60 + n.getMinutes() > c; }
+	var REASONS = ['Traffic', 'Transport problem', 'Not feeling well', 'Family matter', 'Power or network', 'Other'];
+	function reasonHtml() {
+		return '<div class="ck-late"><b>You are late</b><p class="ui-fine" style="margin:0">Tell HR why. Tap a reason or write your own.</p><div class="ck-chips">' + REASONS.map(function (r) { return '<button type="button" class="ck-chip" data-reason="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div><input type="text" class="ck-reason" data-reasontext maxlength="200" placeholder="Write your reason" autocapitalize="sentences"></div>';
+	}
+	function reasonWire(el, onChange) {
+		var txt = el.querySelector('[data-reasontext]'), pick = '';
+		function val() { return (txt.value.trim() || pick).trim(); }
+		Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (b) { b.onclick = function () { pick = b.getAttribute('data-reason'); Array.prototype.forEach.call(el.querySelectorAll('[data-reason]'), function (x) { x.classList.toggle('is-on', x === b); }); if (pick !== 'Other' && !txt.value) { txt.value = ''; } if (pick === 'Other') txt.focus(); onChange(val()); }; });
+		txt.addEventListener('input', function () { onChange(val()); });
+		return val;
+	}
 	function enqueue(blob, ext) {
-		var it = { uid: state.uid || uuid(), person_id: state.pid, kind: state.kind, claimed: state.shotAt || Math.floor(Date.now() / 1000), gesture: state.gesture, device: device(), blob: blob,
+		var it = { uid: state.uid || uuid(), person_id: state.pid, kind: state.kind, claimed: state.shotAt || Math.floor(Date.now() / 1000), gesture: state.gesture, reason: state.reason || '', device: device(), blob: blob,
 			fname: 'selfie.' + (ext === 'video' ? (blob.type.indexOf('mp4') > -1 ? 'mp4' : 'webm') : 'jpg'), fallback: !!state.fallback, geo: geo, name: state.name };
 		return qput(it).then(function () { return it; });
 	}
@@ -405,18 +419,22 @@
 	}
 
 	function confirmShot(blob, url, ext) {
+		var late = state.kind === 'in' && isLate();
 		if (!state.shotAt) state.shotAt = Math.floor(Date.now() / 1000);
 		var media = ext === 'video' ? '<video class="ck-preview" src="' + url + '" controls playsinline muted></video>' : '<img class="ck-preview" src="' + url + '" alt="Your selfie">';
-		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is your face clear in the picture?</p>' +
-			'<button class="ui-btn ui-btn--block" data-send>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
+		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is your face clear in the picture?</p>' + (late ? reasonHtml() : '') +
+			'<button class="ui-btn ui-btn--block" data-send' + (late ? ' disabled' : '') + '>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
 			'<button class="ui-btn ui-btn--block ui-btn--ghost" data-again>Retake</button></section>';
 		root.querySelector('[data-again]').onclick = camera;
-		var send = root.querySelector('[data-send]');
+		var send = root.querySelector('[data-send]'), getReason = null;
+		state.reason = '';
+		if (late) { getReason = reasonWire(root.querySelector('.ck-late'), function (v) { send.disabled = !v; }); }
 		send.onclick = function () {
+			if (getReason) { state.reason = getReason(); if (!state.reason) return; }
 			send.disabled = true; send.textContent = 'Sending…';
 			if (state.offline) { saveLater(blob, url, ext); return; }
 			var f = new FormData();
-			f.append('token', state.token); f.append('device', device());
+			f.append('token', state.token); f.append('device', device()); if (state.reason) f.append('reason', state.reason);
 			f.append('media', blob, 'selfie.' + (ext === 'video' ? (blob.type.indexOf('mp4') > -1 ? 'mp4' : 'webm') : 'jpg'));
 			if (state.fallback) { f.append('fallback', '1'); }
 			if (geo) { f.append('lat', geo.lat); f.append('lng', geo.lng); f.append('acc', geo.acc); }
@@ -441,7 +459,7 @@
 	function done(r) {
 		storeHt(state.pid, r);
 		root.innerHTML = '<section class="ui-card ck-card ck-center"><div class="ck-check">' + CHECK + '</div><div class="ck-big">' + esc(r.time) + '</div><b>' + (r.kind === 'in' ? 'You are clocked in' : 'You are clocked out') + ', ' + esc(r.name.split(' ')[0]) + '</b>' +
-			'<span class="ck-pill">Waiting for HR to check your selfie</span>' + (r.late ? '<p class="ui-fine" style="margin:0">Noted as late.</p>' : '') +
+			'<span class="ck-pill">Waiting for HR to check your selfie</span>' + (r.late ? '<p class="ui-fine" style="margin:0">Noted as late.</p>' : '') + (r.late && r.rt ? '<div data-latebox></div>' : '') +
 			'<p class="ui-fine" style="margin:0">' + (r.kind === 'in' ? 'Remember to clock out when you leave.' : 'See you next time.') + '</p>' +
 			(r.kind === 'out' && canPlan(state.pid) ? '<div data-plan class="ck-plan-wrap"></div>' : '') +
 			(hasHt(state.pid) ? '<button class="ui-btn ui-btn--block ui-btn--ghost" data-myhours>See my hours</button>' : '') +
@@ -449,6 +467,15 @@
 		root.querySelector('[data-done]').onclick = function () { home(); };
 		var mh = root.querySelector('[data-myhours]'); if (mh) mh.onclick = function () { hours(state.pid, 'week', 0); };
 		var pb = root.querySelector('[data-plan]'); if (pb) planBox(state.pid, pb);
+		var lb = root.querySelector('[data-latebox]');
+		if (lb) {
+			lb.innerHTML = reasonHtml() + '<button class="ui-btn ui-btn--block" data-sendreason disabled>Send my reason</button><div data-reasonmsg></div>';
+			var sb = lb.querySelector('[data-sendreason]'), gr = reasonWire(lb, function (v) { sb.disabled = !v; });
+			sb.onclick = function () {
+				var f = new FormData(); f.append('rt', r.rt); f.append('reason', gr()); sb.disabled = true; sb.textContent = 'Sending…';
+				api('reason', { method: 'POST', body: f, timeout: 12000 }).then(function () { lb.innerHTML = '<div class="ck-note"><b>Thanks</b><span>HR can see your reason.</span></div>'; }).catch(function (e) { sb.disabled = false; sb.textContent = 'Send my reason'; lb.querySelector('[data-reasonmsg]').innerHTML = err(e.net ? 'No signal. Tell HR in person.' : e.message); });
+			};
+		}
 	}
 
 	if ('serviceWorker' in navigator && cfg.sw) { navigator.serviceWorker.register(cfg.sw, { scope: '/' }).catch(function () {}); }
