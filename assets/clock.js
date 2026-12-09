@@ -13,10 +13,120 @@
 	}
 	function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 	function api(path, opts) {
-		return fetch(cfg.rest + path, Object.assign({ credentials: 'omit' }, opts || {})).then(function (r) {
-			return r.json().then(function (j) { if (!r.ok) { throw new Error(j && j.message ? j.message : 'Something went wrong. Try again.'); } return j; });
+		opts = Object.assign({}, opts || {});
+		var ms = opts.timeout || 15000; delete opts.timeout;
+		var ctl = window.AbortController ? new AbortController() : null, tm = null;
+		if (ctl) { opts.signal = ctl.signal; tm = setTimeout(function () { ctl.abort(); }, ms); }
+		return fetch(cfg.rest + path, Object.assign({ credentials: 'omit' }, opts)).catch(function () {
+			var e = new Error('No signal.'); e.net = true; throw e;
+		}).then(function (r) {
+			if (tm) clearTimeout(tm);
+			return r.json().catch(function () { return null; }).then(function (j) {
+				if (!r.ok) { var e = new Error(j && j.message ? j.message : 'Something went wrong. Try again.'); e.status = r.status; throw e; }
+				return j;
+			});
+		}, function (e) { if (tm) clearTimeout(tm); throw e; });
+	}
+
+	/* ---- Offline: the phone keeps clock-ins (with the selfie) until there is signal ---- */
+	var PK = 'c1904-clock-people', onHome = false, flushing = null, qdb = null;
+	function uuid() { return crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now() + String(Math.random()).slice(2, 10); }
+	function idb() {
+		if (qdb) return qdb;
+		qdb = new Promise(function (res, rej) {
+			if (!window.indexedDB) { rej(new Error('noidb')); return; }
+			var r = indexedDB.open('c1904-clock', 1);
+			r.onupgradeneeded = function () { r.result.createObjectStore('q', { keyPath: 'uid' }); };
+			r.onsuccess = function () { res(r.result); };
+			r.onerror = function () { rej(r.error || new Error('idb')); };
+		});
+		return qdb;
+	}
+	function qtx(mode, fn) {
+		return idb().then(function (db) {
+			return new Promise(function (res, rej) {
+				var t = db.transaction('q', mode), st = t.objectStore('q'), out = fn(st);
+				t.oncomplete = function () { res(out && out.result !== undefined ? out.result : undefined); };
+				t.onerror = t.onabort = function () { rej(t.error || new Error('idb')); };
+			});
 		});
 	}
+	function qput(it) { return qtx('readwrite', function (st) { return st.put(it); }); }
+	function qdel(uid) { return qtx('readwrite', function (st) { return st.delete(uid); }); }
+	function qall() {
+		return qtx('readonly', function (st) { return st.getAll(); }).then(function (a) { return (a || []).sort(function (x, y) { return x.claimed - y.claimed; }); }, function () { return []; });
+	}
+	function cachePeople(list) { try { localStorage.setItem(PK, JSON.stringify(list)); } catch (e) {} }
+	function cachedPeople() { try { return JSON.parse(localStorage.getItem(PK) || 'null'); } catch (e) { return null; } }
+	function fmtTime(sec) { return new Date(sec * 1000).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true }); }
+	function applyItem(list, it) {
+		return list.map(function (p) {
+			if (p.id !== it.person_id) return p;
+			var c = Object.assign({}, p); c.state = it.kind === 'in' ? 'in' : 'out'; c.since = it.kind === 'in' ? fmtTime(it.claimed) : ''; return c;
+		});
+	}
+	function overlay(list, q) { q.forEach(function (it) { if (!it.failed) list = applyItem(list, it); }); return list; }
+
+	function flush() {
+		if (flushing) return flushing;
+		if (navigator.onLine === false) return Promise.resolve(0);
+		flushing = qall().then(function (q) {
+			var sent = 0, i = 0;
+			function next() {
+				var it = q[i++]; if (!it) return;
+				if (it.failed) return next();
+				var f = new FormData();
+				f.append('uid', it.uid); f.append('person_id', it.person_id); f.append('kind', it.kind); f.append('claimed', it.claimed);
+				f.append('gesture', it.gesture || ''); f.append('device', it.device || '');
+				f.append('media', it.blob, it.fname || 'selfie.jpg');
+				if (it.fallback) f.append('fallback', '1');
+				if (it.geo) { f.append('lat', it.geo.lat); f.append('lng', it.geo.lng); f.append('acc', it.geo.acc); }
+				return api('offline', { method: 'POST', body: f, timeout: 60000 }).then(function () {
+					sent++;
+					var c = cachedPeople(); if (c) cachePeople(applyItem(c, it));
+					return qdel(it.uid).then(next);
+				}, function (e) {
+					if (e.net || !e.status || e.status >= 500 || e.status === 429) return; // try again later
+					it.failed = e.message; return qput(it).then(next);
+				});
+			}
+			return Promise.resolve(next()).then(function () { return sent; });
+		}).catch(function () { return 0; }).then(function (n) { flushing = null; return n; });
+		return flushing;
+	}
+	function banner(q, off) {
+		var wait = q.filter(function (x) { return !x.failed; }).length, bad = q.filter(function (x) { return x.failed; });
+		var h = '';
+		if (off) h += '<div class="ck-note"><b>No signal</b><span>You can still clock in or out. It will be sent by itself when you are back online.</span></div>';
+		if (wait) h += '<div class="ck-note ck-note--wait"><b>' + wait + ' waiting to send</b><span>Saved on this phone with the selfie. It goes by itself when there is signal.</span><button class="ui-btn ui-btn--ghost" data-sendnow>Send now</button></div>';
+		bad.forEach(function (b) { h += '<div class="ck-note ck-note--bad"><b>Could not send one entry</b><span>' + esc(b.failed) + ' Tell HR.</span><button class="ui-btn ui-btn--ghost" data-drop="' + esc(b.uid) + '">Discard</button></div>'; });
+		return h;
+	}
+	function addBanner(q, off) {
+		var h = banner(q, off); if (!h) return;
+		root.insertAdjacentHTML('afterbegin', h);
+		var b = root.querySelector('[data-sendnow]');
+		if (b) b.onclick = function () { b.disabled = true; b.textContent = 'Sending…'; flush().then(function () { home(); }); };
+		Array.prototype.forEach.call(root.querySelectorAll('[data-drop]'), function (d) { d.onclick = function () { qdel(d.getAttribute('data-drop')).then(function () { home(); }); }; });
+	}
+	function loadPeople() {
+		return flush().then(function () { return api('people'); }).then(function (d) {
+			cachePeople(d.people);
+			return qall().then(function (q) { return { people: overlay(d.people, q), off: false, q: q }; });
+		}).catch(function (e) {
+			var c = cachedPeople();
+			if (e.net && !c) { e.message = 'No signal, and this phone has not saved the name list yet. Open the app once with signal.'; }
+			if (!e.net || !c) throw e;
+			return qall().then(function (q) { return { people: overlay(c, q), off: true, q: q }; });
+		});
+	}
+	function enqueue(blob, ext) {
+		var it = { uid: state.uid || uuid(), person_id: state.pid, kind: state.kind, claimed: state.shotAt || Math.floor(Date.now() / 1000), gesture: state.gesture, device: device(), blob: blob,
+			fname: 'selfie.' + (ext === 'video' ? (blob.type.indexOf('mp4') > -1 ? 'mp4' : 'webm') : 'jpg'), fallback: !!state.fallback, geo: geo, name: state.name };
+		return qput(it).then(function () { return it; });
+	}
+	window.addEventListener('online', function () { flush().then(function (n) { if (n && onHome) home(); }); });
+	setInterval(function () { if (navigator.onLine === false) return; flush().then(function (n) { if (n && onHome) home(); }); }, 30000);
 	function stop() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
 	function icon(p) { return '<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>'; }
 	var PIN = icon('<path d="M12 21s6-5.6 6-10.5A6 6 0 0 0 6 10.5C6 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>');
@@ -40,12 +150,13 @@
 	function err(m) { return m ? '<div class="ck-err" role="alert">' + esc(m) + '</div>' : ''; }
 
 	function home(msg, forceList) {
-		stop();
+		stop(); onHome = true;
 		root.innerHTML = '<p class="ui-fine">Loading…</p>';
-		api('people').then(function (d) {
+		loadPeople().then(function (d) {
+			var q = d.q, off = d.off;
 			var last = parseInt(localStorage.getItem(KEY) || '0', 10);
 			var me = d.people.filter(function (p) { return p.id === last; })[0];
-			if (me && me.state === 'in' && !forceList) { quick(me, msg); return; }
+			if (me && me.state === 'in' && !forceList) { quick(me, msg); addBanner(q, off); return; }
 			if (!d.people.length) { root.innerHTML = '<section class="ui-card ck-card">' + err('No one is on the list yet. Ask HR to add you.') + '</section>'; return; }
 			var opts = '<option value="">Pick your name</option>' + d.people.map(function (p) {
 				return '<option value="' + p.id + '" data-state="' + p.state + '"' + (p.id === last ? ' selected' : '') + '>' + esc(p.name) + (p.job ? ', ' + esc(p.job) : '') + '</option>';
@@ -65,22 +176,28 @@
 				root.querySelector('[data-status]').textContent = !sel.value ? 'Pick your name to begin' : (st === 'in' ? 'You are clocked in' : 'You are not clocked in');
 				root.querySelector('[data-dot]').className = 'ck-dot' + (st === 'in' ? ' is-in' : '');
 			}
-			sel.addEventListener('change', upd); upd(); paintInstall();
-			go.addEventListener('click', function () {
-				go.disabled = true; go.textContent = 'One moment…';
-				api('start', { method: 'POST', body: (function () { var f = new FormData(); f.append('person_id', sel.value); return f; })() })
-					.then(function (s) { localStorage.setItem(KEY, sel.value); state = s; spot(); })
-					.catch(function (e) { home(e.message); });
-			});
+			sel.addEventListener('change', upd); upd(); paintInstall(); addBanner(q, off);
+			go.addEventListener('click', function () { begin(sel.value, go, false); });
 		}).catch(function (e) { root.innerHTML = '<section class="ui-card ck-card">' + err(e.message) + '<button class="ui-btn ui-btn--block" data-retry>Try again</button></section>'; var b = root.querySelector('[data-retry]'); if (b) b.onclick = function () { home(); }; });
 	}
 
 	function begin(id, btn, again) {
 		btn.disabled = true; btn.textContent = 'One moment…';
 		var f = new FormData(); f.append('person_id', id);
-		api('start', { method: 'POST', body: f })
-			.then(function (s) { localStorage.setItem(KEY, id); state = s; spot(); })
-			.catch(function (e) { home(e.message, again); });
+		api('start', { method: 'POST', body: f, timeout: 8000 })
+			.then(function (s) { localStorage.setItem(KEY, id); s.pid = parseInt(id, 10); state = s; spot(); })
+			.catch(function (e) {
+				if (!e.net) { home(e.message, again); return; }
+				/* No signal: work from the saved list. */
+				qall().then(function (q) {
+					var c = cachedPeople(), p = c && overlay(c, q).filter(function (x) { return x.id === parseInt(id, 10); })[0];
+					if (!p) { home('No signal, and this phone has not saved the name list yet. Open the app once with signal.', again); return; }
+					var g = cfg.gesture || {}, list = Object.keys(g).map(function (k) { return g[k]; });
+					localStorage.setItem(KEY, id);
+					state = { offline: true, uid: uuid(), pid: p.id, kind: p.state === 'in' ? 'out' : 'in', gesture: list.length ? list[Math.floor(Math.random() * list.length)] : 'point at the camera', video: !!p.video, name: p.name };
+					spot();
+				});
+			});
 	}
 
 	/* This phone remembers who clocked in, so coming back is one tap to clock out. */
@@ -99,6 +216,7 @@
 	}
 
 	function spot(msg) {
+		onHome = false;
 		root.innerHTML = '<section class="ui-card ck-card">' + err(msg) +
 			'<h2 style="margin:0">' + (state.kind === 'in' ? 'Clock in' : 'Clock out') + ', ' + esc(state.name.split(' ')[0]) + '</h2>' +
 			'<div class="ck-spot">' + PIN + '<span>Take a quick selfie anywhere in the facility. Please <b>' + esc(state.gesture) + '</b>.' + (state.video ? ' This time we need a short video, about 4 seconds.' : '') + '</span></div>' +
@@ -162,7 +280,7 @@
 	}
 
 	function camera() {
-		state.fallback = false;
+		state.fallback = false; state.shotAt = 0;
 		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 			fallbackPick(inAppBrowser() ? 'This app was opened inside another app (like WhatsApp), which blocks the camera. Open the link in Chrome or Safari instead, or use the camera app below.' : 'This browser cannot open the camera here. Use Chrome or Safari, or the camera app below.');
 			return;
@@ -198,6 +316,7 @@
 	}
 
 	function confirmShot(blob, url, ext) {
+		if (!state.shotAt) state.shotAt = Math.floor(Date.now() / 1000);
 		var media = ext === 'video' ? '<video class="ck-preview" src="' + url + '" controls playsinline muted></video>' : '<img class="ck-preview" src="' + url + '" alt="Your selfie">';
 		root.innerHTML = '<section class="ui-card ck-card">' + media + '<p class="ui-fine" style="margin:0">Is your face clear in the picture?</p>' +
 			'<button class="ui-btn ui-btn--block" data-send>Send and ' + (state.kind === 'in' ? 'clock in' : 'clock out') + '</button>' +
@@ -206,15 +325,28 @@
 		var send = root.querySelector('[data-send]');
 		send.onclick = function () {
 			send.disabled = true; send.textContent = 'Sending…';
+			if (state.offline) { saveLater(blob, url, ext); return; }
 			var f = new FormData();
 			f.append('token', state.token); f.append('device', device());
 			f.append('media', blob, 'selfie.' + (ext === 'video' ? (blob.type.indexOf('mp4') > -1 ? 'mp4' : 'webm') : 'jpg'));
 			if (state.fallback) { f.append('fallback', '1'); }
 			if (geo) { f.append('lat', geo.lat); f.append('lng', geo.lng); f.append('acc', geo.acc); }
-			api('submit', { method: 'POST', body: f }).then(done).catch(function (e) {
+			api('submit', { method: 'POST', body: f, timeout: 60000 }).then(done).catch(function (e) {
+				if (e.net && state.pid) { saveLater(blob, url, ext); return; }
 				if (/ran out|already|changed/i.test(e.message)) { home(e.message); } else { confirmShot(blob, url, ext); root.querySelector('.ck-card').insertAdjacentHTML('afterbegin', err(e.message)); }
 			});
 		};
+	}
+
+	function saveLater(blob, url, ext) {
+		enqueue(blob, ext).then(function (it) {
+			root.innerHTML = '<section class="ui-card ck-card ck-center"><div class="ck-check">' + CHECK + '</div><div class="ck-big">' + esc(fmtTime(it.claimed)) + '</div><b>Saved: ' + (it.kind === 'in' ? 'clock in' : 'clock out') + ', ' + esc(it.name.split(' ')[0]) + '</b>' +
+				'<span class="ck-pill">Waiting for signal</span>' +
+				'<p class="ui-fine" style="margin:0">No signal right now. Your selfie and time are saved on this phone and will be sent by themselves. Keep this app on your phone.</p>' +
+				'<button class="ui-btn ui-btn--block" data-done>Done</button></section>';
+			root.querySelector('[data-done]').onclick = function () { home(); };
+			flush();
+		}, function () { confirmShot(blob, url, ext); root.querySelector('.ck-card').insertAdjacentHTML('afterbegin', err('Could not save on this phone. Free some space or get signal, then try again.')); });
 	}
 
 	function done(r) {

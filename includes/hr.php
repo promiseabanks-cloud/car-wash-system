@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'C1904_CLOCK_DOMAIN' ) ) {
 	define( 'C1904_CLOCK_DOMAIN', 'clock.1904solutions.com' );
 }
-define( 'C1904_HR_DB', 1 );
+define( 'C1904_HR_DB', 2 );
 define( 'C1904_HR_TOKEN_TTL', 900 ); // A spot request is good for 15 minutes.
 
 /* ---------- Setup: tables, role, permission ---------- */
@@ -83,7 +83,10 @@ add_action(
 			reviewed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			reviewed_at DATETIME NULL,
 			review_note VARCHAR(255) NOT NULL DEFAULT '',
+			client_uid VARCHAR(40) NOT NULL DEFAULT '',
+			received_at DATETIME NULL,
 			PRIMARY KEY  (id),
+			KEY client_uid (client_uid),
 			KEY person_time (person_id, server_time),
 			KEY work_date (work_date),
 			KEY status (status)
@@ -230,6 +233,9 @@ function c1904_hr_flag_labels() {
 		'far'           => 'Location far from the facility',
 		'no_location'   => 'Location not shared',
 		'slow'          => 'Took a long time to send',
+		'offline'       => 'Sent later: time is from the phone',
+		'out_of_order'  => 'Two in a row (a clock-in or out is missing)',
+		'phone_clock'   => 'Phone clock looked wrong, time set when received',
 		'file_pick'     => 'Photo from the phone camera app (not live)',
 		'shared_device' => 'Same phone used by someone else',
 		'no_clock_out'  => 'Forgot to clock out',
@@ -305,7 +311,8 @@ add_action(
 		if ( isset( $_GET['c1904_sw'] ) ) { // phpcs:ignore
 			header( 'Content-Type: application/javascript; charset=utf-8' );
 			header( 'Service-Worker-Allowed: /' );
-			echo "self.addEventListener('install',function(){self.skipWaiting()});self.addEventListener('activate',function(e){e.waitUntil(self.clients.claim())});self.addEventListener('fetch',function(e){e.respondWith(fetch(e.request))});";
+			header( 'Cache-Control: no-cache' );
+			readfile( C1904_DIR . 'assets/clock-sw.js' ); // phpcs:ignore
 			exit;
 		}
 	},
@@ -346,6 +353,7 @@ add_action(
 		};
 		register_rest_route( 'c1904/v1', '/clock/people', array( 'methods' => 'GET', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_people' ) );
 		register_rest_route( 'c1904/v1', '/clock/start', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_start' ) );
+		register_rest_route( 'c1904/v1', '/clock/offline', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_offline' ) );
 		register_rest_route( 'c1904/v1', '/clock/submit', array( 'methods' => 'POST', 'permission_callback' => $only_clock, 'callback' => 'c1904_hr_rest_submit' ) );
 	}
 );
@@ -356,7 +364,7 @@ function c1904_hr_rest_people() {
 		$last    = c1904_hr_last( $p->id );
 		$in      = $last && 'in' === $last->kind;
 		$ts      = $in ? strtotime( $last->server_time ) : 0;
-		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
+		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
 	return rest_ensure_response( array( 'people' => $out, 'spots' => count( c1904_hr_spots() ) ) );
 }
@@ -539,6 +547,140 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 			'time' => current_time( 'g:i a' ),
 			'name' => $p->name,
 			'late' => in_array( 'late', $flags, true ),
+		)
+	);
+}
+
+/**
+ * A clock-in or clock-out that was made with no signal and is sent later.
+ * The phone says when it happened, so HR sees the entry flagged "sent later". Safe to send twice (client_uid).
+ */
+function c1904_hr_rest_offline( WP_REST_Request $req ) {
+	global $wpdb;
+	if ( ! c1904_hr_rate_ok( 'offline', 300, 600 ) ) {
+		return new WP_Error( 'c1904_rate', 'Too many tries. Wait a few minutes and try again.', array( 'status' => 429 ) );
+	}
+	$t   = c1904_table( 'hr_attendance' );
+	$uid = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $req->get_param( 'uid' ) );
+	if ( strlen( $uid ) < 8 || strlen( $uid ) > 40 ) {
+		return new WP_Error( 'c1904_bad', 'That entry is not valid.', array( 'status' => 400 ) );
+	}
+	$dupe = $wpdb->get_row( $wpdb->prepare( "SELECT kind, person_name, server_time FROM $t WHERE client_uid = %s LIMIT 1", $uid ) ); // phpcs:ignore
+	if ( $dupe ) { // Already received: tell the phone it can forget it.
+		return rest_ensure_response( array( 'ok' => true, 'dupe' => true, 'kind' => $dupe->kind, 'name' => $dupe->person_name, 'time' => mysql2date( 'g:i a', $dupe->server_time ) ) );
+	}
+	$p = c1904_hr_person( (int) $req->get_param( 'person_id' ) );
+	if ( ! $p || ! $p->active ) {
+		return new WP_Error( 'c1904_person', 'This person is not on the list any more. Ask HR.', array( 'status' => 400 ) );
+	}
+	$kind = 'out' === $req->get_param( 'kind' ) ? 'out' : 'in';
+	$gk   = sanitize_text_field( (string) $req->get_param( 'gesture' ) );
+	$files = $req->get_file_params();
+	$f     = $files['media'] ?? null;
+	if ( ! $f || UPLOAD_ERR_OK !== (int) $f['error'] || ! is_uploaded_file( $f['tmp_name'] ) ) {
+		return new WP_Error( 'c1904_media', 'The selfie did not upload. Try again.', array( 'status' => 500 ) );
+	}
+	$fi   = new finfo( FILEINFO_MIME_TYPE );
+	$mime = preg_replace( '/;.*$/', '', (string) $fi->file( $f['tmp_name'] ) );
+	if ( 'video/x-matroska' === $mime ) {
+		$mime = 'video/webm';
+	}
+	$types = c1904_hr_media_types();
+	if ( ! isset( $types[ $mime ] ) ) {
+		return new WP_Error( 'c1904_media', 'That file is not a photo or video.', array( 'status' => 400 ) );
+	}
+	$is_video = 0 === strpos( $mime, 'video/' );
+	if ( (int) $f['size'] > ( $is_video ? 25 * MB_IN_BYTES : 4 * MB_IN_BYTES ) ) {
+		return new WP_Error( 'c1904_media', 'That file is too big.', array( 'status' => 413 ) );
+	}
+	// When it happened: the phone's time, unless that is in the future or very old.
+	$flags   = array( 'offline' );
+	$claimed = (int) $req->get_param( 'claimed' );
+	$real    = time();
+	if ( $claimed <= 0 || $claimed > $real + 300 || $claimed < $real - 7 * DAY_IN_SECONDS ) {
+		$claimed = $real;
+		$flags[] = 'phone_clock';
+	}
+	$stamp = wp_date( 'Y-m-d H:i:s', $claimed );
+	$day   = wp_date( 'Y-m-d', $claimed );
+	// What came just before this entry for this person?
+	$prev = $wpdb->get_var( $wpdb->prepare( "SELECT kind FROM $t WHERE person_id = %d AND status <> 'rejected' AND server_time <= %s ORDER BY server_time DESC, id DESC LIMIT 1", (int) $p->id, $stamp ) ); // phpcs:ignore
+	if ( ( 'in' === $kind && 'in' === $prev ) || ( 'out' === $kind && 'out' === $prev ) || ( 'out' === $kind && ! $prev ) ) {
+		$flags[] = 'out_of_order';
+	}
+	$base = c1904_hr_uploads();
+	$sub  = '1904-clock/' . wp_date( 'Y/m', $claimed );
+	$dir  = $base . '/' . $sub;
+	wp_mkdir_p( $dir );
+	$root = $base . '/1904-clock';
+	if ( ! file_exists( $root . '/.htaccess' ) ) {
+		file_put_contents( $root . '/.htaccess', "# 1904: private selfies, served only through the HR desk.\nRequire all denied\n" ); // phpcs:ignore
+		file_put_contents( $root . '/index.php', "<?php\n// Silence.\n" ); // phpcs:ignore
+	}
+	$name = wp_date( 'Ymd-His', $claimed ) . '-' . (int) $p->id . '-' . wp_generate_password( 12, false ) . '.' . $types[ $mime ];
+	if ( ! move_uploaded_file( $f['tmp_name'], $dir . '/' . $name ) ) {
+		return new WP_Error( 'c1904_media', 'Could not save the selfie. Try again.', array( 'status' => 500 ) );
+	}
+	if ( 'in' === $kind && strtotime( $stamp ) > strtotime( $day . ' ' . c1904_hr_start_time() ) + c1904_hr_grace() * 60 ) {
+		$flags[] = 'late';
+	}
+	if ( $req->get_param( 'fallback' ) ) {
+		$flags[] = 'file_pick';
+	}
+	$lat = $req->get_param( 'lat' );
+	$lng = $req->get_param( 'lng' );
+	$acc = $req->get_param( 'acc' );
+	$hr  = (int) get_site_option( 'c1904_hr_geo_radius', 0 );
+	$hl  = (float) get_site_option( 'c1904_hr_geo_lat', 0 );
+	$hg  = (float) get_site_option( 'c1904_hr_geo_lng', 0 );
+	if ( $hr > 0 && $hl && $hg ) {
+		if ( is_numeric( $lat ) && is_numeric( $lng ) ) {
+			if ( c1904_hr_distance( (float) $lat, (float) $lng, $hl, $hg ) > $hr + min( 200, max( 0, (int) $acc ) ) ) {
+				$flags[] = 'far';
+			}
+		} else {
+			$flags[] = 'no_location';
+		}
+	}
+	$dev = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $req->get_param( 'device' ) );
+	$dh  = $dev ? substr( sha1( $dev . wp_salt( 'auth' ) ), 0, 16 ) : '';
+	if ( $dh ) {
+		$other = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE device_hash = %s AND person_id <> %d AND server_time BETWEEN %s AND %s", $dh, (int) $p->id, wp_date( 'Y-m-d H:i:s', $claimed - 20 * MINUTE_IN_SECONDS ), $stamp ) ); // phpcs:ignore
+		if ( $other ) {
+			$flags[] = 'shared_device';
+		}
+	}
+	$wpdb->insert(
+		$t,
+		array(
+			'person_id'   => (int) $p->id,
+			'person_name' => $p->name,
+			'unit'        => $p->unit,
+			'kind'        => $kind,
+			'server_time' => $stamp,
+			'work_date'   => $day,
+			'spot_id'     => 0,
+			'spot_name'   => '',
+			'gesture'     => substr( $gk, 0, 20 ),
+			'media_path'  => $sub . '/' . $name,
+			'media_type'  => $mime,
+			'lat'         => is_numeric( $lat ) ? round( (float) $lat, 6 ) : null,
+			'lng'         => is_numeric( $lng ) ? round( (float) $lng, 6 ) : null,
+			'accuracy'    => is_numeric( $acc ) ? (int) $acc : null,
+			'device_hash' => $dh,
+			'status'      => 'pending',
+			'flags'       => implode( ',', $flags ),
+			'source'      => 'self',
+			'client_uid'  => $uid,
+			'received_at' => c1904_now(),
+		)
+	);
+	return rest_ensure_response(
+		array(
+			'ok'   => true,
+			'kind' => $kind,
+			'time' => mysql2date( 'g:i a', $stamp ),
+			'name' => $p->name,
 		)
 	);
 }

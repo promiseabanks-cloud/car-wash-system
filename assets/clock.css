@@ -26,3 +26,9 @@
 .ui-clock .ck-time{display:grid;gap:2px;padding:4px 2px 2px;margin-bottom:14px}
 .ui-clock .ck-time b{font:700 2.6rem/1 var(--head);letter-spacing:-.02em}
 .ui-clock .ck-time small{color:var(--muted);font-size:14.5px}
+.ui-clock .ck-note{display:grid;gap:4px;background:#EAF1FF;color:#0E1B3D;border-radius:var(--r-sm);padding:12px 14px;margin-bottom:12px;font-size:14.5px}
+.ui-clock .ck-note b{font-weight:700}
+.ui-clock .ck-note span{opacity:.8}
+.ui-clock .ck-note .ui-btn{margin-top:6px;padding:8px 14px;min-height:0;font-size:14px}
+.ui-clock .ck-note--wait{background:#FFF6DA;color:#5c4600}
+.ui-clock .ck-note--bad{background:#FFE3DE;color:#8a2a1e}
