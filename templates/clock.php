@@ -28,7 +28,9 @@ $cfg = array(
 <meta name="theme-color" content="#0E1B3D">
 <title>1904 Clock</title>
 <link rel="manifest" href="<?php echo esc_url( home_url( '/?c1904_manifest=1' ) ); ?>">
-<link rel="apple-touch-icon" href="<?php echo esc_url( C1904_URL . 'assets/icon-180.png' ); ?>">
+<link rel="icon" type="image/svg+xml" href="<?php echo esc_url( C1904_URL . 'assets/clock-logo.svg' ); ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="<?php echo esc_url( C1904_URL . 'assets/clock-icon-192.png' ); ?>">
+<link rel="apple-touch-icon" href="<?php echo esc_url( C1904_URL . 'assets/clock-icon-180.png' ); ?>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="1904 Clock">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap">
@@ -41,7 +43,7 @@ $cfg = array(
 		<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>
 		<div class="ui-scene__grid"></div>
 	</aside>
-	<header class="ui-top"><h1 class="ui-top__title">1904 Clock</h1></header>
+	<header class="ui-top"><h1 class="ui-top__title ck-brand"><img src="<?php echo esc_url( C1904_URL . 'assets/clock-mark.svg' ); ?>" alt="" width="30" height="30"><span>1904 Clock</span></h1></header>
 	<main class="ui-main" id="clock" data-clock>
 		<p class="ui-fine" data-loading>Loading…</p>
 	</main>

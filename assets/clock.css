@@ -32,3 +32,5 @@
 .ui-clock .ck-note .ui-btn{margin-top:6px;padding:8px 14px;min-height:0;font-size:14px}
 .ui-clock .ck-note--wait{background:#FFF6DA;color:#5c4600}
 .ui-clock .ck-note--bad{background:#FFE3DE;color:#8a2a1e}
+.ui-clock .ck-brand{display:flex;align-items:center;gap:10px}
+.ui-clock .ck-brand img{width:30px;height:30px;border-radius:8px;display:block}

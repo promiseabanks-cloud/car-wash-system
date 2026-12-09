@@ -326,9 +326,9 @@ add_action(
 					'background_color' => '#F5F3EE',
 					'theme_color'      => '#0E1B3D',
 					'icons'            => array(
-						array( 'src' => C1904_URL . 'assets/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png' ),
-						array( 'src' => C1904_URL . 'assets/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png' ),
-						array( 'src' => C1904_URL . 'assets/icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
+						array( 'src' => C1904_URL . 'assets/clock-icon-192.png', 'sizes' => '192x192', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/clock-icon-512.png', 'sizes' => '512x512', 'type' => 'image/png' ),
+						array( 'src' => C1904_URL . 'assets/clock-icon-maskable.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable' ),
 					),
 				)
 			);
