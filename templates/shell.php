@@ -95,6 +95,9 @@ $body = ob_get_clean();
 					<?php echo c1904_icon( $n[1] ); // phpcs:ignore ?><span><?php echo esc_html( $n[0] ); ?></span>
 				</a>
 			<?php endforeach; ?>
+			<?php if ( ! $staff && 'cafe' === $side ) : ?>
+				<button type="button" class="ui-themebtn cf-theme cf-theme--bar" data-theme-toggle role="switch" aria-checked="false" aria-label="Dark mode" title="Light or dark (follows your device until you choose)"><?php echo c1904_icon( 'sun' ) . c1904_icon( 'moon' ); // phpcs:ignore ?></button>
+			<?php endif; ?>
 			<?php if ( ! $staff ) : ?>
 				<a class="ui-tabbar__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Main website</span></a>
 			<?php endif; ?>
@@ -104,6 +107,9 @@ $body = ob_get_clean();
 				<a class="ui-top__back" href="<?php echo esc_url( $s['back'] ); ?>" aria-label="Back"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?></a>
 			<?php endif; ?>
 			<h1 class="ui-top__title"><?php echo esc_html( $s['title'] ); ?></h1>
+			<?php if ( ! $staff && 'cafe' === $side ) : ?>
+				<button type="button" class="ui-themebtn cf-theme cf-theme--top" data-theme-toggle role="switch" aria-checked="false" aria-label="Dark mode" title="Light or dark (follows your device until you choose)"><?php echo c1904_icon( 'sun' ) . c1904_icon( 'moon' ); // phpcs:ignore ?></button>
+			<?php endif; ?>
 			<?php if ( ! $staff ) : ?>
 				<a class="ui-top__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>1904solutions.com</span></a>
 			<?php endif; ?>

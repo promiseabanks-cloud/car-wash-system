@@ -431,3 +431,16 @@ body.ui--app.ui--bare{background:#141210}
   body.ui-side-cafe .sd-grid{grid-template-columns:repeat(5,1fr)}
 }
 @media (min-width:900px) and (prefers-reduced-motion:reduce){.cf-blob,.cf-sticker,.cf-steam path,.cf-live i,.cf-hero__line em::after{animation:none!important}.cf-steam path{opacity:.6;stroke-dashoffset:0}}
+
+/* Light / dark switch on the cafe side (follows the device until the person picks) */
+.cf-theme{flex:none;width:42px;height:42px;box-shadow:none;border:1.5px solid rgba(74,43,28,.14);background:transparent;color:#6B4A36}
+:root[data-theme=dark] .cf-theme{border-color:rgba(255,243,226,.16);color:#F2A65A}
+.cf-theme:hover{background:rgba(242,166,90,.16)}
+.cf-theme--bar{display:none}
+.ui-side-cafe .cf-theme--top{margin-left:auto;width:36px;height:36px}
+.ui-side-cafe .cf-theme--top+.ui-top__site{margin-left:8px}
+@media (min-width:900px){
+  body.ui-side-cafe:not(.ui--bare) .cf-theme--bar{display:grid;margin-left:auto}
+  body.ui-side-cafe:not(.ui--bare) .cf-theme--bar+.ui-tabbar__site{margin-left:10px}
+  body.ui-side-cafe .cf-theme--top{display:none}
+}
