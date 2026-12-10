@@ -1,0 +1,28 @@
+/* Expense extras: more proof photos. Flat, no shadows under buttons. */
+.xp-more{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.xp-more__h{margin:0 0 2px;font-size:15px}
+.xp-more__h small{color:var(--muted);font-weight:500}
+.xp-tray{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.xp-tray:empty{display:none}
+.xp-thumb{position:relative;border-radius:12px;overflow:hidden;background:var(--soft);aspect-ratio:1;animation:ui-up .35s cubic-bezier(.2,.8,.2,1) both}
+.xp-thumb img,.xp-thumb video{width:100%;height:100%;object-fit:cover;display:block}
+.xp-thumb small{position:absolute;left:6px;bottom:6px;padding:2px 7px;border-radius:8px;background:rgba(20,24,31,.72);color:#fff;font-size:11px;font-weight:600}
+.xp-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(20,24,31,.72);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.xp-more.is-full .xp-btns{opacity:.5}
+.xp-gal{margin-top:12px}
+.xp-gal__h{margin:0 0 8px;font-weight:700;font-size:14px}
+.xp-gal__grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.xp-gal__grid img,.xp-gal__grid video{width:100%;border-radius:12px;display:block;background:var(--soft)}
+@media (min-width:700px){.xp-tray{grid-template-columns:repeat(4,1fr)}.xp-gal__grid{grid-template-columns:repeat(3,1fr)}}
+
+/* Fuel by side */
+.fu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fu-card{display:grid;gap:2px;align-content:start;padding:14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);border-top:4px solid var(--fu);color:var(--ink)!important;text-decoration:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),background .35s}
+a.fu-card:active{transform:scale(.98)}
+.fu-card.is-on{background:color-mix(in srgb,var(--fu) 9%,var(--card));border-color:var(--fu)}
+.fu-card__k{font-size:13px;font-weight:700;color:var(--fu)}
+.fu-card b{font:800 1.3rem/1.25 var(--head)}
+.fu-card small{color:var(--muted);font-size:13px}
+.fu-card em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.fu-both{margin:8px 2px 0}
+.fu-log{margin-top:10px}
