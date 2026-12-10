@@ -97,10 +97,12 @@
 		form.setAttribute('data-fulfil', deliver ? 'delivery' : 'pickup');
 		var zsel = form.querySelector('[data-co-zone]'), zone = null;
 		if (deliver && zsel && D.zones) D.zones.forEach(function (z) { if (z.id === zsel.value) zone = z; });
-		var fee = zone ? zone.f : 0, grand = t.t + fee;
+		var fee = zone ? zone.f : 0, gk = window.C1904GK, gkon = !!(gk && gk.on && deliver);
+		if (gkon) fee = gk.fee || 0; // Gokada: the live price for the pinned spot.
+		var grand = t.t + fee;
 		var zn = form.querySelector('[data-co-zone-name]'); if (zn) zn.textContent = zone ? zone.n + ': delivery ' + naira(zone.f) + '.' : 'Pick your area below.';
 		var sub = form.querySelector('[data-co-sub]'); if (sub) sub.textContent = naira(t.t);
-		var fe = form.querySelector('[data-co-fee]'); if (fe) fe.textContent = zone ? naira(zone.f) : 'Choose area';
+		var fe = form.querySelector('[data-co-fee]'); if (fe) fe.textContent = gkon ? (gk.fee ? naira(gk.fee) : 'Pin your spot') : (zone ? naira(zone.f) : 'Choose area');
 		var ar = form.querySelector('[data-co-arrive]'); if (ar) ar.textContent = t.eta + (zone ? zone.m : 25);
 		form.querySelectorAll('[data-co-total]').forEach(function (e) { e.textContent = naira(grand); });
 		var eta = form.querySelector('[data-co-eta]'); if (eta) eta.textContent = t.eta;
@@ -109,7 +111,7 @@
 		var bal = parseInt(form.getAttribute('data-bal') || '-1', 10);
 		var go = form.querySelector('[data-co-go]'); var pay = (form.querySelector('[name=pay]:checked') || {}).value;
 		go.textContent = (deliver ? 'Order delivery' : 'Place order') + ' \u00B7 ' + naira(grand);
-		go.disabled = deliver && !zone; go.title = go.disabled ? 'Choose your delivery area first' : '';
+		go.disabled = deliver && (!zone || (gkon && !gk.fee)); go.title = go.disabled ? (gkon && zone ? 'Pin your delivery spot on the map first' : 'Choose your delivery area first') : '';
 		var short = false, wallet = form.querySelector('[data-co-pay=WALLET]');
 		if (wallet && wallet.checked && bal >= 0 && bal < grand) short = true;
 		var s = form.querySelector('[data-co-short]'); if (s) s.hidden = !(bal >= 0 && bal < grand);

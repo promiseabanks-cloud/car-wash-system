@@ -266,4 +266,7 @@ function c1904_staff_screen_cafe_pay() {
 		<button class="cx-btn cx-btn--block" type="submit">Save payment settings</button>
 	</form>
 	<?php
+	if ( function_exists( 'c1904_gk_settings_form' ) ) {
+		c1904_gk_settings_form();
+	}
 }

@@ -1,0 +1,7 @@
+.gk-pin{display:grid;gap:10px;margin:4px 0 12px}
+.gk-pin__head{display:grid;gap:2px;margin:0}.gk-pin__head small{color:var(--muted,#6b6b6b)}
+.gk-map{height:260px;border-radius:16px;overflow:hidden;border:1px solid rgba(0,0,0,.1);z-index:0}
+.gk-pin__fee{margin:0;font-weight:600}.gk-pin__fee.is-bad{color:#b3261e}
+.gk-card{display:grid;gap:8px;margin:10px 0}.gk-card>small{opacity:.7}
+.gk-line{margin:6px 0;font-size:.9em}
+.gk-call{display:grid;gap:4px}.gk-call small{opacity:.7}

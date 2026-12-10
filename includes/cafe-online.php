@@ -284,6 +284,7 @@ function c1904_co_place( $uid, array $post ) {
 	// Pickup, or delivery to one of the areas the cafe serves. The fee comes from the area list, never from the browser.
 	$fulfil = 'PICKUP';
 	$zone   = array( 'name' => '', 'fee' => 0, 'mins' => 0 );
+	$gk     = array();
 	$addr   = '';
 	if ( 'DELIVERY' === strtoupper( sanitize_key( $post['fulfil'] ?? '' ) ) ) {
 		if ( ! c1904_co_delivery_on() ) {
@@ -300,6 +301,13 @@ function c1904_co_place( $uid, array $post ) {
 		}
 		$fulfil = 'DELIVERY';
 		$zone   = $zs[ $zid ];
+		if ( function_exists( 'c1904_gk_on' ) && c1904_gk_on() ) { // Gokada: the fee is Gokada's live price for the pinned spot (see cafe-gokada.php).
+			$gk = c1904_gk_place( $post, $addr, $phone );
+			if ( is_wp_error( $gk ) ) {
+				return $gk;
+			}
+			$zone['fee'] = $gk['fee'];
+		}
 		$who    = 'SELF';
 		$rname  = '';
 		$rphone = '';
@@ -335,6 +343,9 @@ function c1904_co_place( $uid, array $post ) {
 		'handover_code'  => ( 'DELIVERY' === $fulfil || 'DISPATCH' === $who ) ? sprintf( '%04d', wp_rand( 0, 9999 ) ) : '',
 	);
 
+	if ( ! empty( $gk['cols'] ) ) {
+		$order = array_merge( $order, $gk['cols'] );
+	}
 	if ( 'WALLET' === $method ) {
 		if ( c1904_wallet_balance( $uid ) < $order['amount'] ) {
 			return new WP_Error( 'c1904_co', 'Your wallet balance is too low for this order. Top up, or pay by card.' );
@@ -450,7 +461,7 @@ function c1904_co_set_stage( $id, $stage, $actor, array $extra = array() ) {
 	if ( 'OUT' === $stage && ! c1904_co_is_delivery( $o ) ) {
 		return new WP_Error( 'c1904_co', 'Only delivery orders go out with a rider.' );
 	}
-	if ( 'COLLECTED' === $stage && ! empty( $o->handover_code ) && empty( $extra['by_customer'] ) ) {
+	if ( 'COLLECTED' === $stage && ! empty( $o->handover_code ) && '' === (string) ( $o->gk_ref ?? '' ) && empty( $extra['by_customer'] ) ) { // Gokada orders use Gokada's own OTP.
 		$given = preg_replace( '/[^0-9]/', '', (string) ( $extra['code'] ?? '' ) );
 		if ( empty( $extra['override'] ) || ! current_user_can( 'c1904_manage' ) ) {
 			if ( '' === $given ) {
@@ -515,6 +526,12 @@ function c1904_co_cancel( $id, $reason, $actor ) {
 	$o = c1904_co_get( $id );
 	if ( ! $o || 'OK' !== $o->status || in_array( $o->stage, array( 'OUT', 'COLLECTED' ), true ) ) {
 		return new WP_Error( 'c1904_co', 'This order cannot be cancelled. It is already out with the rider or done.' );
+	}
+	if ( function_exists( 'c1904_gk_cancel' ) ) { // Cancel the Gokada booking first; if Gokada refuses (rider has the food) nothing is refunded here.
+		$g = c1904_gk_cancel( (int) $o->id );
+		if ( is_wp_error( $g ) ) {
+			return new WP_Error( 'c1904_co', 'Gokada did not cancel the ride: ' . $g->get_error_message() );
+		}
 	}
 	$r = c1904_cafe_void_order( (int) $o->id, $reason, $actor );
 	if ( is_wp_error( $r ) ) {
@@ -751,6 +768,9 @@ function c1904_co_staff_handle( $action, array $post, $me ) {
 		c1904_redirect_with( $orders, 'Email wording saved. Leave a box empty to use the standard text.' );
 	}
 	$id = (int) ( $post['order_id'] ?? 0 );
+	if ( 'cafe_online_gk_call' === $action ) {
+		c1904_gk_staff( $action, $post, $me );
+	}
 	if ( 'cafe_online_note' === $action ) {
 		global $wpdb;
 		$wpdb->update( c1904_table( 'cafe_orders' ), array( 'staff_note' => sanitize_text_field( mb_substr( (string) ( $post['staff_note'] ?? '' ), 0, 250 ) ) ), array( 'id' => $id, 'source' => 'ONLINE' ) );
@@ -908,6 +928,7 @@ function c1904_app_screen_checkout() {
 						</select>
 					</label>
 					<label class="ui-field"><span>Full address <small>with a landmark if you can</small></span><textarea name="address" rows="2" maxlength="240" placeholder="e.g. 12 Bode Thomas Street, near the Total filling station"><?php echo esc_textarea( $p['address'] ?? '' ); ?></textarea></label>
+					<?php if ( function_exists( 'c1904_gk_checkout_block' ) ) { c1904_gk_checkout_block(); } ?>
 					<label class="co-check"><input type="checkbox" name="save_addr" value="1" <?php checked( ! $saved || ! empty( $p['save_addr'] ) ); ?>> Save this address to my account</label>
 					<?php if ( $saved ) : ?><a class="co-hint" href="<?php echo esc_url( c1904_app_link( 'addresses' ) ); ?>">Manage saved addresses</a><?php endif; ?>
 					<hr>
@@ -987,7 +1008,8 @@ function c1904_co_status_card( $o, $full = true ) {
 				<p class="co-now"><b>Ready in about <?php echo (int) max( 1, c1904_co_left( $o ) ); ?> min</b> (around <?php echo esc_html( mysql2date( 'g:i a', $o->eta_at ) ); ?>)</p>
 			<?php endif; ?>
 		<?php endif; ?>
-		<?php if ( ! $dead && 'COLLECTED' !== $o->stage && ! empty( $o->handover_code ) ) : ?>
+		<?php if ( ! $dead && function_exists( 'c1904_gk_status_block' ) ) { c1904_gk_status_block( $o ); } ?>
+		<?php if ( ! $dead && 'COLLECTED' !== $o->stage && ! empty( $o->handover_code ) && '' === (string) ( $o->gk_ref ?? '' ) ) : ?>
 			<div class="co-code"><small>Hand-over code</small><b><?php echo esc_html( $o->handover_code ); ?></b><span><?php echo $del ? 'Give this code to the rider when your food is in your hands. Not before.' : 'Your rider will show this code when collecting.'; ?></span></div>
 		<?php endif; ?>
 		<?php if ( 'COLLECTED' === $o->stage && ! empty( $o->received_at ) ) : ?><p class="co-now"><b>Received.</b> You confirmed this order at <?php echo esc_html( mysql2date( 'g:i a', $o->received_at ) ); ?>.</p><?php endif; ?>
@@ -1128,6 +1150,7 @@ function c1904_co_board() {
 				<?php if ( 'READY' === $o->stage && ! c1904_co_is_delivery( $o ) ) : ?>
 					<form method="post" data-busy><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="COLLECTED"><?php echo c1904_co_code_fields( $o ); // phpcs:ignore ?><button class="ui-btn ui-btn--sm">Collected</button></form>
 				<?php endif; ?>
+				<?php if ( function_exists( 'c1904_gk_board_block' ) ) { c1904_gk_board_block( $o ); } ?>
 				<?php if ( 'READY' === $o->stage && c1904_co_is_delivery( $o ) ) : ?>
 					<form method="post" data-busy class="co-job__rider"><?php echo c1904_s_nonce( 'cafe_online_stage' ); // phpcs:ignore ?><input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>"><input type="hidden" name="stage" value="OUT"><input type="text" name="rider_name" maxlength="80" placeholder="Rider's name" aria-label="Rider name"><input type="tel" name="rider_phone" maxlength="20" placeholder="Rider's phone" aria-label="Rider phone"><button class="ui-btn ui-btn--sm"><?php echo c1904_co_scooter(); // phpcs:ignore ?>Rider picked it up</button></form>
 				<?php endif; ?>
@@ -1165,7 +1188,7 @@ function c1904_co_board() {
 
 /** On the board: the code the rider must give before the order is released (managers can override). */
 function c1904_co_code_fields( $o ) {
-	if ( empty( $o->handover_code ) ) {
+	if ( empty( $o->handover_code ) || '' !== (string) ( $o->gk_ref ?? '' ) ) {
 		return '';
 	}
 	$h = '<input type="text" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="co-codein" placeholder="Rider\'s code" aria-label="Hand-over code" autocomplete="off">';
@@ -1407,3 +1430,4 @@ add_action(
 );
 
 require_once C1904_DIR . 'includes/cafe-desks.php';
+require_once C1904_DIR . 'includes/cafe-gokada.php';
