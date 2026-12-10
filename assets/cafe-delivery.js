@@ -27,7 +27,7 @@
 		var latIn = box.querySelector('[data-dl-lat]'), lngIn = box.querySelector('[data-dl-lng]');
 		var withFee = box.hasAttribute('data-dl-fee');
 		var cafe = [parseFloat(box.getAttribute('data-cafe-lat')) || 6.6, parseFloat(box.getAttribute('data-cafe-lng')) || 3.33];
-		var map = L.map(box.querySelector('[data-dl-map]'), { zoomControl: true }).setView(cafe, 14), pin = null, seq = 0, timer = null;
+		var map = L.map(box.querySelector('[data-dl-map]'), { zoomControl: false }).setView(cafe, 14), pin = null, seq = 0, timer = null;
 		L.tileLayer(TILES, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
 		L.circleMarker(cafe, { radius: 8, color: '#1B3A31', weight: 3, fillColor: '#5FD8AE', fillOpacity: 1 }).addTo(map).bindTooltip('1904 Cafe');
 		function say(t, bad, kind) { msg.textContent = t; msg.classList.toggle('is-bad', !!bad); msg.classList.toggle('is-ok', kind === 'ok'); msg.classList.toggle('is-busy', kind === 'busy'); }
@@ -46,13 +46,67 @@
 				else say((j && j.message) || 'We could not price that spot. Try moving the pin.', true);
 			});
 		}
-		function set() { var ll = pin.getLatLng(); latIn.value = ll.lat.toFixed(7); lngIn.value = ll.lng.toFixed(7); clearTimeout(timer); timer = setTimeout(quote, 350); }
+		function set() { var ll = pin.getLatLng(); latIn.value = ll.lat.toFixed(7); lngIn.value = ll.lng.toFixed(7); showLinks(ll); clearTimeout(timer); if (C.priced) timer = setTimeout(quote, 350); else say('Pin set. Drag it to fine-tune the spot.', false, 'ok'); }
+		function showLinks(ll) {
+			var v = box.querySelector('[data-dl-view]'); if (!v) return;
+			var q = ll.lat.toFixed(6) + ',' + ll.lng.toFixed(6);
+			v.querySelector('[data-dl-v=google]').href = 'https://www.google.com/maps/search/?api=1&query=' + q;
+			v.querySelector('[data-dl-v=waze]').href = 'https://waze.com/ul?ll=' + q + '&navigate=yes';
+			v.querySelector('[data-dl-v=apple]').href = 'https://maps.apple.com/?ll=' + q + '&q=Pin';
+			v.hidden = false;
+		}
 		function place(ll, zoom) {
 			if (!pin) { pin = L.marker(ll, { draggable: true }).addTo(map); pin.on('dragend', set); } else pin.setLatLng(ll);
 			if (zoom) map.setView(ll, zoom);
 			set();
 		}
 		map.on('click', function (e) { place(e.latlng); });
+		/* Search a place (OpenStreetMap, Nigeria only). */
+		var q = box.querySelector('[data-dl-q]'), hits = box.querySelector('[data-dl-hits]');
+		function search() {
+			var t = (q.value || '').trim(); if (t.length < 3) { say('Type at least 3 letters to search.', true); return; }
+			say('Searching…', false, 'busy'); hits.hidden = true; hits.innerHTML = '';
+			fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ng&viewbox=2.6,7.0,4.4,6.2&q=' + encodeURIComponent(t))
+				.then(function (r) { return r.json(); })
+				.then(function (rows) {
+					if (!rows.length) { say('Nothing found for that. Try a nearby landmark or area, or tap the map.', true); return; }
+					say('Tap the right place below.', false);
+					rows.forEach(function (r) {
+						var li = document.createElement('li'), b = document.createElement('button');
+						b.type = 'button'; b.textContent = r.display_name.split(',').slice(0, 4).join(',');
+						b.addEventListener('click', function () { hits.hidden = true; place(L.latLng(parseFloat(r.lat), parseFloat(r.lon)), 17); });
+						li.appendChild(b); hits.appendChild(li);
+					});
+					hits.hidden = false;
+				})
+				.catch(function () { say('Search is not reachable right now. Tap the map instead.', true); });
+		}
+		box.querySelector('[data-dl-find]').addEventListener('click', search);
+		q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+		/* Open the maps app, then paste the shared link back. */
+		var gm = box.querySelector('[data-dl-gmaps]');
+		gm.addEventListener('click', function () {
+			var u = 'https://www.google.com/maps', ll = pin && pin.getLatLng();
+			var addr = form && form.querySelector('textarea[name=address]');
+			if (ll) u = 'https://www.google.com/maps/search/?api=1&query=' + ll.lat.toFixed(6) + ',' + ll.lng.toFixed(6);
+			else if (addr && addr.value.trim()) u = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr.value.trim());
+			gm.href = u;
+			var d = box.querySelector('[data-dl-paste]'); if (d) d.hidden = false;
+		});
+		var pt = box.querySelector('[data-dl-paste-toggle]'), pp = box.querySelector('[data-dl-paste]');
+		if (pt) pt.addEventListener('click', function () { pp.hidden = !pp.hidden; if (!pp.hidden) box.querySelector('[data-dl-link]').focus(); });
+		var link = box.querySelector('[data-dl-link]');
+		function useLink() {
+			var t = (link.value || '').trim(); if (!t) { say('Paste the map link first.', true); return; }
+			say('Reading the link…', false, 'busy');
+			fetch(C.maps, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: t }) })
+				.then(function (r) { return r.json(); })
+				.then(function (j) { if (j && j.ok) { link.value = ''; place(L.latLng(j.lat, j.lng), 17); } else say((j && j.message) || 'We could not read that link.', true); })
+				.catch(function () { say('Could not reach the server. Check your connection and try again.', true); });
+		}
+		box.querySelector('[data-dl-use]').addEventListener('click', useLink);
+		link.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); useLink(); } });
+		link.addEventListener('paste', function () { setTimeout(function () { if (/^https?:|^-?\d+\.\d+/.test(link.value.trim())) useLink(); }, 60); });
 		box.querySelector('[data-dl-locate]').addEventListener('click', function () {
 			if (!navigator.geolocation) { say('Your phone would not share its location. Tap the map instead.', true); return; }
 			say('Finding you…', false, 'busy');
@@ -60,7 +114,7 @@
 				function () { say('We could not get your location. Tap the map to drop the pin.', true); }, { enableHighAccuracy: true, timeout: 12000 });
 		});
 		var a = parseFloat(latIn.value), b = parseFloat(lngIn.value);
-		if (a && b) { var ll0 = L.latLng(a, b); pin = L.marker(ll0, { draggable: true }).addTo(map); pin.on('dragend', set); map.setView(ll0, 16); if (withFee) quote(); else price(a, b).then(function (j) { if (j && j.ok) say('Delivery to this spot: ' + naira(j.fee) + '.', false, 'ok'); }); }
+		if (a && b) { var ll0 = L.latLng(a, b); pin = L.marker(ll0, { draggable: true }).addTo(map); pin.on('dragend', set); map.setView(ll0, 16); showLinks(ll0); if (withFee) quote(); else if (C.priced) price(a, b).then(function (j) { if (j && j.ok) say('Delivery to this spot: ' + naira(j.fee) + '.', false, 'ok'); }); }
 		box.__dlQuote = function () { if (pin) quote(); };
 		box.addEventListener('dl:show', function () { setTimeout(function () { map.invalidateSize(); }, 40); });
 		if (form) form.addEventListener('change', function () { setTimeout(function () { map.invalidateSize(); }, 60); });
