@@ -122,10 +122,10 @@
 		});
 	}
 	/* ---- Late arrivals: after the grace period a clock-in needs a reason ---- */
-	function isLate() { var c = parseInt(localStorage.getItem('c1904-clock-cut') || '0', 10), n = new Date(); return !!c && n.getHours() * 60 + n.getMinutes() > c; }
+	function isLate() { var c = state.cut || parseInt(localStorage.getItem('c1904-clock-cut') || '0', 10), n = new Date(); return !!c && n.getHours() * 60 + n.getMinutes() > c; }
 	var REASONS = ['Traffic', 'Transport', 'Sick', 'Family', 'Power or network', 'Other'];
 	function lateInfo() {
-		var st = parseInt(localStorage.getItem('c1904-clock-start') || '0', 10), n = new Date(), m = n.getHours() * 60 + n.getMinutes() - st;
+		var st = state.start || parseInt(localStorage.getItem('c1904-clock-start') || '0', 10), n = new Date(), m = n.getHours() * 60 + n.getMinutes() - st;
 		if (!st || m <= 0) return null;
 		var h = Math.floor(st / 60), mm = st % 60, ap = h >= 12 ? 'pm' : 'am', h12 = h % 12 || 12;
 		return { mins: m, start: h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap };
@@ -294,7 +294,7 @@
 		btn.disabled = true; btn.textContent = 'One moment…';
 		var f = new FormData(); f.append('person_id', id);
 		api('start', { method: 'POST', body: f, timeout: 8000 })
-			.then(function (s) { localStorage.setItem(KEY, id); s.pid = parseInt(id, 10); state = s; spot(); })
+			.then(function (s) { localStorage.setItem(KEY, id); s.pid = parseInt(id, 10); var pp = (cachedPeople() || []).filter(function (x) { return x.id === s.pid; })[0]; if (pp) { s.cut = pp.cut || 0; s.start = pp.start || 0; } state = s; spot(); })
 			.catch(function (e) {
 				if (!e.net) { home(e.message, again); return; }
 				/* No signal: work from the saved list. */
@@ -303,7 +303,7 @@
 					if (!p) { home('No signal, and this phone has not saved the name list yet. Open the app once with signal.', again); return; }
 					var g = cfg.gesture || {}, list = Object.keys(g).map(function (k) { return g[k]; });
 					localStorage.setItem(KEY, id);
-					state = { offline: true, uid: uuid(), pid: p.id, kind: p.state === 'in' ? 'out' : 'in', gesture: list.length ? list[Math.floor(Math.random() * list.length)] : 'point at the camera', video: !!p.video, enrol: !!p.enrol && !p.video, name: p.name };
+					state = { offline: true, uid: uuid(), pid: p.id, kind: p.state === 'in' ? 'out' : 'in', gesture: list.length ? list[Math.floor(Math.random() * list.length)] : 'point at the camera', video: !!p.video, enrol: !!p.enrol && !p.video, name: p.name, cut: p.cut || 0, start: p.start || 0 };
 					spot();
 				});
 			});

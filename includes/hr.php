@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! defined( 'C1904_CLOCK_DOMAIN' ) ) {
 	define( 'C1904_CLOCK_DOMAIN', 'clock.1904solutions.com' );
 }
-define( 'C1904_HR_DB', 5 );
+define( 'C1904_HR_DB', 6 );
 define( 'C1904_HR_TOKEN_TTL', 900 ); // A spot request is good for 15 minutes.
 
 /* ---------- Setup: tables, role, permission ---------- */
@@ -48,6 +48,7 @@ add_action(
 			ref_att_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			ref_state VARCHAR(8) NOT NULL DEFAULT 'none',
 			min_days TINYINT UNSIGNED NOT NULL DEFAULT 0,
+			start_time VARCHAR(5) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY active (active)
 		) $cs;"
@@ -255,6 +256,12 @@ function c1904_hr_start_time() {
 	return preg_match( '/^\d{2}:\d{2}$/', $v ) ? $v : '08:00';
 }
 
+/** When this person is expected: their own time if HR set one, else the default. */
+function c1904_hr_person_start( $p ) {
+	$v = is_object( $p ) ? (string) $p->start_time : '';
+	return preg_match( '/^\d{2}:\d{2}$/', $v ) ? $v : c1904_hr_start_time();
+}
+
 function c1904_hr_grace() {
 	return max( 0, (int) get_site_option( 'c1904_hr_grace', 15 ) );
 }
@@ -400,13 +407,18 @@ add_action(
 	}
 );
 
+function c1904_hr_mins( $hhmm ) {
+	$a = explode( ':', $hhmm );
+	return (int) $a[0] * 60 + (int) ( $a[1] ?? 0 );
+}
+
 function c1904_hr_rest_people() {
 	$out = array();
 	foreach ( c1904_hr_people() as $p ) {
 		$last    = c1904_hr_last( $p->id );
 		$in      = $last && 'in' === $last->kind;
 		$ts      = $in ? strtotime( $last->server_time ) : 0;
-		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'min' => (int) $p->min_days, 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
+		$out[] = array( 'id' => (int) $p->id, 'name' => $p->name, 'job' => $p->job, 'state' => $in ? 'in' : 'out', 'video' => c1904_hr_needs_video( $p->id ), 'enrol' => c1904_hr_needs_enrol( $p ), 'min' => (int) $p->min_days, 'start' => c1904_hr_mins( c1904_hr_person_start( $p ) ), 'cut' => c1904_hr_mins( c1904_hr_person_start( $p ) ) + c1904_hr_grace(), 'since' => $in ? gmdate( 'g:i a', $ts ) . ( gmdate( 'Y-m-d', $ts ) === c1904_today() ? '' : gmdate( ' D j M', $ts ) ) : '' );
 	}
 	$st  = explode( ':', c1904_hr_start_time() );
 	$cut = (int) $st[0] * 60 + (int) $st[1] + c1904_hr_grace();
@@ -525,7 +537,7 @@ function c1904_hr_rest_submit( WP_REST_Request $req ) {
 	$flags = array();
 	$now   = current_time( 'timestamp' ); // phpcs:ignore
 	if ( 'in' === $kind ) {
-		$limit = strtotime( current_time( 'Y-m-d' ) . ' ' . c1904_hr_start_time() ) + c1904_hr_grace() * 60;
+		$limit = strtotime( current_time( 'Y-m-d' ) . ' ' . c1904_hr_person_start( $p ) ) + c1904_hr_grace() * 60;
 		if ( $now > $limit ) {
 			$flags[] = 'late';
 		}
@@ -677,7 +689,7 @@ function c1904_hr_rest_offline( WP_REST_Request $req ) {
 	if ( ! move_uploaded_file( $f['tmp_name'], $dir . '/' . $name ) ) {
 		return new WP_Error( 'c1904_media', 'Could not save the selfie. Try again.', array( 'status' => 500 ) );
 	}
-	if ( 'in' === $kind && strtotime( $stamp ) > strtotime( $day . ' ' . c1904_hr_start_time() ) + c1904_hr_grace() * 60 ) {
+	if ( 'in' === $kind && strtotime( $stamp ) > strtotime( $day . ' ' . c1904_hr_person_start( $p ) ) + c1904_hr_grace() * 60 ) {
 		$flags[] = 'late';
 	}
 	if ( $req->get_param( 'fallback' ) ) {
@@ -783,7 +795,7 @@ function c1904_hr_notify_late( $att_id ) {
 	$rows = array(
 		'Worker'       => $r->person_name,
 		'Clocked in'   => $when . ', ' . mysql2date( 'D j M', $r->work_date . ' 12:00:00' ),
-		'Work starts'  => date( 'g:i a', strtotime( $r->work_date . ' ' . c1904_hr_start_time() ) ) . ' (' . c1904_hr_grace() . ' minutes grace)',
+		'Work starts'  => date( 'g:i a', strtotime( $r->work_date . ' ' . c1904_hr_person_start( c1904_hr_person( $r->person_id ) ) ) ) . ' (' . c1904_hr_grace() . ' minutes grace)',
 		'Reason given' => '' !== $r->late_reason ? $r->late_reason : 'None yet',
 	);
 	c1904_send_email(
@@ -1017,6 +1029,7 @@ add_action(
 					'job'        => sanitize_text_field( $post['job'] ?? '' ),
 					'unit'       => isset( c1904_hr_units()[ $unit ] ) ? $unit : 'cafe',
 					'phone'      => sanitize_text_field( $post['phone'] ?? '' ),
+					'start_time' => preg_match( '/^\d{2}:\d{2}$/', (string) ( $post['start_time'] ?? '' ) ) ? $post['start_time'] : '',
 					'active'     => 1,
 					'created_by' => $me,
 					'created_at' => c1904_now(),
@@ -1024,6 +1037,16 @@ add_action(
 			);
 			c1904_hr_audit( 'person added', $name );
 			c1904_redirect_with( $back, $name . ' is on the list. They can now clock in.' );
+		}
+		if ( 'set_start' === $action ) {
+			$p = c1904_hr_person( (int) ( $post['id'] ?? 0 ) );
+			if ( $p ) {
+				$v = preg_match( '/^\d{2}:\d{2}$/', (string) ( $post['start_time'] ?? '' ) ) ? $post['start_time'] : '';
+				$wpdb->update( c1904_table( 'hr_people' ), array( 'start_time' => $v ), array( 'id' => (int) $p->id ) );
+				c1904_hr_audit( 'start time', $p->name . ' ' . ( $v ? $v : 'default' ) );
+				c1904_redirect_with( $back, $p->name . ( $v ? ' is expected at ' . date( 'g:i a', strtotime( $v ) ) . '.' : ' now uses the default start time.' ) );
+			}
+			c1904_redirect_with( $back, 'Could not find that person.', true );
 		}
 		if ( 'set_min_days' === $action ) {
 			$p = c1904_hr_person( (int) ( $post['id'] ?? 0 ) );
@@ -1468,6 +1491,7 @@ function c1904_staff_screen_hr_people() {
 			$left = max( 0, (int) $p->min_days - $st['done'] - $st['planned'] );
 			echo '<span class="hr-flag' . ( $left ? ' hr-flag--warn' : '' ) . '">This week: ' . (int) $st['done'] . ' of ' . (int) $p->min_days . ' days' . ( $st['planned'] ? ', ' . (int) $st['planned'] . ' planned' : '' ) . ( $left ? ', ' . (int) $left . ' not planned' : '' ) . '</span>';
 		}
+		echo '<form method="post" class="hr-mindays">' . c1904_hr_nonce( 'set_start' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><label>Starts work at <input type="time" name="start_time" value="' . esc_attr( '' !== (string) $p->start_time ? $p->start_time : '' ) . '" onchange="this.form.submit()"></label><small>' . ( '' !== (string) $p->start_time ? '' : 'Default ' . esc_html( date( 'g:i a', strtotime( c1904_hr_start_time() ) ) ) ) . '</small><noscript><button class="ui-btn ui-btn--sm ui-btn--ghost">Save</button></noscript></form>'; // phpcs:ignore
 		echo '<form method="post" class="hr-mindays">' . c1904_hr_nonce( 'set_min_days' ) . '<input type="hidden" name="id" value="' . (int) $p->id . '"><label>Minimum days a week <select name="min_days" onchange="this.form.submit()">'; // phpcs:ignore
 		echo '<option value="0"' . selected( 0, (int) $p->min_days, false ) . '>Not set</option>';
 		for ( $n = 1; $n <= 7; $n++ ) {
@@ -1495,6 +1519,7 @@ function c1904_staff_screen_hr_people() {
 			<label class="ui-field"><span>Job</span><input type="text" name="job" placeholder="Cook, cleaner, chef"></label>
 			<label class="ui-field"><span>Phone <small>optional</small></span><input type="tel" name="phone" inputmode="tel"></label>
 		</div>
+		<label class="ui-field"><span>Expected clock-in time <small>leave empty to use <?php echo esc_html( date( 'g:i a', strtotime( c1904_hr_start_time() ) ) ); ?></small></span><input type="time" name="start_time"></label>
 		<div class="ui-seg ui-seg--chips">
 			<?php foreach ( c1904_hr_units() as $k => $l ) : ?>
 				<label><input type="radio" name="unit" value="<?php echo esc_attr( $k ); ?>" <?php checked( 'cafe', $k ); ?>><span><?php echo esc_html( $l ); ?></span></label>
@@ -1591,7 +1616,7 @@ function c1904_staff_screen_hr_spots() {
 		<?php echo c1904_hr_nonce( 'save_rules' ); // phpcs:ignore ?>
 		<h3><span>1</span>Work hours and privacy</h3>
 		<div class="ui-row2">
-			<label class="ui-field"><span>Work starts</span><input type="time" name="start" value="<?php echo esc_attr( c1904_hr_start_time() ); ?>"></label>
+			<label class="ui-field"><span>Default work start <small>for everyone without their own</small></span><input type="time" name="start" value="<?php echo esc_attr( c1904_hr_start_time() ); ?>"></label>
 			<label class="ui-field"><span>Grace, minutes</span><input type="number" name="grace" min="0" max="120" value="<?php echo (int) c1904_hr_grace(); ?>"></label>
 		</div>
 		<label class="ui-field"><span>Keep approved selfies for, days</span><input type="number" name="keep" min="7" max="365" value="<?php echo (int) get_site_option( 'c1904_hr_keep_days', 60 ); ?>"></label>
