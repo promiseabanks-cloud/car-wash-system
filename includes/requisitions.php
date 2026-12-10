@@ -881,7 +881,20 @@ function c1904_rq_side_label( $s ) {
 	return array( 'carwash' => 'Car Wash', 'cafe' => 'Cafe', 'general' => 'General' )[ $s ] ?? 'General';
 }
 
-/** The two links shown on the normal Expenses screen. */
+/** On the Stock or count screen of the Expenses tab. */
+function c1904_rq_stock_on() {
+	return 'expenses' === sanitize_key( $_GET['tab'] ?? '' ) && in_array( sanitize_key( $_GET['rq'] ?? '' ), array( 'stock', 'count' ), true ); // phpcs:ignore
+}
+
+/** Sidebar item for HR and the accountant: [ label, icon, url, active ]. Others get no item (they use the Expenses tab). */
+function c1904_rq_nav_stock() {
+	if ( ! function_exists( 'c1904_rq_is_hr' ) || ! ( c1904_rq_is_hr() || c1904_rq_is_acct() ) ) {
+		return null;
+	}
+	return array( 'Stock', 'addbox', c1904_rq_link( 'stock' ), c1904_rq_stock_on() );
+}
+
+/** The links shown on the normal Expenses screen. */
 function c1904_rq_bar() {
 	if ( ! c1904_rq_can_see() ) {
 		return;
@@ -889,7 +902,7 @@ function c1904_rq_bar() {
 	c1904_rq_assets();
 	$n   = c1904_rq_waiting_count();
 	$adv = c1904_adv_waiting_count();
-	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a><a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
+	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a>' . ( c1904_rq_nav_stock() ? '' : '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a>' ) . '<a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
 }
 
 /** Called at the top of the Expenses screen. True when it drew a screen of its own. */
