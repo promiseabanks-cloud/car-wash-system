@@ -45,3 +45,10 @@
 .fc-list{gap:12px}
 @media (min-width:900px){.fc-grid{grid-template-columns:repeat(4,1fr)}.fc-list{grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){.fc-ch,.fc-row,.fc-tabs a{transition:none}}
+/* history */
+.fc-all{display:flex;align-items:center;gap:10px;margin-top:12px;padding:14px 16px;border-radius:var(--r);background:var(--ink);color:var(--bg)!important;font-weight:700;text-decoration:none!important}
+.fc-all svg{width:20px;height:20px}
+.fc-filter{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.fc-filter label{display:grid;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.fc-filter input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.fc-filter__q,.fc-filter .ui-btn{grid-column:1/-1}
