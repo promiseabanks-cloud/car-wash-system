@@ -27,7 +27,7 @@ function c1904_pay_status_class( $s ) {
 
 /** Everyone on the staff site who can be paid. */
 function c1904_pay_staff() {
-	return get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' ), 'orderby' => 'display_name' ) );
+	return get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo' ), 'orderby' => 'display_name' ) );
 }
 
 function c1904_pay_profile( $uid ) {

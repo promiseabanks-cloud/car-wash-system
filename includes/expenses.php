@@ -294,6 +294,9 @@ function c1904_expense_handle_post() {
 		$e = c1904_get_expense( $r );
 		c1904_redirect_with( c1904_staff_link( 'expenses' ), sprintf( 'Saved: %s · %s%s.', $e->category, c1904_naira( $e->amount ), c1904_expense_qty_text( $e ) ? ' · ' . c1904_expense_qty_text( $e ) : '' ) );
 	}
+	if ( ! current_user_can( 'c1904_manage' ) ) {
+		c1904_redirect_with( c1904_staff_link( 'expenses' ), 'Only a manager can void an expense.', true );
+	}
 	$r = c1904_void_expense( (int) ( $post['expense_id'] ?? 0 ), sanitize_text_field( $post['reason'] ?? '' ), $me );
 	$base = remove_query_arg( array( 'c1904_msg', 'c1904_err' ), c1904_back_url( c1904_staff_link( 'expenses' ) ) );
 	c1904_redirect_with( $base, is_wp_error( $r ) ? $r->get_error_message() : 'Expense voided.', is_wp_error( $r ) );
@@ -407,7 +410,7 @@ function c1904_expense_cards( $rows ) {
 				<?php endif; ?>
 				<a class="ui-link" href="<?php echo esc_url( c1904_private_file_url( 'expense', $e->id ) ); ?>" target="_blank" rel="noopener"><?php echo c1904_icon( 'download' ); // phpcs:ignore ?>Open the proof</a>
 			</div>
-			<?php if ( ! $void ) : ?>
+			<?php if ( ! $void && current_user_can( 'c1904_manage' ) ) : ?>
 				<form method="post" class="ui-voidform" data-void>
 					<?php echo c1904_s_nonce( 'void_expense' ); // phpcs:ignore ?>
 					<input type="hidden" name="expense_id" value="<?php echo (int) $e->id; ?>">
