@@ -74,7 +74,7 @@ function c1904_rq_ref( $id ) {
 add_action(
 	'init',
 	function () {
-		if ( ! function_exists( 'c1904_is_staff_site' ) || ! c1904_is_staff_site() || (int) get_site_option( 'c1904_rq_db', 0 ) >= 1 ) {
+		if ( ! function_exists( 'c1904_is_staff_site' ) || ! c1904_is_staff_site() || (int) get_site_option( 'c1904_rq_db', 0 ) >= 2 ) {
 			return;
 		}
 		global $wpdb;
@@ -127,6 +127,7 @@ add_action(
 			user_name varchar(120) NOT NULL DEFAULT '',
 			role_label varchar(40) NOT NULL DEFAULT '',
 			action varchar(40) NOT NULL DEFAULT '',
+			kind varchar(4) NOT NULL DEFAULT 'rq',
 			note text NULL,
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
@@ -169,7 +170,33 @@ add_action(
 			) $cs;"
 		);
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', c1904_table( 'inv_counts' ) ) ) ) { // phpcs:ignore
-			update_site_option( 'c1904_rq_db', 1 );
+			dbDelta(
+				'CREATE TABLE ' . c1904_table( 'pay_advice' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				period varchar(7) NOT NULL DEFAULT '',
+				title varchar(160) NOT NULL DEFAULT '',
+				note text NULL,
+				status varchar(8) NOT NULL DEFAULT 'SENT',
+				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				KEY status (status)
+				) $cs;"
+			);
+			dbDelta(
+				'CREATE TABLE ' . c1904_table( 'pay_advice_lines' ) . " (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				advice_id bigint(20) unsigned NOT NULL,
+				person varchar(120) NOT NULL DEFAULT '',
+				kind varchar(30) NOT NULL DEFAULT '',
+				amount decimal(14,2) NULL,
+				note varchar(255) NOT NULL DEFAULT '',
+				PRIMARY KEY  (id),
+				KEY advice_id (advice_id)
+				) $cs;"
+			);
+			update_site_option( 'c1904_rq_db', 2 );
 		}
 	},
 	9
@@ -191,7 +218,7 @@ function c1904_rq_get( $id ) {
 		return null;
 	}
 	$r->items = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'rq_items' ) . ' WHERE rq_id = %d ORDER BY id', (int) $id ) ); // phpcs:ignore
-	$r->log   = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'rq_log' ) . ' WHERE rq_id = %d ORDER BY id', (int) $id ) ); // phpcs:ignore
+	$r->log   = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'rq_log' ) . " WHERE kind = 'rq' AND rq_id = %d ORDER BY id", (int) $id ) ); // phpcs:ignore
 	$r->files = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'rq_files' ) . ' WHERE rq_id = %d ORDER BY id', (int) $id ) ); // phpcs:ignore
 	return $r;
 }
@@ -212,7 +239,7 @@ function c1904_rq_waiting_count() {
 	return $n;
 }
 
-function c1904_rq_log( $id, $action, $note = '' ) {
+function c1904_rq_log( $id, $action, $note = '', $kind = 'rq' ) {
 	global $wpdb;
 	$u = wp_get_current_user();
 	$wpdb->insert( // phpcs:ignore
@@ -223,12 +250,13 @@ function c1904_rq_log( $id, $action, $note = '' ) {
 			'user_name'  => mb_substr( (string) $u->display_name, 0, 120 ),
 			'role_label' => function_exists( 'c1904_role_label' ) ? mb_substr( (string) c1904_role_label( $u ), 0, 40 ) : '',
 			'action'     => mb_substr( $action, 0, 40 ),
+			'kind'       => $kind,
 			'note'       => $note,
 			'created_at' => current_time( 'mysql' ),
 		)
 	);
 	if ( function_exists( 'c1904_fin_audit' ) ) {
-		c1904_fin_audit( 'Requisition', c1904_rq_ref( $id ) . ': ' . $action . ( '' !== $note ? ' - ' . mb_substr( $note, 0, 120 ) : '' ) );
+		c1904_fin_audit( 'adv' === $kind ? 'Payroll advice' : 'Requisition', ( 'adv' === $kind ? 'ADV-' . str_pad( (string) (int) $id, 4, '0', STR_PAD_LEFT ) : c1904_rq_ref( $id ) ) . ': ' . $action . ( '' !== $note ? ' - ' . mb_substr( $note, 0, 120 ) : '' ) );
 	}
 }
 
@@ -323,6 +351,128 @@ function c1904_inv_record( $item_id, $side, $qty, $note = '' ) {
 	);
 }
 
+
+/* ---------- Closing posts the purchase into Expenses ---------- */
+
+/** One expense line per item bought, same proof, tied together as one receipt batch. Returns [count, total]. */
+function c1904_rq_post_expenses( $rq ) {
+	global $wpdb;
+	if ( ! function_exists( 'c1904_get_expense' ) ) {
+		return array( 0, 0 );
+	}
+	$unit = array( 'carwash' => 'carwash', 'cafe' => 'cafe' )[ $rq->side ] ?? 'both';
+	$up   = wp_upload_dir( null, false );
+	$proofs = array();
+	foreach ( (array) $rq->files as $f ) {
+		$proofs[] = array( 'url' => $up['baseurl'] . '/' . ltrim( $f->proof_file, '/' ), 'file' => $f->proof_file, 'kind' => $f->proof_kind, 'size' => (int) @filesize( $up['basedir'] . '/' . ltrim( $f->proof_file, '/' ) ) );
+	}
+	$first = $proofs ? $proofs[0] : array( 'url' => '', 'file' => '', 'kind' => '', 'size' => 0 );
+	$batch = substr( md5( 'rq' . $rq->id . wp_generate_password( 6, false ) ), 0, 12 );
+	$n     = 0;
+	$total = 0;
+	$gave  = false;
+	foreach ( (array) $rq->items as $it ) {
+		$amt = (float) $it->act_amount;
+		if ( $amt <= 0 ) {
+			continue;
+		}
+		$cat     = '' !== trim( (string) $it->category ) ? mb_substr( trim( $it->category ), 0, 80 ) : 'Requisition';
+		$measure = function_exists( 'c1904_expense_measure' ) ? c1904_expense_measure( $cat ) : null;
+		$row     = array(
+			'category'    => $cat,
+			'item'        => mb_substr( (string) $it->item, 0, 160 ),
+			'quantity'    => $measure ? '' : mb_substr( c1904_rq_qty( $it->act_qty, $it->unit ), 0, 60 ),
+			'litres'      => $measure ? round( (float) $it->act_qty, 2 ) : 0,
+			'amount'      => round( $amt, 2 ),
+			'spent_on'    => c1904_today(),
+			'note'        => mb_substr( 'From ' . c1904_rq_ref( $rq->id ) . ': ' . $rq->title, 0, 255 ),
+			'proof_url'   => $first['url'],
+			'proof_file'  => $first['file'],
+			'proof_kind'  => $first['kind'],
+			'proof_size'  => $first['size'],
+			'recorded_by' => get_current_user_id(),
+			'status'      => 'OK',
+			'created_at'  => c1904_now(),
+			'unit'        => $unit,
+			'batch'       => $batch,
+		);
+		if ( $measure && 'both' === $unit ) {
+			$row['unit'] = 'carwash'; // Fuel is never both; the form blocks it, this is a safety net.
+		}
+		$wpdb->insert( c1904_table( 'expenses' ), $row ); // phpcs:ignore
+		$eid = (int) $wpdb->insert_id;
+		if ( ! $eid ) {
+			continue;
+		}
+		$n++;
+		$total += $amt;
+		if ( ! $gave && count( $proofs ) > 1 ) { // Extra photos ride on the first line.
+			$gave = true;
+			foreach ( array_slice( $proofs, 1 ) as $x ) {
+				$wpdb->insert( c1904_table( 'expense_files' ), array( 'expense_id' => $eid, 'proof_url' => $x['url'], 'proof_file' => $x['file'], 'proof_kind' => $x['kind'], 'proof_size' => $x['size'], 'created_at' => c1904_now() ) ); // phpcs:ignore
+			}
+		}
+	}
+	return array( $n, $total );
+}
+
+/* ---------- Payroll advice (HR to accounts) ---------- */
+
+function c1904_adv_ref( $id ) {
+	return 'ADV-' . str_pad( (string) (int) $id, 4, '0', STR_PAD_LEFT );
+}
+
+function c1904_adv_kinds() {
+	return array( 'New hire', 'Leaves the company', 'Salary change', 'Bonus', 'Overtime', 'Deduction', 'Salary advance', 'Days absent', 'Other' );
+}
+
+function c1904_adv_states() {
+	return array(
+		'SENT'  => array( 'With accounts', 'Accounts will use it in payroll', 'amber' ),
+		'QUERY' => array( 'Back with HR', 'Accounts asked a question', 'violet' ),
+		'DONE'  => array( 'Done', 'Used in payroll', 'green' ),
+	);
+}
+
+function c1904_adv_turn( $status ) {
+	return array( 'SENT' => 'acct', 'QUERY' => 'hr' )[ $status ] ?? '';
+}
+
+function c1904_adv_my_turn( $status ) {
+	$t = c1904_adv_turn( $status );
+	return ( 'acct' === $t && c1904_rq_is_acct() ) || ( 'hr' === $t && c1904_rq_is_hr() );
+}
+
+function c1904_adv_get( $id ) {
+	global $wpdb;
+	$a = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'pay_advice' ) . ' WHERE id = %d', (int) $id ) ); // phpcs:ignore
+	if ( ! $a ) {
+		return null;
+	}
+	$a->lines = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'pay_advice_lines' ) . ' WHERE advice_id = %d ORDER BY id', (int) $id ) ); // phpcs:ignore
+	$a->log   = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'rq_log' ) . " WHERE kind = 'adv' AND rq_id = %d ORDER BY id", (int) $id ) ); // phpcs:ignore
+	return $a;
+}
+
+function c1904_adv_all( $limit = 100 ) {
+	global $wpdb;
+	return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'pay_advice' ) . ' ORDER BY id DESC LIMIT %d', (int) $limit ) ); // phpcs:ignore
+}
+
+function c1904_adv_waiting_count() {
+	$n = 0;
+	foreach ( c1904_adv_all( 100 ) as $a ) {
+		if ( c1904_adv_my_turn( $a->status ) ) {
+			$n++;
+		}
+	}
+	return $n;
+}
+
+function c1904_adv_link( $rq = 'advice', $args = array() ) {
+	return c1904_rq_link( $rq, $args );
+}
+
 /* ---------- Actions ---------- */
 
 /** Reads the files picked in a multiple input into the one-file shape the proof saver expects. */
@@ -409,6 +559,88 @@ function c1904_rq_post() {
 		c1904_redirect_with( c1904_rq_link( 'stock' ), $n ? $n . ' count' . ( 1 === $n ? '' : 's' ) . ' saved.' : 'Nothing changed.' );
 	}
 
+	/* ---- Payroll advice ---- */
+	if ( 'adv_create' === $action ) {
+		if ( ! c1904_rq_is_hr() ) {
+			c1904_redirect_with( c1904_adv_link(), 'Only HR sends payroll advice.', true );
+		}
+		$period = sanitize_text_field( $post['period'] ?? '' );
+		$title  = mb_substr( sanitize_text_field( $post['title'] ?? '' ), 0, 160 );
+		$lines  = array();
+		foreach ( (array) ( $post['ln_person'] ?? array() ) as $i => $pn ) {
+			$pn   = mb_substr( sanitize_text_field( $pn ), 0, 120 );
+			$kind = sanitize_text_field( ( (array) ( $post['ln_kind'] ?? array() ) )[ $i ] ?? '' );
+			$amt  = trim( (string) ( ( (array) ( $post['ln_amount'] ?? array() ) )[ $i ] ?? '' ) );
+			$ln   = mb_substr( sanitize_text_field( ( (array) ( $post['ln_note'] ?? array() ) )[ $i ] ?? '' ), 0, 255 );
+			if ( '' === $pn && '' === $amt && '' === $ln ) {
+				continue;
+			}
+			if ( '' === $pn || ! in_array( $kind, c1904_adv_kinds(), true ) ) {
+				c1904_redirect_with( c1904_adv_link( 'advice_new' ), 'Each line needs a person and a type.', true );
+			}
+			$lines[] = array( 'person' => $pn, 'kind' => $kind, 'amount' => '' === $amt ? null : round( c1904_rq_money( $amt ), 2 ), 'note' => $ln );
+		}
+		if ( ! preg_match( '/^\d{4}-\d{2}$/', $period ) || ! $lines ) {
+			c1904_redirect_with( c1904_adv_link( 'advice_new' ), 'Pick the month and add at least one line.', true );
+		}
+		if ( '' === $title ) {
+			$title = 'Payroll advice, ' . gmdate( 'F Y', strtotime( $period . '-01' ) );
+		}
+		$wpdb->insert( c1904_table( 'pay_advice' ), array( 'period' => $period, 'title' => $title, 'note' => $note, 'status' => 'SENT', 'created_by' => get_current_user_id(), 'created_at' => $now, 'updated_at' => $now ) ); // phpcs:ignore
+		$aid = (int) $wpdb->insert_id;
+		if ( ! $aid ) {
+			c1904_redirect_with( c1904_adv_link( 'advice_new' ), 'It could not be saved. Please try again.', true );
+		}
+		foreach ( $lines as $l ) {
+			$wpdb->insert( c1904_table( 'pay_advice_lines' ), array_merge( array( 'advice_id' => $aid ), $l ) ); // phpcs:ignore
+		}
+		c1904_rq_log( $aid, 'Sent to accounts', count( $lines ) . ' line(s) for ' . gmdate( 'F Y', strtotime( $period . '-01' ) ) . ( '' !== $note ? '. ' . $note : '' ), 'adv' );
+		c1904_rq_mail( c1904_rq_users( 'c1904_accountant' ), 'Payroll advice from HR: ' . $title, array( 'HR sent payroll and salary advice for ' . gmdate( 'F Y', strtotime( $period . '-01' ) ) . '.', count( $lines ) . ' line(s). Please use it in the payroll run.' ), 0 );
+		c1904_redirect_with( c1904_adv_link( 'advice_view', array( 'id' => $aid ) ), 'Sent to accounts.' );
+	}
+	if ( in_array( $action, array( 'adv_done', 'adv_query', 'adv_reply' ), true ) ) {
+		$a    = c1904_adv_get( $id );
+		$back = $id ? c1904_adv_link( 'advice_view', array( 'id' => $id ) ) : c1904_adv_link();
+		if ( ! $a ) {
+			c1904_redirect_with( c1904_adv_link(), 'That advice was not found.', true );
+		}
+		$mail = function ( array $to, $sub, $msg ) use ( $a ) {
+			$to = array_values( array_filter( array_unique( $to ), 'is_email' ) );
+			if ( $to ) {
+				wp_mail( $to, $sub, $msg . "\n\nOpen it: " . c1904_adv_link( 'advice_view', array( 'id' => (int) $a->id ) ) . "\n\n1904 Group" );
+			}
+		};
+		$hr_mail = function () use ( $a ) {
+			$u = get_userdata( (int) $a->created_by );
+			return $u ? array( $u->user_email ) : array();
+		};
+		if ( 'adv_done' === $action && 'SENT' === $a->status && c1904_rq_is_acct() ) {
+			c1904_rq_log( $id, 'Used in payroll', $note, 'adv' );
+			$wpdb->update( c1904_table( 'pay_advice' ), array( 'status' => 'DONE', 'updated_at' => $now ), array( 'id' => $id ) ); // phpcs:ignore
+			$mail( $hr_mail(), 'Payroll advice used: ' . $a->title, 'Accounts used ' . c1904_adv_ref( $id ) . ' in payroll.' );
+			c1904_redirect_with( $back, 'Marked as done.' );
+		}
+		if ( 'adv_query' === $action && 'SENT' === $a->status && c1904_rq_is_acct() ) {
+			if ( mb_strlen( $note ) < 3 ) {
+				c1904_redirect_with( $back, 'Write your question for HR.', true );
+			}
+			c1904_rq_log( $id, 'Question for HR', $note, 'adv' );
+			$wpdb->update( c1904_table( 'pay_advice' ), array( 'status' => 'QUERY', 'updated_at' => $now ), array( 'id' => $id ) ); // phpcs:ignore
+			$mail( $hr_mail(), 'Question on payroll advice: ' . $a->title, 'The accountant asked about ' . c1904_adv_ref( $id ) . ': "' . $note . '"' );
+			c1904_redirect_with( $back, 'Sent to HR.' );
+		}
+		if ( 'adv_reply' === $action && 'QUERY' === $a->status && c1904_rq_is_hr() ) {
+			if ( mb_strlen( $note ) < 2 ) {
+				c1904_redirect_with( $back, 'Write your answer.', true );
+			}
+			c1904_rq_log( $id, 'HR answered', $note, 'adv' );
+			$wpdb->update( c1904_table( 'pay_advice' ), array( 'status' => 'SENT', 'updated_at' => $now ), array( 'id' => $id ) ); // phpcs:ignore
+			$mail( c1904_rq_users( 'c1904_accountant' ), 'HR answered: ' . $a->title, 'HR replied on ' . c1904_adv_ref( $id ) . ': "' . $note . '"' );
+			c1904_redirect_with( $back, 'Sent back to accounts.' );
+		}
+		c1904_redirect_with( $back, 'That step is not available right now.', true );
+	}
+
 	/* ---- New requisition ---- */
 	if ( 'create' === $action ) {
 		if ( ! c1904_rq_is_hr() ) {
@@ -442,6 +674,11 @@ function c1904_rq_post() {
 			c1904_redirect_with( c1904_rq_link( 'new' ), 'Give it a title, say who asked, and add at least one item.', true );
 		}
 		$side = in_array( $post['side'] ?? '', array( 'carwash', 'cafe', 'general' ), true ) ? $post['side'] : 'general';
+		foreach ( $items as $it ) {
+			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && c1904_is_fuel( $it['category'] ) ) {
+				c1904_redirect_with( c1904_rq_link( 'new' ), 'Fuel is for Car Wash or Cafe, not both. Pick one business.', true );
+			}
+		}
 		$need = sanitize_text_field( $post['needed_by'] ?? '' );
 		$wpdb->insert( // phpcs:ignore
 			c1904_table( 'rq' ),
@@ -573,7 +810,8 @@ function c1904_rq_post() {
 	}
 	if ( 'close' === $action && 'PROOF' === $rq->status && c1904_rq_is_acct() ) {
 		if ( $yes ) {
-			c1904_rq_log( $id, 'Closed', 'Proof approved by accounts.' . ( '' !== $note ? ' ' . $note : '' ) );
+			$posted = c1904_rq_post_expenses( $rq );
+			c1904_rq_log( $id, 'Closed', 'Proof approved by accounts.' . ( $posted[0] ? ' ' . $posted[0] . ' expense line(s) added to Expenses (' . c1904_naira( $posted[1] ) . ').' : '' ) . ( '' !== $note ? ' ' . $note : '' ) );
 			c1904_rq_set_status( $id, 'CLOSED', array( 'closed_at' => $now ) );
 			c1904_rq_mail( c1904_rq_creator_email( $rq ), 'Requisition closed: ' . $rq->title, array( 'The accountant approved the proof for ' . $ref . '. It is closed.' ), $id );
 			c1904_redirect_with( $back, 'Approved. This requisition is closed.' );
@@ -649,8 +887,9 @@ function c1904_rq_bar() {
 		return;
 	}
 	c1904_rq_assets();
-	$n = c1904_rq_waiting_count();
-	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Procurement and accounts, side by side</small></a></div>'; // phpcs:ignore
+	$n   = c1904_rq_waiting_count();
+	$adv = c1904_adv_waiting_count();
+	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a><a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
 }
 
 /** Called at the top of the Expenses screen. True when it drew a screen of its own. */
@@ -664,7 +903,7 @@ function c1904_rq_route() {
 		return false;
 	}
 	c1904_rq_assets();
-	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a></div></div>'; // phpcs:ignore
+	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a><a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
 	if ( 'new' === $rq && c1904_rq_is_hr() ) {
 		c1904_rq_form( (int) ( $_GET['from'] ?? 0 ) ); // phpcs:ignore
 	} elseif ( 'view' === $rq ) {
@@ -674,6 +913,17 @@ function c1904_rq_route() {
 		} else {
 			echo c1904_empty( 'receipt', 'Not found', 'That requisition is not here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Back to the list</a>' ); // phpcs:ignore
 		}
+	} elseif ( 'advice_new' === $rq && c1904_rq_is_hr() ) {
+		c1904_adv_form();
+	} elseif ( 'advice_view' === $rq ) {
+		$a = c1904_adv_get( (int) ( $_GET['id'] ?? 0 ) ); // phpcs:ignore
+		if ( $a ) {
+			c1904_adv_detail( $a );
+		} else {
+			echo c1904_empty( 'receipt', 'Not found', 'That advice is not here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_adv_link() ) . '">Back to the list</a>' ); // phpcs:ignore
+		}
+	} elseif ( 'advice' === $rq ) {
+		c1904_adv_list( c1904_adv_all() );
 	} elseif ( 'stock' === $rq ) {
 		c1904_rq_stock_view( c1904_inv_items(), c1904_inv_latest( 'proc' ), c1904_inv_latest( 'acct' ) );
 	} elseif ( 'count' === $rq && c1904_inv_side() ) {
@@ -932,4 +1182,78 @@ function c1904_rq_count_form( array $items, array $mine, $side ) {
 		echo '<label class="rq-count__r"><span><b>' . esc_html( $it->name ) . '</b>' . ( $it->unit ? '<small>' . esc_html( $it->unit ) . '</small>' : '' ) . '</span><input type="text" inputmode="decimal" name="qty[' . (int) $it->id . ']" value="' . ( $row ? esc_attr( c1904_rq_qty( $row->qty ) ) : '' ) . '" placeholder="-"></label>'; // phpcs:ignore
 	}
 	echo '</div><label class="ui-field"><span>Note <small>optional</small></span><input type="text" name="count_note" maxlength="160" placeholder="e.g. Monthly stock take"></label><button class="ui-btn ui-btn--block" type="submit">Save counts</button></form>';
+}
+
+/* ---- Payroll advice screens ---- */
+
+function c1904_adv_chip( $status ) {
+	$s = c1904_adv_states()[ $status ] ?? array( $status, '', 'grey' );
+	return '<span class="rq-chip rq-chip--' . esc_attr( $s[2] ) . '">' . esc_html( $s[0] ) . '</span>';
+}
+
+function c1904_adv_list( array $rows ) {
+	if ( c1904_rq_is_hr() ) {
+		echo '<a class="ui-btn ui-btn--block" href="' . esc_url( c1904_adv_link( 'advice_new' ) ) . '">' . c1904_icon( 'plus' ) . 'New payroll advice</a>'; // phpcs:ignore
+	}
+	echo '<p class="ui-fine rq-note">HR sends the month\'s payroll and salary changes here. Accounts uses them in the payroll run and marks them done.</p><div class="rq-cards">';
+	if ( ! $rows ) {
+		echo c1904_empty( 'receipt', 'Nothing sent yet', c1904_rq_is_hr() ? 'Send the month\'s new hires, exits, bonuses, deductions and salary changes to accounts.' : 'Payroll advice from HR will show here.' ); // phpcs:ignore
+	}
+	foreach ( $rows as $a ) {
+		$mine = c1904_adv_my_turn( $a->status );
+		$st   = c1904_adv_states()[ $a->status ] ?? array( $a->status, '', 'grey' );
+		echo '<a class="rq-card' . ( $mine ? ' is-mine' : '' ) . '" href="' . esc_url( c1904_adv_link( 'advice_view', array( 'id' => (int) $a->id ) ) ) . '"><div class="rq-card__top"><small>' . esc_html( c1904_adv_ref( $a->id ) ) . '</small>' . c1904_adv_chip( $a->status ) . '</div><b class="rq-card__title">' . esc_html( $a->title ) . '</b><div class="rq-card__foot">' . ( $mine ? '<em>Your turn</em>' : '<span>' . esc_html( $st[1] ) . '</span>' ) . '<span>' . esc_html( mysql2date( 'j M', $a->created_at ) ) . '</span></div></a>'; // phpcs:ignore
+	}
+	echo '</div>';
+}
+
+function c1904_adv_line_row( $d = array() ) {
+	$h  = '<div class="rq-item" data-rq-item><div class="rq-item__head"><b>Line</b><button type="button" class="rq-x" data-rq-del aria-label="Remove this line">' . c1904_icon( 'close' ) . '</button></div>';
+	$h .= '<label class="ui-field"><span>Person</span><input type="text" name="ln_person[]" list="adv-people" value="' . esc_attr( $d['person'] ?? '' ) . '" placeholder="Pick or type a name" maxlength="120" autocapitalize="words"></label>';
+	$h .= '<div class="rq-grid rq-grid--2"><label class="ui-field"><span>What</span><select name="ln_kind[]">';
+	foreach ( c1904_adv_kinds() as $k ) {
+		$h .= '<option' . ( ( $d['kind'] ?? '' ) === $k ? ' selected' : '' ) . '>' . esc_html( $k ) . '</option>';
+	}
+	$h .= '</select></label><label class="ui-field"><span>Amount (₦) <small>if any</small></span><input type="text" inputmode="decimal" name="ln_amount[]" value="' . esc_attr( $d['amount'] ?? '' ) . '"></label></div>';
+	$h .= '<label class="ui-field"><span>Details <small>optional</small></span><input type="text" name="ln_note[]" value="' . esc_attr( $d['note'] ?? '' ) . '" maxlength="255" placeholder="e.g. starts 14 Dec, 3 days absent, new basic ₦150,000"></label></div>';
+	return $h;
+}
+
+function c1904_adv_form() {
+	$people = function_exists( 'c1904_hr_people' ) ? (array) c1904_hr_people( true ) : array();
+	echo '<form method="post" class="ui-form rq-form" autocomplete="off" data-rq-form data-busy>' . c1904_rq_nonce( 'adv_create' ); // phpcs:ignore
+	echo '<datalist id="adv-people">';
+	foreach ( $people as $p ) {
+		if ( ! empty( $p->name ) ) {
+			echo '<option value="' . esc_attr( $p->name ) . '">';
+		}
+	}
+	echo '</datalist>';
+	echo '<section class="ui-step"><h3><span>1</span>Which month?</h3><label class="ui-field"><span>Payroll month</span><input type="month" name="period" required value="' . esc_attr( gmdate( 'Y-m' ) ) . '"></label><label class="ui-field"><span>Title <small>optional</small></span><input type="text" name="title" maxlength="160" placeholder="e.g. December payroll advice"></label></section>';
+	echo '<section class="ui-step"><h3><span>2</span>What should accounts know?</h3><p class="ui-fine">One line per person and change: new hires, exits, raises, bonuses, overtime, deductions, advances, days absent.</p><div data-rq-items>' . c1904_adv_line_row() . '</div><template data-rq-tpl>' . c1904_adv_line_row() . '</template><button type="button" class="ui-btn ui-btn--ghost ui-btn--block" data-rq-add>' . c1904_icon( 'plus' ) . 'Add another line</button><label class="ui-field"><span>Note <small>optional</small></span><textarea name="note" rows="2" maxlength="600" placeholder="Anything else for the accountant"></textarea></label></section>'; // phpcs:ignore
+	echo '<button class="ui-btn ui-btn--block" type="submit">Send to accounts</button></form>';
+}
+
+function c1904_adv_detail( $a ) {
+	$st   = c1904_adv_states()[ $a->status ] ?? array( $a->status, '', 'grey' );
+	$mine = c1904_adv_my_turn( $a->status );
+	echo '<section class="rq-head"><div class="rq-head__top"><small>' . esc_html( c1904_adv_ref( $a->id ) ) . ' · ' . esc_html( gmdate( 'F Y', strtotime( $a->period . '-01' ) ) ) . '</small>' . c1904_adv_chip( $a->status ) . '</div><h2>' . esc_html( $a->title ) . '</h2><p>' . ( $mine ? '<b>Your turn.</b> ' : '' ) . esc_html( $st[1] ) . '</p></section>'; // phpcs:ignore
+	if ( $a->note ) {
+		echo '<p class="ui-fine rq-note">' . esc_html( $a->note ) . '</p>';
+	}
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Lines</h3></div><div class="ui-card rq-lines">';
+	foreach ( $a->lines as $l ) {
+		echo '<div class="rq-line"><div><b>' . esc_html( $l->person ) . '</b><small>' . esc_html( $l->kind ) . ( $l->note ? ' · ' . esc_html( $l->note ) : '' ) . '</small></div><b>' . ( null !== $l->amount ? esc_html( c1904_naira( $l->amount ) ) : '' ) . '</b></div>';
+	}
+	echo '</div></section>';
+	if ( $mine && c1904_rq_is_acct() ) {
+		echo '<section class="ui-sec rq-act"><div class="ui-sec__head"><h3>Your turn</h3></div><form method="post" class="ui-form ui-card" data-busy>' . c1904_rq_nonce( 'adv_done', $a->id ) . '<label class="ui-field"><span>Note <small>needed if you ask HR a question</small></span><textarea name="note" rows="2" maxlength="600"></textarea></label><div class="rq-btns"><button class="ui-btn" type="submit">Used in payroll</button><button class="ui-btn ui-btn--ghost" type="submit" name="c1904_rq_action" value="adv_query">Ask HR</button></div></form></section>'; // phpcs:ignore
+	} elseif ( $mine && c1904_rq_is_hr() ) {
+		echo '<section class="ui-sec rq-act"><div class="ui-sec__head"><h3>Answer accounts</h3></div><form method="post" class="ui-form ui-card" data-busy>' . c1904_rq_nonce( 'adv_reply', $a->id ) . '<label class="ui-field"><span>Your answer</span><textarea name="note" rows="2" maxlength="600" required></textarea></label><button class="ui-btn ui-btn--block" type="submit">Send back to accounts</button></form></section>'; // phpcs:ignore
+	}
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Tracking</h3></div><ol class="rq-log">';
+	foreach ( array_reverse( $a->log ) as $l ) {
+		echo '<li><i></i><div><b>' . esc_html( $l->action ) . '</b><small>' . esc_html( $l->user_name ) . ( $l->role_label ? ' · ' . esc_html( $l->role_label ) : '' ) . ' · ' . esc_html( mysql2date( 'j M, g:i a', $l->created_at ) ) . '</small>' . ( $l->note ? '<p>' . esc_html( $l->note ) . '</p>' : '' ) . '</div></li>'; // phpcs:ignore
+	}
+	echo '</ol></section>';
 }

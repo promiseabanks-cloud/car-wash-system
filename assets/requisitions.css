@@ -1,4 +1,4 @@
-.rq-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.rq-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 14px}
 .rq-bar__a{position:relative;display:grid;gap:2px;padding:14px 16px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);color:var(--ink)!important;text-decoration:none!important}
 .rq-bar__a b{font:700 1.02rem var(--head)}
 .rq-bar__a small{color:var(--muted);font-size:12.5px;line-height:1.3}
