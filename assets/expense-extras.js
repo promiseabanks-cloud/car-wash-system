@@ -84,3 +84,17 @@
   });
   draw();
 })();
+
+/* Fuel belongs to Car Wash or Cafe, never both: hide "Both" once the category is Fuel. */
+(function () {
+  var cat = document.querySelector('[data-exp-cat]');
+  var both = document.querySelector('input[name="unit"][value="both"]');
+  if (!cat || !both) return;
+  var opt = both.closest('label');
+  setInterval(function () {
+    var fuel = String(cat.value || '').trim().toLowerCase() === 'fuel';
+    if (opt) opt.hidden = fuel;
+    both.disabled = fuel;
+    if (fuel && both.checked) both.checked = false;
+  }, 250);
+})();

@@ -253,7 +253,7 @@ function c1904_exp_fuel_panel( $rows, $key, $side, $cat ) {
 	}
 	echo '</div>';
 	if ( $t['both']['n'] ) {
-		echo '<p class="ui-fine fu-both">Shared by both sides: ' . esc_html( c1904_naira( $t['both']['amt'] ) . ' · ' . $fmt_l( $t['both']['l'] ) ) . '. Not split between the two.</p>';
+		echo '<p class="ui-fine fu-both">' . esc_html( $t['both']['n'] . ( 1 === $t['both']['n'] ? ' older fuel entry' : ' older fuel entries' ) . ' (' . c1904_naira( $t['both']['amt'] ) . ' · ' . $fmt_l( $t['both']['l'] ) . ') still say Both and are not counted above. Fuel now belongs to Car Wash or Cafe, so they need a side.' ) . '</p>';
 	}
 	echo '<div class="ui-row2 fu-log">';
 	foreach ( $names as $k => $label ) {
