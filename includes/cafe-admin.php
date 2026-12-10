@@ -229,6 +229,10 @@ function c1904_cafe_manage_row( $it ) {
 /* ---------- Payments (super admin) ---------- */
 
 function c1904_staff_screen_cafe_pay() {
+	if ( 'gokada' === ( $_GET['view'] ?? '' ) && function_exists( 'c1904_gk_dashboard' ) ) { // phpcs:ignore
+		c1904_gk_dashboard(); // Gokada delivery dashboard (cafe-gokada-dash.php).
+		return;
+	}
 	$ps   = c1904_paystack_secret();
 	$fw   = c1904_flw_secret();
 	$cur  = c1904_gateway();
@@ -266,7 +270,7 @@ function c1904_staff_screen_cafe_pay() {
 		<button class="cx-btn cx-btn--block" type="submit">Save payment settings</button>
 	</form>
 	<?php
-	if ( function_exists( 'c1904_gk_settings_form' ) ) {
-		c1904_gk_settings_form();
+	if ( function_exists( 'c1904_gk_dash_link' ) ) {
+		echo '<a class="gk-entry" href="' . esc_url( c1904_gk_dash_link() ) . '"><span class="gk-logo" aria-hidden="true">G</span><span><b>Gokada delivery</b><small>' . ( c1904_gk_on() && get_site_option( 'c1904_gk_on', 0 ) ? 'On' : 'Off' ) . ' · ' . ( c1904_gk_sandbox() ? 'sandbox' : 'live' ) . ' · wallet, rides, test lab, settings</small></span><i aria-hidden="true">→</i></a>'; // phpcs:ignore
 	}
 }

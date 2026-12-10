@@ -768,8 +768,8 @@ function c1904_co_staff_handle( $action, array $post, $me ) {
 		c1904_redirect_with( $orders, 'Email wording saved. Leave a box empty to use the standard text.' );
 	}
 	$id = (int) ( $post['order_id'] ?? 0 );
-	if ( 'cafe_online_gk_call' === $action ) {
-		c1904_gk_staff( $action, $post, $me );
+	if ( 0 === strpos( $action, 'cafe_online_gk_' ) && function_exists( 'c1904_gk_staff' ) ) {
+		c1904_gk_staff( $action, $post, $me ); // Gokada delivery (cafe-gokada.php).
 	}
 	if ( 'cafe_online_note' === $action ) {
 		global $wpdb;

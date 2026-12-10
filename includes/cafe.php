@@ -737,7 +737,7 @@ function c1904_cafe_handle( $action, array $post, $me ) {
 			if ( ! current_user_can( 'manage_network_options' ) ) {
 				c1904_redirect_with( $menu, 'Only a super admin can change Gokada settings.', true );
 			}
-			c1904_redirect_with( c1904_staff_link( 'cafe_pay' ), c1904_gk_save( $post ) );
+			c1904_redirect_with( c1904_gk_dash_link( 'settings' ), c1904_gk_save( $post ) );
 			break;
 		case 'cafe_item_soldout':
 			$r = c1904_cafe_set_soldout( (int) ( $post['item_id'] ?? 0 ), ! empty( $post['sold_out'] ) );

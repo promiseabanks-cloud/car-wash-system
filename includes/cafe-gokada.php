@@ -12,9 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const C1904_GK_DB = 1;
+const C1904_GK_DB = 2;
 
-/* ---------- Schema: columns on cafe_orders + a small event table for webhook dedupe ---------- */
+/* ---------- Schema: columns on cafe_orders + an event log (webhook dedupe and the dashboard) ---------- */
 
 add_action(
 	'init',
@@ -27,24 +27,37 @@ add_action(
 		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $orders ) ) ) { // phpcs:ignore
 			return;
 		}
-		$add = function ( $col, $def ) use ( $wpdb, $orders ) {
-			if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM $orders LIKE %s", $col ) ) ) { // phpcs:ignore
-				$wpdb->query( "ALTER TABLE $orders ADD COLUMN $col $def" ); // phpcs:ignore
+		$add = function ( $table, $col, $def ) use ( $wpdb ) {
+			if ( ! $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM $table LIKE %s", $col ) ) ) { // phpcs:ignore
+				$wpdb->query( "ALTER TABLE $table ADD COLUMN $col $def" ); // phpcs:ignore
 			}
 		};
-		$add( 'gk_lat', 'decimal(10,7) NULL' );
-		$add( 'gk_lng', 'decimal(10,7) NULL' );
-		$add( 'gk_quote', 'int(11) NOT NULL DEFAULT 0' );          // What Gokada said it would cost at checkout (Naira).
-		$add( 'gk_ref', "varchar(20) NOT NULL DEFAULT ''" );       // ABCD-1234, shown to the customer.
-		$add( 'gk_state', "varchar(30) NOT NULL DEFAULT ''" );
-		$add( 'gk_cost', 'int(11) NOT NULL DEFAULT 0' );           // What Gokada actually charged the cafe wallet.
-		$add( 'gk_otp_pick', "varchar(10) NOT NULL DEFAULT ''" );
-		$add( 'gk_otp_drop', "varchar(10) NOT NULL DEFAULT ''" );
-		$add( 'gk_track_pick', "varchar(255) NOT NULL DEFAULT ''" );
-		$add( 'gk_track_drop', "varchar(255) NOT NULL DEFAULT ''" );
-		$add( 'gk_rider', "varchar(255) NOT NULL DEFAULT ''" );    // JSON: name, phone, rating.
-		$add( 'gk_error', "varchar(255) NOT NULL DEFAULT ''" );
-		$wpdb->query( 'CREATE TABLE IF NOT EXISTS ' . c1904_table( 'gk_events' ) . ' (event_hash varchar(64) NOT NULL, order_ref varchar(20) NOT NULL DEFAULT \'\', seen_at datetime NOT NULL, PRIMARY KEY (event_hash)) ' . $wpdb->get_charset_collate() ); // phpcs:ignore
+		$add( $orders, 'gk_lat', 'decimal(10,7) NULL' );
+		$add( $orders, 'gk_lng', 'decimal(10,7) NULL' );
+		$add( $orders, 'gk_quote', 'int(11) NOT NULL DEFAULT 0' );          // What Gokada said it would cost at checkout (Naira).
+		$add( $orders, 'gk_ref', "varchar(20) NOT NULL DEFAULT ''" );       // ABCD-1234, shown to the customer.
+		$add( $orders, 'gk_state', "varchar(30) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_cost', 'int(11) NOT NULL DEFAULT 0' );           // What Gokada actually charged the cafe wallet.
+		$add( $orders, 'gk_otp_pick', "varchar(10) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_otp_drop', "varchar(10) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_track_pick', "varchar(255) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_track_drop', "varchar(255) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_rider', "varchar(255) NOT NULL DEFAULT ''" );    // JSON: name, phone, rating.
+		$add( $orders, 'gk_error', "varchar(255) NOT NULL DEFAULT ''" );
+		$add( $orders, 'gk_wp', "varchar(255) NOT NULL DEFAULT ''" );       // JSON: waypoint id => pickup|dropoff, to place waypoint webhooks.
+		$add( $orders, 'gk_flags', "varchar(40) NOT NULL DEFAULT ''" );     // Letters for things already announced: A assigned, P rider at cafe, D rider at customer.
+		$add( $orders, 'gk_tries', 'int(11) NOT NULL DEFAULT 0' );
+		$add( $orders, 'gk_synced', 'datetime NULL' );
+		$ev = c1904_table( 'gk_events' );
+		$wpdb->query( "CREATE TABLE IF NOT EXISTS $ev (event_hash varchar(64) NOT NULL, order_ref varchar(20) NOT NULL DEFAULT '', seen_at datetime NOT NULL, PRIMARY KEY (event_hash)) " . $wpdb->get_charset_collate() ); // phpcs:ignore
+		$add( $ev, 'event_type', "varchar(60) NOT NULL DEFAULT ''" );
+		$add( $ev, 'resource_type', "varchar(40) NOT NULL DEFAULT ''" );
+		$add( $ev, 'resource_id', "varchar(40) NOT NULL DEFAULT ''" );
+		$add( $ev, 'state', "varchar(40) NOT NULL DEFAULT ''" );
+		$add( $ev, 'order_id', 'int(11) NOT NULL DEFAULT 0' );
+		$add( $ev, 'hits', 'int(11) NOT NULL DEFAULT 1' );
+		$add( $ev, 'source', "varchar(12) NOT NULL DEFAULT 'gokada'" );   // gokada | simulated
+		$add( $ev, 'payload', 'mediumtext NULL' );
 		update_site_option( 'c1904_gk_db', C1904_GK_DB );
 	},
 	7
@@ -114,18 +127,39 @@ function c1904_gk_request( $method, $path, $body = null ) {
 	if ( null !== $body ) {
 		$args['body'] = wp_json_encode( $body );
 	}
+	$t0  = microtime( true );
 	$res = wp_remote_request( c1904_gk_base() . $path, $args );
+	$ms  = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 	if ( is_wp_error( $res ) ) {
+		c1904_gk_health( false, $method . ' ' . $path, 0, $res->get_error_message(), $ms );
 		return new WP_Error( 'c1904_gk', 'Could not reach Gokada. ' . $res->get_error_message() );
 	}
 	$code = (int) wp_remote_retrieve_response_code( $res );
 	$j    = json_decode( wp_remote_retrieve_body( $res ), true );
 	if ( $code >= 200 && $code < 300 && is_array( $j ) ) {
+		c1904_gk_health( true, $method . ' ' . $path, $code, '', $ms );
 		return $j;
 	}
 	$msg = is_array( $j ) && ! empty( $j['message'] ) ? (string) $j['message'] : 'Gokada answered HTTP ' . $code . '.';
 	$err = is_array( $j ) && ! empty( $j['error'] ) ? (string) $j['error'] : 'http_' . $code;
+	if ( $code >= 500 && ! empty( $j['hash'] ) ) {
+		$msg .= ' (Gokada error hash ' . $j['hash'] . ', quote it to support@gokada.ng)';
+	}
+	c1904_gk_health( $code < 500 && 401 !== $code, $method . ' ' . $path, $code, $err . ': ' . $msg, $ms );
 	return new WP_Error( 'c1904_gk', $msg, array( 'gk_error' => $err, 'status' => $code, 'hash' => $j['hash'] ?? '' ) );
+}
+
+/** Remembers the last call to Gokada (and the last failure) for the dashboard's health line. */
+function c1904_gk_health( $ok, $what, $code, $msg, $ms ) {
+	$h = (array) get_site_option( 'c1904_gk_health', array() );
+	$e = array( 'at' => c1904_now(), 'what' => $what, 'code' => (int) $code, 'msg' => mb_substr( (string) $msg, 0, 240 ), 'ms' => (int) $ms );
+	$h['last'] = $e;
+	if ( $ok ) {
+		$h['ok'] = $e;
+	} else {
+		$h['fail'] = $e;
+	}
+	update_site_option( 'c1904_gk_health', $h );
 }
 
 /** Builds the one-unit request body Gokada wants. $o needs: address, lat, lng, name, phone, email. */
@@ -172,8 +206,8 @@ function c1904_gk_body( array $drop, $ext_ref = '', $note = '' ) {
 
 /** @return array|WP_Error array( 'amount' => int Naira, 'request_id' => string ) */
 function c1904_gk_estimate( array $drop ) {
-	if ( ! c1904_gk_on() || '' === c1904_gk_pickup()['lat'] || ! c1904_gk_category() ) {
-		return new WP_Error( 'c1904_gk', 'Gokada delivery is not available right now.' );
+	if ( '' === c1904_gk_key() || '' === c1904_gk_pickup()['lat'] || ! c1904_gk_category() ) {
+		return new WP_Error( 'c1904_gk', 'Gokada is not ready: it needs the API key, the cafe map point and a food category.' );
 	}
 	if ( '' === c1904_gk_phone( $drop['phone'] ) ) {
 		return new WP_Error( 'c1904_gk', 'Please enter a valid Nigerian phone number so the rider can call you.' );
@@ -186,7 +220,7 @@ function c1904_gk_estimate( array $drop ) {
 	}
 	foreach ( (array) ( $j['data']['order_quote'] ?? array() ) as $q ) {
 		if ( 'customer_payable' === ( $q['tag'] ?? '' ) ) {
-			return array( 'amount' => (int) ceil( (float) $q['amount'] ), 'request_id' => (string) ( $q['request_id'] ?? '' ) );
+			return array( 'amount' => (int) ceil( (float) $q['amount'] ), 'request_id' => (string) ( $q['request_id'] ?? '' ), 'quote' => $q, 'region' => (string) ( $j['data']['order_units'][0]['order_unit_waypoints'][1]['waypoint']['location']['region'] ?? '' ) );
 		}
 	}
 	return new WP_Error( 'c1904_gk', 'Gokada did not return a price for that address.' );
@@ -212,11 +246,12 @@ function c1904_gk_dispatch( $order_id ) {
 	if ( empty( $o->gk_lat ) || empty( $o->gk_lng ) ) {
 		return new WP_Error( 'c1904_gk', 'This order has no map pin. Use "My own rider" instead.' );
 	}
-	$ref  = c1904_cafe_receipt_no( $o );
-	$body = c1904_gk_body(
+	$ref   = c1904_cafe_receipt_no( $o );
+	$tries = (int) ( $o->gk_tries ?? 0 ) + 1; // A new external reference per attempt, so a re-call after a cancelled ride is not a duplicate.
+	$body  = c1904_gk_body(
 		array( 'address' => $o->delivery_address, 'lat' => $o->gk_lat, 'lng' => $o->gk_lng, 'name' => $o->customer_name, 'phone' => $o->phone ),
-		'1904-' . $ref,
-		'1904 Cafe order ' . $ref . '. Food, handle with care.'
+		'1904-' . $ref . ( $tries > 1 ? '-' . $tries : '' ),
+		'1904 Cafe order ' . $ref . '. Hot food, keep upright.'
 	);
 	$j = c1904_gk_request( 'POST', '/orders/confirm', $body );
 	if ( is_wp_error( $j ) ) {
@@ -224,7 +259,11 @@ function c1904_gk_dispatch( $order_id ) {
 		return $j; // 422 duplicate_order = already placed; staff see Gokada's own message.
 	}
 	$row = c1904_gk_row_from_order( $j['data'] ?? array() );
-	$row['collector'] = 'DISPATCH'; // Stage stays READY; staff move it to OUT when the rider collects.
+	$row['collector'] = 'DISPATCH'; // Stage stays READY until Gokada says the rider has the food.
+	$row['gk_tries']  = $tries;
+	$row['gk_flags']  = '';
+	$row['gk_error']  = '';
+	$row['gk_synced'] = c1904_now();
 	$wpdb->update( c1904_table( 'cafe_orders' ), $row, array( 'id' => (int) $o->id ) );
 	c1904_gk_mail( c1904_cafe_get_order( (int) $o->id ), 'dispatched' );
 	return c1904_cafe_get_order( (int) $o->id );
@@ -232,15 +271,30 @@ function c1904_gk_dispatch( $order_id ) {
 
 /** Maps a Gokada order object (confirm response or webhook data) to our columns. */
 function c1904_gk_row_from_order( array $d ) {
-	$row = array( 'gk_ref' => sanitize_text_field( (string) ( $d['reference'] ?? '' ) ), 'gk_state' => sanitize_text_field( (string) ( $d['state'] ?? '' ) ) );
+	$row = array();
+	if ( ! empty( $d['reference'] ) ) {
+		$row['gk_ref'] = sanitize_text_field( (string) $d['reference'] );
+	}
+	if ( ! empty( $d['state'] ) ) {
+		$row['gk_state'] = sanitize_text_field( (string) $d['state'] );
+	}
+	$wp = array();
 	foreach ( (array) ( $d['order_units'][0]['order_unit_waypoints'] ?? array() ) as $w ) {
 		$k = 'pickup' === ( $w['type'] ?? '' ) ? 'pick' : 'drop';
+		foreach ( array( $w['id'] ?? null, $w['waypoint']['id'] ?? null ) as $wid ) {
+			if ( is_numeric( $wid ) ) {
+				$wp[ (string) (int) $wid ] = $k;
+			}
+		}
 		if ( isset( $w['otp'] ) ) {
 			$row[ 'gk_otp_' . $k ] = sanitize_text_field( (string) $w['otp'] );
 		}
 		if ( ! empty( $w['tracking_link'] ) ) {
 			$row[ 'gk_track_' . $k ] = esc_url_raw( (string) $w['tracking_link'] );
 		}
+	}
+	if ( $wp ) {
+		$row['gk_wp'] = mb_substr( wp_json_encode( $wp ), 0, 255 );
 	}
 	foreach ( (array) ( $d['order_quote'] ?? array() ) as $q ) {
 		if ( 'customer_payable' === ( $q['tag'] ?? '' ) ) {
@@ -277,6 +331,30 @@ function c1904_gk_cancel( $order_id ) {
 	return true;
 }
 
+/** Cancels only the ride, keeps the cafe order, and frees it so staff can call again or use their own rider. */
+function c1904_gk_cancel_ride( $order_id ) {
+	$o = c1904_co_get( $order_id );
+	if ( ! $o || '' === (string) ( $o->gk_ref ?? '' ) ) {
+		return new WP_Error( 'c1904_gk', 'No Gokada ride is booked on this order.' );
+	}
+	$r = c1904_gk_cancel( $order_id );
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+	c1904_gk_release( $o, 'Ride ' . $o->gk_ref . ' cancelled by staff.' );
+	return 'Ride ' . $o->gk_ref . ' cancelled. You can call a new rider or use your own.';
+}
+
+/** Clears the booking off an order (after a cancel) so the board offers Call Gokada rider again. */
+function c1904_gk_release( $o, $note ) {
+	global $wpdb;
+	$wpdb->update(
+		c1904_table( 'cafe_orders' ),
+		array( 'gk_ref' => '', 'gk_state' => '', 'gk_otp_pick' => '', 'gk_otp_drop' => '', 'gk_track_pick' => '', 'gk_track_drop' => '', 'gk_rider' => '', 'gk_wp' => '', 'gk_flags' => '', 'gk_error' => mb_substr( $note, 0, 250 ) ),
+		array( 'id' => (int) $o->id )
+	);
+}
+
 /* ---------- Webhook: POST /wp-json/c1904/v1/gokada-webhook ---------- */
 
 add_action(
@@ -295,41 +373,202 @@ add_action(
 );
 
 function c1904_gk_webhook( WP_REST_Request $r ) {
-	global $wpdb;
 	$key = c1904_gk_webhook_key();
 	if ( '' === $key || ! hash_equals( $key, (string) $r->get_header( 'X-Webhook-Key' ) ) ) {
 		return new WP_REST_Response( array( 'ok' => false ), 401 );
 	}
-	$e    = json_decode( $r->get_body(), true );
-	$hash = sanitize_text_field( (string) ( $e['event_hash'] ?? '' ) );
-	$d    = is_array( $e['data'] ?? null ) ? $e['data'] : array();
-	$ref  = sanitize_text_field( (string) ( $d['reference'] ?? '' ) );
-	if ( '' === $hash || '' === $ref ) {
+	$e = json_decode( $r->get_body(), true );
+	if ( ! is_array( $e ) ) {
 		return new WP_REST_Response( array( 'ok' => true ), 200 ); // Nothing to act on; 200 so Gokada stops retrying.
 	}
-	// Dedupe: the primary key makes a repeat insert fail, so each event is handled once.
-	$new = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO ' . c1904_table( 'gk_events' ) . ' (event_hash, order_ref, seen_at) VALUES (%s,%s,%s)', $hash, $ref, c1904_now() ) ); // phpcs:ignore
-	if ( ! $new ) {
-		return new WP_REST_Response( array( 'ok' => true, 'dup' => true ), 200 );
-	}
-	$o = $wpdb->get_row( $wpdb->prepare( 'SELECT id FROM ' . c1904_table( 'cafe_orders' ) . ' WHERE gk_ref=%s', $ref ) ); // phpcs:ignore
-	if ( ! $o ) {
-		return new WP_REST_Response( array( 'ok' => true ), 200 );
-	}
-	$wpdb->update( c1904_table( 'cafe_orders' ), c1904_gk_row_from_order( $d ), array( 'id' => (int) $o->id ) );
-	$state = (string) ( $d['state'] ?? '' );
-	$cur   = c1904_co_get( (int) $o->id );
-	// Docs: "always use the latest event"; states we act on: assigned (rider known), successful (delivered), cancelled.
-	if ( 'assigned' === $state ) {
-		c1904_gk_mail( c1904_cafe_get_order( (int) $o->id ), 'assigned' );
-	} elseif ( 'successful' === $state && $cur && 'COLLECTED' !== $cur->stage ) {
-		c1904_co_set_stage( (int) $o->id, 'COLLECTED', 0, array( 'by_customer' => true, 'rider_name' => '' ) );
-	} elseif ( 'cancelled' === $state ) {
-		c1904_mail( c1904_notify_emails(), 'Gokada cancelled a delivery', array( 'Order' => c1904_cafe_receipt_no( $cur ), 'Gokada ref' => $ref ), 'Gokada reports this delivery as cancelled. Open the order and call another rider or use your own.' );
-	}
-	return new WP_REST_Response( array( 'ok' => true ), 200 );
+	$out = c1904_gk_event( $e, ! empty( $e['simulated'] ) && c1904_gk_sandbox() ? 'simulated' : 'gokada' );
+	return new WP_REST_Response( array( 'ok' => true ) + $out, 200 );
 }
 
+/** Logs one webhook event once (event_hash), finds its cafe order and applies it. */
+function c1904_gk_event( array $e, $source ) {
+	global $wpdb;
+	$ev    = c1904_table( 'gk_events' );
+	$hash  = substr( sanitize_text_field( (string) ( $e['event_hash'] ?? '' ) ), 0, 64 );
+	$type  = substr( sanitize_text_field( (string) ( $e['event_type'] ?? '' ) ), 0, 60 );
+	$rtype = substr( sanitize_text_field( (string) ( $e['resource_type'] ?? '' ) ), 0, 40 );
+	$rid   = substr( sanitize_text_field( (string) ( $e['resource_id'] ?? '' ) ), 0, 40 );
+	$d     = is_array( $e['data'] ?? null ) ? $e['data'] : array();
+	if ( '' === $hash ) {
+		$hash = md5( wp_json_encode( $e ) );
+	}
+	// Find the cafe order: by order reference, or by a waypoint id we stored when the ride was booked.
+	$t   = c1904_table( 'cafe_orders' );
+	$ref = sanitize_text_field( (string) ( $d['reference'] ?? '' ) );
+	$oid = 0;
+	if ( 'order_unit_waypoint' !== $rtype && '' !== $ref ) {
+		$oid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE gk_ref=%s", $ref ) ); // phpcs:ignore
+	}
+	if ( ! $oid && 'order_unit_waypoint' === $rtype && is_numeric( $rid ) ) {
+		$oid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE gk_ref<>'' AND gk_wp LIKE %s ORDER BY id DESC LIMIT 1", '%"' . (int) $rid . '":%' ) ); // phpcs:ignore
+	}
+	if ( $oid && '' === $ref ) {
+		$ref = (string) $wpdb->get_var( $wpdb->prepare( "SELECT gk_ref FROM $t WHERE id=%d", $oid ) ); // phpcs:ignore
+	}
+	$state = substr( sanitize_text_field( (string) ( $d['state'] ?? '' ) ), 0, 40 );
+	// "The same event may be dispatched multiple times": the hash is the key; repeats only bump a counter.
+	$n = $wpdb->query( $wpdb->prepare( "INSERT INTO $ev (event_hash, order_ref, seen_at, event_type, resource_type, resource_id, state, order_id, hits, source, payload) VALUES (%s,%s,%s,%s,%s,%s,%s,%d,1,%s,%s) ON DUPLICATE KEY UPDATE hits = hits + 1", $hash, substr( $ref, 0, 20 ), c1904_now(), $type, $rtype, $rid, $state, $oid, $source, mb_substr( wp_json_encode( $e ), 0, 60000 ) ) ); // phpcs:ignore
+	if ( 1 !== (int) $n ) {
+		return array( 'dup' => true );
+	}
+	if ( ! $oid ) {
+		c1904_gk_test_touch( $ref, $d );
+		return array( 'matched' => false );
+	}
+	if ( 'order_unit_waypoint' === $rtype ) {
+		$map  = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT gk_wp FROM $t WHERE id=%d", $oid ) ), true ); // phpcs:ignore
+		$kind = is_array( $map ) ? ( $map[ (string) (int) $rid ] ?? '' ) : '';
+		if ( '' === $kind && ! empty( $d['type'] ) ) {
+			$kind = 'pickup' === $d['type'] ? 'pick' : 'drop';
+		}
+		c1904_gk_waypoint( $oid, $kind, $state );
+		c1904_gk_sync_order( $oid ); // Docs: always use the latest details, so fetch the whole order.
+	} else {
+		c1904_gk_apply( $oid, $d );
+	}
+	return array( 'matched' => true );
+}
+
+/* ---------- The state engine: one place that turns Gokada's view of a ride into cafe steps and emails ---------- */
+
+function c1904_gk_flag( $o, $letter ) {
+	return false !== strpos( (string) ( $o->gk_flags ?? '' ), $letter );
+}
+
+function c1904_gk_set_flag( $o, $letter ) {
+	global $wpdb;
+	$f = (string) ( $o->gk_flags ?? '' );
+	if ( false === strpos( $f, $letter ) ) {
+		$wpdb->update( c1904_table( 'cafe_orders' ), array( 'gk_flags' => $f . $letter ), array( 'id' => (int) $o->id ) );
+	}
+}
+
+/** A rider reached the cafe (P) or the customer (D). The customer is told once when the rider is at their door. */
+function c1904_gk_waypoint( $oid, $kind, $state ) {
+	$o = c1904_co_get( $oid );
+	if ( ! $o ) {
+		return;
+	}
+	if ( 'arrived' === $state || 'customer-arrived' === $state ) {
+		if ( 'pick' === $kind && ! c1904_gk_flag( $o, 'P' ) ) {
+			c1904_gk_set_flag( $o, 'P' );
+		} elseif ( 'drop' === $kind && ! c1904_gk_flag( $o, 'D' ) ) {
+			c1904_gk_set_flag( $o, 'D' );
+			c1904_gk_mail( c1904_cafe_get_order( $oid ), 'arrived' );
+		}
+	}
+}
+
+/** Applies a full Gokada order object (from a webhook or a refresh). */
+function c1904_gk_apply( $oid, array $d ) {
+	global $wpdb;
+	$o = c1904_co_get( $oid );
+	if ( ! $o || ( ! empty( $d['reference'] ) && $d['reference'] !== $o->gk_ref ) ) {
+		return; // An old ride on a released order: ignore it.
+	}
+	$row              = c1904_gk_row_from_order( $d );
+	$row['gk_synced'] = c1904_now();
+	$wpdb->update( c1904_table( 'cafe_orders' ), $row, array( 'id' => (int) $oid ) );
+	$o     = c1904_co_get( $oid );
+	$state = (string) ( $d['state'] ?? $o->gk_state );
+	$unit  = (string) ( $d['order_units'][0]['state'] ?? '' );
+	$wps   = array();
+	foreach ( (array) ( $d['order_units'][0]['order_unit_waypoints'] ?? array() ) as $w ) {
+		$wps[ 'pickup' === ( $w['type'] ?? '' ) ? 'pick' : 'drop' ] = (string) ( $w['state'] ?? '' );
+	}
+	foreach ( $wps as $k => $ws ) {
+		c1904_gk_waypoint( $oid, $k, $ws );
+	}
+	$o     = c1904_co_get( $oid );
+	$rider = json_decode( (string) $o->gk_rider, true );
+	if ( in_array( $state, array( 'assigned', 'in-progress' ), true ) && ! empty( $rider['name'] ) && ! c1904_gk_flag( $o, 'A' ) ) {
+		c1904_gk_set_flag( $o, 'A' );
+		c1904_gk_mail( c1904_cafe_get_order( $oid ), 'assigned' );
+	}
+	$picked = in_array( $unit, array( 'picked-up', 'in-transit', 'at-destination' ), true ) || 'unit-transferred' === ( $wps['pick'] ?? '' );
+	if ( $picked && 'READY' === $o->stage ) {
+		c1904_co_set_stage( $oid, 'OUT', 0, array( 'rider_name' => 'Gokada · ' . ( $rider['name'] ?? '' ), 'rider_phone' => $rider['phone'] ?? '' ) );
+		$o = c1904_co_get( $oid );
+	}
+	if ( 'successful' === $state && in_array( $o->stage, array( 'READY', 'OUT' ), true ) ) {
+		c1904_co_set_stage( $oid, 'COLLECTED', 0, array() ); // Gokada's OTP proved the hand-over; our own code is not asked for.
+	} elseif ( in_array( $state, array( 'cancelled', 'suspended' ), true ) && in_array( $o->stage, array( 'READY', 'OUT' ), true ) ) {
+		c1904_gk_release( $o, 'Gokada ' . $state . ' ride ' . $o->gk_ref . '. Call a new rider or use your own.' );
+		c1904_mail( c1904_notify_emails(), 'Gokada ' . $state . ' a cafe delivery', array( 'Order' => c1904_cafe_receipt_no( $o ), 'Gokada ref' => $o->gk_ref ), 'Gokada reports this ride as ' . $state . '. The food is still at the cafe: open the Orders board and call another rider or use your own.' );
+	}
+}
+
+/** Pulls the latest copy of a ride from Gokada. */
+function c1904_gk_sync_order( $oid ) {
+	$o = c1904_co_get( $oid );
+	if ( ! $o || '' === (string) ( $o->gk_ref ?? '' ) ) {
+		return new WP_Error( 'c1904_gk', 'No Gokada ride on this order.' );
+	}
+	$j = c1904_gk_request( 'GET', '/orders/' . rawurlencode( (string) $o->gk_ref ) );
+	if ( is_wp_error( $j ) ) {
+		return $j;
+	}
+	c1904_gk_apply( $oid, (array) ( $j['data'] ?? array() ) );
+	return c1904_co_get( $oid );
+}
+
+/* Safety net if a webhook is missed: every 5 minutes, refresh rides still on the road (today only, 10 at most). */
+add_filter(
+	'cron_schedules',
+	function ( $s ) {
+		$s['c1904_5min'] = array( 'interval' => 300, 'display' => 'Every 5 minutes (1904)' );
+		return $s;
+	}
+);
+add_action(
+	'init',
+	function () {
+		if ( c1904_gk_on() && ! wp_next_scheduled( 'c1904_gk_cron' ) ) {
+			wp_schedule_event( time() + 120, 'c1904_5min', 'c1904_gk_cron' );
+		}
+	},
+	20
+);
+add_action(
+	'c1904_gk_cron',
+	function () {
+		global $wpdb;
+		if ( ! c1904_gk_on() ) {
+			return;
+		}
+		$t   = c1904_table( 'cafe_orders' );
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM $t WHERE gk_ref<>'' AND gk_state NOT IN ('successful','cancelled','suspended') AND stage IN ('READY','OUT') AND created_at > %s ORDER BY id LIMIT 10", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS + (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) ) ) ); // phpcs:ignore
+		foreach ( $ids as $id ) {
+			c1904_gk_sync_order( (int) $id );
+		}
+	}
+);
+
+/* ---------- Test deliveries (dashboard Test lab): rides not tied to a cafe order ---------- */
+
+function c1904_gk_tests() {
+	return array_values( (array) get_site_option( 'c1904_gk_tests', array() ) );
+}
+
+function c1904_gk_test_touch( $ref, array $d ) {
+	if ( '' === $ref ) {
+		return;
+	}
+	$list = c1904_gk_tests();
+	foreach ( $list as $i => $t ) {
+		if ( $t['ref'] === $ref ) {
+			$row = c1904_gk_row_from_order( $d );
+			$list[ $i ] = array_merge( $t, array_filter( array( 'state' => $row['gk_state'] ?? '', 'otp_pick' => $row['gk_otp_pick'] ?? '', 'otp_drop' => $row['gk_otp_drop'] ?? '', 'track' => $row['gk_track_drop'] ?? '', 'rider' => $row['gk_rider'] ?? '', 'cost' => $row['gk_cost'] ?? 0 ) ), array( 'synced' => c1904_now() ) );
+			update_site_option( 'c1904_gk_tests', $list );
+			return;
+		}
+	}
+}
 
 /* ---------- Distance guard: never quote a drop-off outside the range the cafe set ---------- */
 
@@ -422,6 +661,11 @@ function c1904_gk_mail( $o, $kind ) {
 		$rows['Track your rider'] = $o->gk_track_drop;
 	}
 	$rider = json_decode( (string) ( $o->gk_rider ?? '' ), true );
+	if ( 'arrived' === $kind ) {
+		unset( $rows['Track your rider'] );
+		c1904_mail( array( $u->user_email ), 'Your 1904 Cafe rider is outside', $rows, 'Your Gokada rider has arrived with your order, ' . c1904_first_name( $u ) . '. Meet them, check your food, then give them your delivery code.' );
+		return;
+	}
 	if ( 'assigned' === $kind ) {
 		if ( ! empty( $rider['name'] ) ) {
 			$rows['Your rider'] = trim( $rider['name'] . ( ! empty( $rider['phone'] ) ? ' · ' . $rider['phone'] : '' ) . ( ! empty( $rider['rating'] ) ? ' · rated ' . $rider['rating'] : '' ) );
@@ -437,46 +681,102 @@ function c1904_gk_mail( $o, $kind ) {
 /** Customer: shown on the order status card instead of the 4-digit code. */
 function c1904_gk_status_block( $o ) {
 	if ( '' === (string) ( $o->gk_ref ?? '' ) ) {
+		if ( ! empty( $o->gk_lat ) && c1904_co_is_delivery( $o ) && ! in_array( $o->stage, array( 'COLLECTED', 'CANCELLED' ), true ) ) {
+			echo '<div class="gk-card gk-card--wait"><span class="gk-logo" aria-hidden="true">G</span><span><b>Delivered by Gokada</b><small>A rider is booked the moment your food is packed. Your delivery code appears here.</small></span></div>'; // phpcs:ignore
+		}
 		return;
 	}
 	$rider = json_decode( (string) ( $o->gk_rider ?? '' ), true );
-	echo '<div class="gk-card"><small>Delivery by Gokada · ref ' . esc_html( $o->gk_ref ) . '</small>'; // phpcs:ignore
-	if ( ! empty( $o->gk_otp_drop ) && 'COLLECTED' !== $o->stage ) {
-		echo '<div class="co-code"><small>Delivery code</small><b>' . esc_html( $o->gk_otp_drop ) . '</b><span>Give this code to the rider when your food is in your hands. Not before.</span></div>'; // phpcs:ignore
+	$done  = 'COLLECTED' === $o->stage;
+	$at    = c1904_gk_flag( $o, 'D' ) && ! $done;
+	echo '<div class="gk-card' . ( $at ? ' is-here' : '' ) . '">'; // phpcs:ignore
+	echo '<div class="gk-card__top"><span class="gk-logo" aria-hidden="true">G</span><span><b>' . ( $done ? 'Delivered by Gokada' : ( $at ? 'Your rider is here' : ( ! empty( $rider['name'] ) ? 'Your rider is on the way' : 'Finding your rider' ) ) ) . '</b><small>Gokada order ' . esc_html( $o->gk_ref ) . '</small></span></div>'; // phpcs:ignore
+	if ( ! empty( $o->gk_otp_drop ) && ! $done ) {
+		echo '<div class="co-code"><small>Delivery code</small><b>' . esc_html( $o->gk_otp_drop ) . '</b><span>Give this code to the rider only when your food is in your hands.</span></div>'; // phpcs:ignore
 	}
 	if ( ! empty( $rider['name'] ) ) {
-		echo '<p class="co-now"><b>Your rider: ' . esc_html( $rider['name'] ) . '</b>' . ( ! empty( $rider['phone'] ) ? ' · <a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $rider['phone'] ) ) . '">' . esc_html( $rider['phone'] ) . '</a>' : '' ) . ( ! empty( $rider['rating'] ) ? ' · rated ' . esc_html( $rider['rating'] ) : '' ) . '</p>'; // phpcs:ignore
+		echo '<p class="gk-rider"><span class="gk-rider__av" aria-hidden="true">' . esc_html( mb_strtoupper( mb_substr( $rider['name'], 0, 1 ) ) ) . '</span><span><b>' . esc_html( $rider['name'] ) . '</b><small>' . ( ! empty( $rider['rating'] ) ? '★ ' . esc_html( $rider['rating'] ) . ' · ' : '' ) . 'Gokada rider</small></span>' . ( ! empty( $rider['phone'] ) && ! $done ? '<a class="cx-btn cx-btn--sm" href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $rider['phone'] ) ) . '">Call</a>' : '' ) . '</p>'; // phpcs:ignore
 	}
-	if ( ! empty( $o->gk_track_drop ) && 'COLLECTED' !== $o->stage ) {
-		echo '<a class="ui-btn ui-btn--sm" href="' . esc_url( $o->gk_track_drop ) . '" target="_blank" rel="noopener">Track your rider</a>'; // phpcs:ignore
+	if ( ! empty( $o->gk_track_drop ) && ! $done ) {
+		echo '<a class="cx-btn cx-btn--block" href="' . esc_url( $o->gk_track_drop ) . '" target="_blank" rel="noopener">Track your rider live</a>'; // phpcs:ignore
 	}
 	echo '</div>'; // phpcs:ignore
 }
 
 /** Staff board: the call button (READY delivery orders) or the live Gokada line. */
 function c1904_gk_board_block( $o ) {
-	if ( ! c1904_gk_on() || ! c1904_co_is_delivery( $o ) ) {
+	if ( ! c1904_gk_on() || ! c1904_co_is_delivery( $o ) || empty( $o->gk_lat ) ) {
 		return;
 	}
+	$id = (int) $o->id;
 	if ( '' === (string) ( $o->gk_ref ?? '' ) ) {
-		if ( 'READY' !== $o->stage || empty( $o->gk_lat ) ) {
-			if ( in_array( $o->stage, array( 'NEW', 'PREPARING' ), true ) && ! empty( $o->gk_lat ) ) {
-				echo '<p class="gk-line">Gokada will be called when you mark it ready. Customer paid ' . esc_html( c1904_naira( $o->delivery_fee ) ) . ' delivery.</p>'; // phpcs:ignore
-			}
-			return;
+		if ( in_array( $o->stage, array( 'NEW', 'PREPARING' ), true ) ) {
+			echo '<p class="gk-line"><span class="gk-logo" aria-hidden="true">G</span><span>Gokada delivery · customer paid <b>' . esc_html( c1904_naira( $o->delivery_fee ) ) . '</b>. Call the rider once it is packed.</span></p>'; // phpcs:ignore
+		} elseif ( 'READY' === $o->stage ) {
+			echo '<form method="post" data-busy class="gk-call">' . c1904_s_nonce( 'cafe_online_gk_call' ) . '<input type="hidden" name="order_id" value="' . $id . '"><button class="cx-btn"><span class="gk-logo" aria-hidden="true">G</span>Call Gokada rider</button><small>' . ( ! empty( $o->gk_error ) ? esc_html( $o->gk_error ) : 'Books a rider and pays from the Gokada wallet.' ) . '</small></form>'; // phpcs:ignore
 		}
-		echo '<form method="post" data-busy class="gk-call">' . c1904_s_nonce( 'cafe_online_gk_call' ) . '<input type="hidden" name="order_id" value="' . (int) $o->id . '"><button class="ui-btn ui-btn--sm">Call Gokada rider</button><small>' . ( ! empty( $o->gk_error ) ? esc_html( $o->gk_error ) : 'Books a rider from your Gokada wallet.' ) . '</small></form>'; // phpcs:ignore
 		return;
 	}
 	$rider = json_decode( (string) ( $o->gk_rider ?? '' ), true );
-	echo '<p class="gk-line"><b>Gokada ' . esc_html( $o->gk_ref ) . '</b> · ' . esc_html( $o->gk_state ?: 'confirmed' ) . ( ! empty( $rider['name'] ) ? ' · rider ' . esc_html( $rider['name'] . ' ' . ( $rider['phone'] ?? '' ) ) : '' ) . ( ! empty( $o->gk_otp_pick ) ? ' · pickup code <b>' . esc_html( $o->gk_otp_pick ) . '</b>' : '' ) . ( ! empty( $o->gk_track_pick ) ? ' · <a href="' . esc_url( $o->gk_track_pick ) . '" target="_blank" rel="noopener">track</a>' : '' ) . '</p>'; // phpcs:ignore
+	$here  = c1904_gk_flag( $o, 'P' ) && 'READY' === $o->stage;
+	echo '<div class="gk-line gk-line--ride' . ( $here ? ' is-here' : '' ) . '"><span class="gk-logo" aria-hidden="true">G</span><span>'; // phpcs:ignore
+	echo '<b>' . esc_html( $o->gk_ref ) . '</b> ' . c1904_gk_badge( $o->gk_state ?: 'confirmed' ); // phpcs:ignore
+	echo $here ? ' <b class="gk-here">Rider is at the cafe</b>' : ''; // phpcs:ignore
+	echo '<br>' . ( ! empty( $rider['name'] ) ? 'Rider ' . esc_html( $rider['name'] ) . ( ! empty( $rider['phone'] ) ? ' · <a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $rider['phone'] ) ) . '">' . esc_html( $rider['phone'] ) . '</a>' : '' ) : 'Waiting for Gokada to assign a rider' ); // phpcs:ignore
+	if ( ! empty( $o->gk_otp_pick ) && 'READY' === $o->stage ) {
+		echo '<br>Pickup code for the rider: <b class="gk-otp">' . esc_html( $o->gk_otp_pick ) . '</b>'; // phpcs:ignore
+	}
+	echo '</span></div><div class="gk-acts">'; // phpcs:ignore
+	echo '<form method="post" data-busy>' . c1904_s_nonce( 'cafe_online_gk_refresh' ) . '<input type="hidden" name="order_id" value="' . $id . '"><button class="cx-btn cx-btn--sm cx-btn--ghost">Refresh</button></form>'; // phpcs:ignore
+	if ( ! empty( $o->gk_track_pick ) ) {
+		echo '<a class="cx-btn cx-btn--sm cx-btn--ghost" href="' . esc_url( $o->gk_track_pick ) . '" target="_blank" rel="noopener">Track</a>'; // phpcs:ignore
+	}
+	if ( 'READY' === $o->stage && current_user_can( 'c1904_manage' ) ) {
+		echo '<form method="post" data-busy data-confirm="Cancel the Gokada ride only? The cafe order stays open and you can call a new rider." data-confirm-title="Cancel ride" data-confirm-ok="Cancel ride" data-tone="danger">' . c1904_s_nonce( 'cafe_online_gk_cancel' ) . '<input type="hidden" name="order_id" value="' . $id . '"><button class="cx-btn cx-btn--sm cx-btn--ghost">Cancel ride</button></form>'; // phpcs:ignore
+	}
+	if ( current_user_can( 'manage_network_options' ) ) {
+		echo '<a class="cx-btn cx-btn--sm cx-btn--ghost" href="' . esc_url( c1904_gk_dash_link( 'order', array( 'ref' => $o->gk_ref ) ) ) . '">Details</a>'; // phpcs:ignore
+	}
+	echo '</div>'; // phpcs:ignore
 }
 
-/** Staff action from the board. */
+/** A coloured pill for a Gokada state. */
+function c1904_gk_badge( $state ) {
+	$tone = array( 'confirmed' => 'wait', 'estimated' => 'wait', 'assigned' => 'go', 'in-progress' => 'go', 'successful' => 'ok', 'cancelled' => 'bad', 'suspended' => 'bad' )[ $state ] ?? 'wait';
+	return '<em class="gk-badge is-' . $tone . '">' . esc_html( str_replace( '-', ' ', $state ) ) . '</em>';
+}
+
+function c1904_gk_dash_link( $sec = '', array $args = array() ) {
+	return c1904_staff_link( 'cafe_pay', array_merge( array( 'view' => 'gokada' ), $sec ? array( 'sec' => $sec ) : array(), $args ) );
+}
+
+/** Staff actions (all named cafe_online_gk_*, routed here from cafe-online.php). */
 function c1904_gk_staff( $action, array $post, $me ) {
 	$orders = c1904_staff_link( 'cafe_orders' );
-	$r      = c1904_gk_dispatch( (int) ( $post['order_id'] ?? 0 ) );
-	c1904_redirect_with( $orders, is_wp_error( $r ) ? $r->get_error_message() : 'Gokada rider called. Pickup code ' . ( $r->gk_otp_pick ?: '(see order)' ) . '. The customer has been emailed.', is_wp_error( $r ) );
+	$id     = (int) ( $post['order_id'] ?? 0 );
+	$back   = ! empty( $post['back'] ) ? esc_url_raw( (string) $post['back'] ) : $orders;
+	if ( 0 !== strpos( $back, home_url() ) ) {
+		$back = $orders;
+	}
+	if ( 'cafe_online_gk_call' === $action ) {
+		$r = c1904_gk_dispatch( $id );
+		c1904_redirect_with( $orders, is_wp_error( $r ) ? $r->get_error_message() : 'Gokada rider booked (' . $r->gk_ref . '). Give the rider pickup code ' . ( $r->gk_otp_pick ?: '(see order)' ) . '. The customer has been emailed.', is_wp_error( $r ) );
+	}
+	if ( 'cafe_online_gk_refresh' === $action ) {
+		$r = c1904_gk_sync_order( $id );
+		c1904_redirect_with( $back, is_wp_error( $r ) ? $r->get_error_message() : 'Updated from Gokada: ' . ( $r->gk_state ?: 'no change' ) . '.', is_wp_error( $r ) );
+	}
+	if ( 'cafe_online_gk_cancel' === $action ) {
+		if ( ! current_user_can( 'c1904_manage' ) ) {
+			c1904_redirect_with( $back, 'Only a manager can cancel a Gokada ride.', true );
+		}
+		$r = c1904_gk_cancel_ride( $id );
+		c1904_redirect_with( $back, is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
+	}
+	if ( function_exists( 'c1904_gk_dash_handle' ) && current_user_can( 'manage_network_options' ) ) {
+		c1904_gk_dash_handle( $action, $post, $me ); // Dashboard actions (cafe-gokada-dash.php).
+	}
+	c1904_redirect_with( $orders, 'Unknown Gokada action.', true );
 }
 
 /* ---------- Checkout: map pin block (Leaflet 1.9.4 from unpkg with integrity hashes, tiles from OpenStreetMap) ---------- */
@@ -510,7 +810,7 @@ function c1904_gk_settings_form() {
 	$wh  = c1904_gk_webhook_key();
 	$p   = c1904_gk_pickup();
 	?>
-	<form method="post" class="cx-gwform" data-busy autocomplete="off" style="margin-top:18px">
+	<form method="post" class="cx-gwform gk-settings" data-busy autocomplete="off">
 		<?php echo c1904_s_nonce( 'cafe_gokada_save' ); // phpcs:ignore ?>
 		<div class="cx-gw">
 			<label class="cx-gw__head"><input type="checkbox" name="gk_on" value="1" <?php checked( (bool) get_site_option( 'c1904_gk_on', 0 ) ); ?>><span class="cx-gw__mark">G</span><span class="cx-gw__name">Gokada delivery<small><?php echo c1904_gk_sandbox() ? 'SANDBOX mode: nothing is charged' : 'LIVE mode: real riders, real money'; ?></small></span><em class="cafe-state<?php echo c1904_gk_on() ? ' is-on' : ''; ?>"><?php echo c1904_gk_on() ? 'On' : 'Off'; ?></em></label>
@@ -524,6 +824,7 @@ function c1904_gk_settings_form() {
 				<label class="ui-field"><span>Cafe phone riders can call</span><input type="tel" name="gk_phone" value="<?php echo esc_attr( $p['phone'] ); ?>" placeholder="08012345678"></label>
 				<label class="ui-field"><span>Markup on top of Gokada's price <small>Naira, 0 for none</small></span><input type="number" name="gk_markup" min="0" step="50" value="<?php echo esc_attr( (int) get_site_option( 'c1904_gk_markup', 0 ) ); ?>"></label>
 				<label class="ui-field"><span>Furthest delivery <small>km from the cafe</small></span><input type="number" name="gk_maxkm" min="1" max="60" value="<?php echo esc_attr( (int) get_site_option( 'c1904_gk_maxkm', 15 ) ); ?>"></label>
+				<label class="ui-field"><span>Warn when the wallet is below <small>Naira</small></span><input type="number" name="gk_low" min="0" step="500" value="<?php echo esc_attr( (int) get_site_option( 'c1904_gk_low', 5000 ) ); ?>"></label>
 				<label class="ui-field"><span>Webhook key <small>the X-Webhook-Key from Gokada</small></span><input type="password" name="gk_whkey" autocomplete="new-password" placeholder="<?php echo $wh ? 'Saved. Leave blank to keep.' : 'Paste the webhook key'; ?>"></label>
 				<?php if ( $key ) : ?><label class="ui-check"><input type="checkbox" name="gk_clear" value="1"><span>Remove the saved Gokada keys</span></label><?php endif; ?>
 				<p class="cx-hook"><span>Webhook URL</span><code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/gokada-webhook' ) ); ?></code></p>
@@ -558,6 +859,8 @@ function c1904_gk_save( array $post ) {
 	update_site_option( 'c1904_gk_pick_phone', preg_replace( '/[^0-9+ ]/', '', (string) ( $post['gk_phone'] ?? '' ) ) );
 	update_site_option( 'c1904_gk_markup', max( 0, (int) ( $post['gk_markup'] ?? 0 ) ) );
 	update_site_option( 'c1904_gk_maxkm', max( 1, min( 60, (int) ( $post['gk_maxkm'] ?? 15 ) ) ) );
+	update_site_option( 'c1904_gk_low', max( 0, (int) ( $post['gk_low'] ?? 5000 ) ) );
+	delete_site_transient( 'c1904_gk_wallet' );
 	$p     = c1904_gk_pickup();
 	$ready = '' !== c1904_gk_key() && c1904_gk_category() && '' !== $p['lat'] && '' !== $p['lng'] && '' !== c1904_gk_phone( $p['phone'] ) && '' !== $p['address'];
 	update_site_option( 'c1904_gk_on', ! empty( $post['gk_on'] ) && $ready ? 1 : 0 );
@@ -572,8 +875,10 @@ add_action(
 	'wp_enqueue_scripts',
 	function () {
 		if ( function_exists( 'c1904_is_shell_site' ) && c1904_is_shell_site() ) {
-			wp_enqueue_style( 'c1904-gk', C1904_URL . 'assets/cafe-gokada.css', array( 'c1904-co' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-gokada.css' ) );
+			wp_enqueue_style( 'c1904-gk', C1904_URL . 'assets/cafe-gokada.css', array(), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-gokada.css' ) );
 		}
 	},
 	103
 );
+
+require_once __DIR__ . '/cafe-gokada-dash.php';
