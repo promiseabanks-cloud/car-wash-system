@@ -309,6 +309,9 @@ function c1904_short_naira( $v ) {
 }
 
 function c1904_staff_screen_dashboard() {
+	if ( function_exists( 'c1904_cal_route' ) && c1904_cal_route( 'carwash' ) ) {
+		return;
+	}
 	global $wpdb;
 	$today = c1904_today();
 	$yday  = gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );

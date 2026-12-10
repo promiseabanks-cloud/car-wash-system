@@ -882,3 +882,4 @@ add_action(
 );
 
 require_once __DIR__ . '/cafe-gokada-dash.php';
+require_once __DIR__ . '/money-calendar.php';

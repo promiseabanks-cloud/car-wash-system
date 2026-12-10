@@ -90,6 +90,9 @@ function c1904_set_unit( $uid, $unit, $by ) {
 
 /** Small chip row to hop between dashboards. $current is carwash, cafe, combined or hub. */
 function c1904_unit_switcher( $current ) {
+	if ( function_exists( 'c1904_cal_switcher' ) ) {
+		return c1904_cal_switcher( $current ); // Adds the Calendar chip (money-calendar.php).
+	}
 	if ( ! c1904_multi_unit() ) {
 		return '';
 	}
@@ -173,6 +176,9 @@ function c1904_staff_screen_hub() {
 
 /** Both sides together, with the same tiles, bars and column chart as the Stats screens. */
 function c1904_staff_screen_combined() {
+	if ( function_exists( 'c1904_cal_route' ) && c1904_cal_route( 'both' ) ) {
+		return;
+	}
 	$cw = c1904_unit_figures( 'carwash' );
 	$cf = c1904_unit_figures( 'cafe' );
 	echo c1904_unit_switcher( 'combined' ); // phpcs:ignore
@@ -203,6 +209,9 @@ function c1904_staff_screen_combined() {
 
 /** Cafe dashboard: takings, last 7 days, selling today. Managers, CEO, super admin. */
 function c1904_staff_screen_cafe_dash() {
+	if ( function_exists( 'c1904_cal_route' ) && c1904_cal_route( 'cafe' ) ) {
+		return;
+	}
 	$f   = c1904_unit_figures( 'cafe' );
 	$ord = fn( $c ) => $c . ' ' . ( 1 === $c ? 'order' : 'orders' );
 	echo c1904_unit_switcher( 'cafe' ); // phpcs:ignore
