@@ -6,8 +6,6 @@
 	var form = box.closest('form'), msg = box.querySelector('[data-gk-msg]');
 	var latIn = box.querySelector('[data-gk-lat-in]'), lngIn = box.querySelector('[data-gk-lng-in]');
 	var cafe = [parseFloat(box.getAttribute('data-gk-lat')) || 6.6, parseFloat(box.getAttribute('data-gk-lng')) || 3.33];
-	var base = box.getAttribute('data-gk-base');
-	L.Icon.Default.imagePath = base + 'images/';
 	var map = L.map(box.querySelector('[data-gk-map]'), { zoomControl: true, attributionControl: true }).setView(cafe, 14);
 	L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
 	var pin = null, timer = null, seq = 0;
@@ -16,10 +14,10 @@
 		var z = form.querySelector('[data-co-zone]'); // The basket script re-reads the fee on any change.
 		if (z) z.dispatchEvent(new Event('change', { bubbles: true }));
 	}
-	function say(t, bad) { msg.textContent = t; msg.classList.toggle('is-bad', !!bad); }
+	function say(t, bad, kind) { msg.textContent = t; msg.classList.toggle('is-bad', !!bad); msg.classList.toggle('is-ok', kind === 'ok'); msg.classList.toggle('is-busy', kind === 'busy'); }
 	function quote() {
 		var my = ++seq;
-		window.C1904GK.fee = 0; renderForm(); say('Checking the delivery price…');
+		window.C1904GK.fee = 0; renderForm(); say('Checking the delivery price…', false, 'busy');
 		var ll = pin.getLatLng(), phone = (form.querySelector('[name=phone]') || {}).value || '', addr = (form.querySelector('[name=address]') || {}).value || '';
 		fetch(box.getAttribute('data-gk-endpoint'), {
 			method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -28,7 +26,7 @@
 			if (my !== seq) return;
 			if (j && j.ok) {
 				window.C1904GK.fee = j.fee; renderForm();
-				say('Delivery to this spot: ₦' + j.fee.toLocaleString('en-NG') + '. The price is checked again when you order.');
+				say('Delivery to this spot: ₦' + j.fee.toLocaleString('en-NG') + '. The price is checked again when you order.', false, 'ok');
 			} else {
 				say((j && j.message) || 'We could not price that spot. Try moving the pin.', true);
 			}
@@ -50,7 +48,7 @@
 	map.on('click', function (e) { place(e.latlng); });
 	box.querySelector('[data-gk-locate]').addEventListener('click', function () {
 		if (!navigator.geolocation) { say('Your phone would not share its location. Tap the map instead.', true); return; }
-		say('Finding you…');
+		say('Finding you…', false, 'busy');
 		navigator.geolocation.getCurrentPosition(function (p) { place(L.latLng(p.coords.latitude, p.coords.longitude), 17); },
 			function () { say('We could not get your location. Tap the map to drop the pin.', true); }, { enableHighAccuracy: true, timeout: 12000 });
 	});

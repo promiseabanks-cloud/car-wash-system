@@ -479,7 +479,7 @@ function c1904_gk_staff( $action, array $post, $me ) {
 	c1904_redirect_with( $orders, is_wp_error( $r ) ? $r->get_error_message() : 'Gokada rider called. Pickup code ' . ( $r->gk_otp_pick ?: '(see order)' ) . '. The customer has been emailed.', is_wp_error( $r ) );
 }
 
-/* ---------- Checkout: map pin block (Leaflet is bundled, tiles from OpenStreetMap) ---------- */
+/* ---------- Checkout: map pin block (Leaflet 1.9.4 from unpkg with integrity hashes, tiles from OpenStreetMap) ---------- */
 
 function c1904_gk_checkout_block() {
 	if ( ! c1904_gk_on() ) {
@@ -489,16 +489,15 @@ function c1904_gk_checkout_block() {
 	$u   = C1904_URL . 'assets/';
 	$ver = C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-gokada.js' );
 	?>
-	<div class="gk-pin" data-gk data-gk-lat="<?php echo esc_attr( $p['lat'] ); ?>" data-gk-lng="<?php echo esc_attr( $p['lng'] ); ?>" data-gk-endpoint="<?php echo esc_url( rest_url( 'c1904/v1/gokada-estimate' ) ); ?>" data-gk-base="<?php echo esc_url( $u . 'vendor/leaflet/' ); ?>">
+	<div class="gk-pin" data-gk data-gk-lat="<?php echo esc_attr( $p['lat'] ); ?>" data-gk-lng="<?php echo esc_attr( $p['lng'] ); ?>" data-gk-endpoint="<?php echo esc_url( rest_url( 'c1904/v1/gokada-estimate' ) ); ?>" >
 		<p class="gk-pin__head"><b>Pin your delivery spot</b><small>A Gokada rider uses this pin to find you.</small></p>
 		<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-gk-locate>Use my location</button>
 		<div class="gk-map" data-gk-map aria-label="Delivery map. Tap to place the pin."></div>
 		<input type="hidden" name="gk_lat" data-gk-lat-in><input type="hidden" name="gk_lng" data-gk-lng-in>
 		<p class="gk-pin__fee" data-gk-msg>Tap the map, or use your location, to see the delivery price.</p>
 	</div>
-	<link rel="stylesheet" href="<?php echo esc_url( $u . 'vendor/leaflet/leaflet.css' ); ?>">
-	<link rel="stylesheet" href="<?php echo esc_url( $u . 'cafe-gokada.css?v=' . $ver ); ?>">
-	<script src="<?php echo esc_url( $u . 'vendor/leaflet/leaflet.js' ); ?>"></script>
+	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 	<script src="<?php echo esc_url( $u . 'cafe-gokada.js?v=' . $ver ); ?>"></script>
 	<script>window.C1904GK={on:true,fee:0};</script>
 	<?php
@@ -567,3 +566,14 @@ function c1904_gk_save( array $post ) {
 	}
 	return 'Gokada settings saved.';
 }
+
+/* Styles for the order card, board and checkout (file time busts the cache). */
+add_action(
+	'wp_enqueue_scripts',
+	function () {
+		if ( function_exists( 'c1904_is_shell_site' ) && c1904_is_shell_site() ) {
+			wp_enqueue_style( 'c1904-gk', C1904_URL . 'assets/cafe-gokada.css', array( 'c1904-co' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/cafe-gokada.css' ) );
+		}
+	},
+	103
+);

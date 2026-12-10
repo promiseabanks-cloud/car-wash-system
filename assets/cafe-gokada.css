@@ -1,7 +1,16 @@
-.gk-pin{display:grid;gap:10px;margin:4px 0 12px}
-.gk-pin__head{display:grid;gap:2px;margin:0}.gk-pin__head small{color:var(--muted,#6b6b6b)}
-.gk-map{height:260px;border-radius:16px;overflow:hidden;border:1px solid rgba(0,0,0,.1);z-index:0}
-.gk-pin__fee{margin:0;font-weight:600}.gk-pin__fee.is-bad{color:#b3261e}
-.gk-card{display:grid;gap:8px;margin:10px 0}.gk-card>small{opacity:.7}
-.gk-line{margin:6px 0;font-size:.9em}
-.gk-call{display:grid;gap:4px}.gk-call small{opacity:.7}
+/* 1904 Cafe: Gokada delivery UI (checkout pin, order card, board). */
+.gk-pin{display:grid;gap:12px;margin:6px 0 14px;padding:14px;border-radius:20px;background:var(--card,#fff);border:1px solid rgba(20,18,16,.08)}
+.gk-pin__head{display:grid;gap:2px;margin:0;font-size:15px}.gk-pin__head small{color:#6b6258;font-size:13px}
+.gk-pin [data-gk-locate]{justify-self:start;display:inline-flex;align-items:center;gap:8px;border-radius:999px}
+.gk-pin [data-gk-locate]::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px rgba(255,107,74,.25)}
+.gk-map{height:280px;border-radius:16px;overflow:hidden;border:1px solid rgba(20,18,16,.1);background:#eae4d8;z-index:0}
+.gk-pin__fee{margin:0;padding:11px 14px;border-radius:14px;background:#f4efe6;font-weight:600;font-size:14.5px;display:flex;gap:8px;align-items:center}
+.gk-pin__fee::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#9a8f80}
+.gk-pin__fee.is-ok{background:#e7f6ec;color:#14532d}.gk-pin__fee.is-ok::before{background:#16a34a}
+.gk-pin__fee.is-bad{background:#fdeceb;color:#b3261e}.gk-pin__fee.is-bad::before{background:#b3261e}
+.gk-pin__fee.is-busy::before{animation:gkp 1s ease-in-out infinite}@keyframes gkp{50%{opacity:.25}}
+.gk-card{display:grid;gap:10px;margin:12px 0;padding:14px 16px;border-radius:18px;background:#fff;border:1px solid rgba(20,18,16,.08)}
+.gk-card>small{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px;color:#6b6258}
+.gk-card .co-code,.gk-card .co-now{margin:0}.gk-card .ui-btn{justify-self:start}
+.gk-line{margin:8px 0;padding:9px 12px;border-radius:12px;background:#f4efe6;font-size:13.5px;line-height:1.45}
+.gk-call{display:grid;gap:6px;margin:8px 0}.gk-call .ui-btn{justify-self:start}.gk-call small{color:#6b6258;font-size:12.5px}
