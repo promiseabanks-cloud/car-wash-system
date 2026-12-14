@@ -903,3 +903,4 @@ require_once __DIR__ . '/expense-review.php';
 require_once __DIR__ . '/cafe-flow.php';
 require_once __DIR__ . '/requisitions.php';
 require_once __DIR__ . '/finance-channels.php';
+require_once __DIR__ . '/chowdeck.php';

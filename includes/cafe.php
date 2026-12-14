@@ -381,6 +381,9 @@ function c1904_cafe_create_order( array $in, $actor ) {
 		if ( (int) $it->sold_out ) {
 			return new WP_Error( 'c1904_cafe', $it->name . ' is sold out. Remove it to continue.' );
 		}
+		if ( function_exists( 'c1904_ps_blocks' ) && '' !== ( $ps = c1904_ps_blocks( $it, $qty ) ) ) { // Pastry stock for the day (chowdeck.php).
+			return new WP_Error( 'c1904_cafe', $ps );
+		}
 		$line    = (int) $it->price * $qty;
 		$lines[] = array( 'id' => (int) $it->id, 'name' => $it->name, 'price' => (int) $it->price, 'qty' => $qty, 'line' => $line );
 		$total  += $line;

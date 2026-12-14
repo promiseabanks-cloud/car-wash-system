@@ -219,6 +219,9 @@ function c1904_co_cart( $raw ) {
 		if ( (int) $it->sold_out ) {
 			return new WP_Error( 'c1904_co', $it->name . ' is sold out right now. Please remove it.' );
 		}
+		if ( function_exists( 'c1904_ps_blocks' ) && '' !== ( $ps = c1904_ps_blocks( $it, $qty ) ) ) { // Pastry stock for the day (chowdeck.php).
+			return new WP_Error( 'c1904_co', $ps );
+		}
 		$line    = (int) $it->price * $qty;
 		$lines[] = array( 'id' => (int) $it->id, 'name' => $it->name, 'price' => (int) $it->price, 'qty' => $qty, 'line' => $line );
 		$total  += $line;

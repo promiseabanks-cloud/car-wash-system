@@ -229,6 +229,10 @@ function c1904_cafe_manage_row( $it ) {
 /* ---------- Payments (super admin) ---------- */
 
 function c1904_staff_screen_cafe_pay() {
+	if ( 'chowdeck' === ( $_GET['view'] ?? '' ) && function_exists( 'c1904_cd_dashboard' ) ) { // phpcs:ignore
+		c1904_cd_dashboard(); // Chowdeck link (chowdeck.php).
+		return;
+	}
 	if ( 'gokada' === ( $_GET['view'] ?? '' ) && function_exists( 'c1904_gk_dashboard' ) ) { // phpcs:ignore
 		c1904_gk_dashboard(); // Gokada delivery dashboard (cafe-gokada-dash.php).
 		return;
