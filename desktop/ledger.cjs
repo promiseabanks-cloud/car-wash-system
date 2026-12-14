@@ -14,7 +14,9 @@ function totals(items, rates) {
   return { subtotal, vat, consumption, rounding: tax * 100 - vat - consumption, total: subtotal + tax };
 }
 
-function orderFromCatalog(catalog, cart, guest, now = Date.now()) {
+const METHODS = { CASH: 'Cash', POS: 'POS', TRANSFER: 'Transfer' };
+function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH') {
+  if (!Object.hasOwn(METHODS, method)) throw Error('Choose Cash, POS or Transfer.');
   if (!catalog || now < catalog.issued || now >= catalog.expires) throw Error('Open the online Counter to renew offline access.');
   if (!cart || Array.isArray(cart) || typeof cart !== 'object') throw Error('Choose items first.');
   const entries = Object.entries(cart);
@@ -29,8 +31,8 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now()) {
   const key = 'Q' + randomUUID().replaceAll('-', '');
   const name = String(guest ?? '').trim().slice(0, 28);
   return {
-    key, lines, money, name, by: catalog.name, rates: catalog.rates,
-    packet: { key, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,
+    key, method, lines, money, name, by: catalog.name, rates: catalog.rates,
+    packet: { key, method, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,
       items: Object.fromEntries(lines.map(i => [i.id, [i.name, i.price]])),
       take: {}, waiter: '', served: '', total: money.total,
       tax14: catalog.rates.some(Boolean), rates16: catalog.rates },
@@ -63,7 +65,7 @@ class Ledger {
   }
   saveSale(intent, uid, order, quoted) {
     if (!/^[a-f\d-]{36}$/i.test(intent)) throw Error('Invalid payment attempt.');
-    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted])).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted, order.method])).digest('hex');
     const prior = this.db.prepare('SELECT uid,payload,request_hash FROM sales WHERE intent=?').get(intent);
     if (prior) {
       if (prior.uid !== uid || prior.request_hash !== hash) throw Error('Payment attempt already used.');
@@ -121,4 +123,4 @@ async function reconcile(ledger, uid, submit) {
   return ledger.summary(uid);
 }
 
-module.exports = { Ledger, orderFromCatalog, totals, reconcile };
+module.exports = { METHODS, Ledger, orderFromCatalog, totals, reconcile };

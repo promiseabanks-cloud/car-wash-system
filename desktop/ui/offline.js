@@ -34,10 +34,10 @@ function sanitizeForm(html) {
   form.querySelector('[data-cafe-screen-chip]')?.remove();
   form.querySelector('[name=note]')?.closest('label')?.remove();
   for (const control of form.querySelectorAll('[name=payment_method]')) {
-    if (control.value !== 'CASH') control.closest('label').hidden = control.disabled = true;
+    if (!['CASH','POS','TRANSFER'].includes(control.value)) control.closest('label').hidden = control.disabled = true;
   }
   const status = form.querySelector('.cafe-mine');
-  if (status) status.textContent = catalog.name + ' · Offline cash sales';
+  if (status) status.textContent = catalog.name + ' · Offline';
   return document.importNode(form, true);
 }
 
@@ -63,9 +63,9 @@ async function printReceipt() {
 
 window.desktopTotal = quote;
 window.C1904UI = { dialog: async data => window.confirm(data.text) };
-window.desktopCommit = async (cart, name, total) => {
+window.desktopCommit = async (cart, name, total, method) => {
   try {
-    last = await window.CounterLocal.save({ intent, cart, name, quote: total });
+    last = await window.CounterLocal.save({ intent, cart, name, quote: total, method });
   } catch (error) { state.textContent = error.message; return false; }
   intent = crypto.randomUUID();
   retryPrint.hidden = false;
@@ -85,7 +85,7 @@ window.CounterLocal.catalog().then(data => {
   script.src = 'generated/counter.js';
   script.onerror = () => { state.textContent = 'Counter assets missing. Rebuild the app from 1904 Core.'; };
   document.body.append(script);
-  state.textContent = 'Offline · Cash only · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
+  state.textContent = 'Offline · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
 }).catch(error => { state.textContent = error.message; });
 
 const panel = document.getElementById('statspanel');

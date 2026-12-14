@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } =
 const path = require('node:path');
 const { readFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
+const { METHODS, Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
 
 const origin = 'https://admin.1904solutions.com';
 const counter = origin + '/?tab=cafe';
@@ -101,7 +101,7 @@ async function print(order) {
       const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
         '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + '</p><hr>' +
         rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
-        '<hr><b>Cash · ' + money(order.money.total) + '</b>';
+        '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
       await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
       await new Promise((resolve, reject) => printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
         (ok, reason) => ok ? resolve() : reject(Error(reason || 'Windows could not queue this copy.'))));
@@ -153,9 +153,9 @@ app.whenReady().then(() => {
     if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
   });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
-  ipcMain.handle('counter:save', (event, { intent, cart, name, quote }) => {
+  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method }) => {
     owner(event, localUrl); const c = catalogForOffline();
-    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name), quote);
+    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method), quote);
   });
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);

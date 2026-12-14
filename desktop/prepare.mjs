@@ -18,7 +18,7 @@ edit('if (okToSend) { clearTimeout(pushT);store.clear();return; }', `if (okToSen
       if (form.dataset.saving) return;
       form.dataset.saving = 'true';
       charge.disabled = true;
-      window.desktopCommit(cart, nameField.value, sum().t).then(function(saved) {
+      window.desktopCommit(cart, nameField.value, sum().t, (form.querySelector('[name=payment_method]:checked') || {}).value).then(function(saved) {
         if (saved) { cart = {}; resetGuest(); paint(); closeSheet(); }
       }).finally(function() { delete form.dataset.saving; okToSend = false; gate(); });
       return;

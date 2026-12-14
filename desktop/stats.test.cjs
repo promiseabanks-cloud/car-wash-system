@@ -10,3 +10,9 @@ test('today lists sales with sync status', () => {
   assert.equal(l.today(1, now)[0].status, 'synced');
   assert.equal(l.today(1, now + 2 * 86400000).length, 0);
 });
+test('method is recorded and validated', () => {
+  const { orderFromCatalog: f } = require('./ledger.cjs'); const now = Date.now();
+  const cat = { uid: 1, name: 'A', menu: { 5: ['Tea', 500] }, rates: [0, 0], issued: now - 1000, expires: now + 1e6 };
+  assert.equal(f(cat, { 5: 1 }, '', now, 'POS').packet.method, 'POS');
+  assert.throws(() => f(cat, { 5: 1 }, '', now, 'WALLET'));
+});

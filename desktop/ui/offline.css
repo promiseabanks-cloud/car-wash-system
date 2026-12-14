@@ -1,7 +1,10 @@
 body{margin:0;background:var(--bg,#f6f5ef);color:var(--ink,#152d24);font:15px system-ui}
-.desktop-status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid #dce5dc;background:#fff}
+.desktop-status{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:4px 16px;border-bottom:1px solid #dce5dc;background:#fff;font-size:12px}
+.desktop-status .ui-btn{min-height:0;padding:3px 10px;font-size:12px}
+.desktop-status span{min-width:120px;color:#8a5a00;font-weight:600}
+.desktop-status span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#e08a00;margin-right:6px}
 .desktop-status span{flex:1;min-width:220px}
 #counter{padding:16px 24px;width:100%;margin-inline:0}
-#counter [hidden]{display:none!important}
+#counter [hidden]:not([data-cafe-sheet]){display:none!important}
 #statspanel{margin:8px 16px;padding:12px;border:1px solid #ccc;border-radius:8px;max-height:30vh;overflow:auto;font-size:14px}
 #statspanel[hidden]{display:none}
