@@ -14,3 +14,6 @@
 
 ## 2026-12-14 modules moved into the plugin
 31 sandbox files copied byte-identical to `includes/modules/`, loaded by `includes/modules.php` (required at the end of `cafe-gokada.php`). Sandbox copies disabled with Novamira's marker files (`.<file>.disabled`); remove the markers and `includes/modules.php`'s require to roll back. Kill switch: `wp-content/1904-modules.off`.
+
+## 2026-12-14 takeout pack fee
+One flat fee per counter takeout order (default 700 naira, site option `c1904_takeout_fee`, editable under Settings > Cafe counter; 0 = off; `c1904_takeout_since` = start time). Stored as an order line id 0 "Takeout pack fee". Code: `includes/takeout-fee.php`; hooks in `cafe.php` (`c1904_cafe_create_order`), `assets/cafe.js` (`sum()`), `modules/z-tax.php` (`t14_counter`), `modules/offline.php` (`oc19_save`, quick cash; a queued sale made before the change still syncs without the fee), `modules/edit-order.php` (fee kept out of the editable lines and recomputed on edit; orders older than the fee start never gain it). Website orders have no takeout choice and carry no fee. Live backup `1904-backups/takeout-20261214222450`. Tested on live with rolled-back dummy orders.
