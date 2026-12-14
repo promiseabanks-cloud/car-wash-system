@@ -49,5 +49,7 @@ if (location.href === online) {
     save: value => ipcRenderer.invoke('counter:save', value),
     print: key => ipcRenderer.invoke('counter:print', key),
     online: () => ipcRenderer.invoke('counter:online'),
+    stats: () => ipcRenderer.invoke('counter:stats'),
+    onConnection: fn => ipcRenderer.on('counter:connection', (_e, up) => fn(!!up)),
   });
 }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } = require('electron');
 const path = require('node:path');
 const { readFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -10,7 +10,7 @@ const local = path.join(__dirname, 'ui', 'counter.html');
 const localUrl = pathToFileURL(local).href;
 const printUrl = pathToFileURL(path.join(__dirname, 'ui', 'receipt.html')).href;
 const partition = 'persist:1904-counter';
-let window, ledger, authorization, syncJob, printer = '', timing, cache, photoJob;
+let autoOffline = false, down = 0, window, ledger, authorization, syncJob, printer = '', timing, cache, photoJob;
 const desktopCSS = readFileSync(path.join(__dirname, 'ui', 'desktop.css'), 'utf8');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -108,6 +108,27 @@ async function print(order) {
     } finally { if (!printing.isDestroyed()) printing.close(); }
   }
 }
+// An online page that loses the internet leaves every click waiting on the network, so the
+// window looks frozen. Probe the site and move to the local Counter as soon as it is unreachable.
+async function probe() {
+  try {
+    await net.fetch(origin + '/?ping=1', { method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+    return true;
+  } catch { return false; }
+}
+async function watchConnection() {
+  const up = await probe();
+  if (!window || window.isDestroyed()) return;
+  const onlinePage = window.webContents.getURL().startsWith(origin + '/');
+  if (!up) {
+    down++;
+    if (down >= 2 && onlinePage) { autoOffline = true; void window.loadFile(local); }
+  } else {
+    const was = down >= 2; down = 0;
+    if (was && !onlinePage) window.webContents.send('counter:connection', true);
+    if (was && autoOffline && !onlinePage) autoOffline = false;
+  }
+}
 function catalogForOffline() {
   const c = cache;
   if (!c || Date.now() < c.issued || Date.now() >= c.expires) throw Error('Open the online Counter to renew offline access.');
@@ -140,6 +161,11 @@ app.whenReady().then(() => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
     if (!order) throw Error('Receipt unavailable.');
     await print(order);
+  });
+  ipcMain.handle('counter:stats', event => {
+    owner(event, localUrl); const c = catalogForOffline(); const list = ledger.today(c.uid);
+    return { list, count: list.length, total: list.reduce((n, o) => n + o.total, 0),
+      unsynced: list.filter(o => o.status === 'unsynced').length, review: list.filter(o => o.status === 'review').length };
   });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
@@ -177,6 +203,7 @@ app.whenReady().then(() => {
     { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },
   ] }]));
   void window.loadURL(counter);
+  setInterval(() => { void watchConnection(); }, 5000).unref();
   const timer = setInterval(() => { void sync(); }, 30000);
   timer.unref();
 }).catch(error => { dialog.showErrorBox('1904 Desktop', error.message); app.quit(); });

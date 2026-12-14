@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - '.github/workflows/1904-desktop-selfsigned.yml'
+      - 'desktop/**'
 permissions:
   contents: read
 jobs:

@@ -3,3 +3,5 @@ body{margin:0;background:var(--bg,#f6f5ef);color:var(--ink,#152d24);font:15px sy
 .desktop-status span{flex:1;min-width:220px}
 #counter{padding:16px 24px;width:100%;margin-inline:0}
 #counter [hidden]{display:none!important}
+#statspanel{margin:8px 16px;padding:12px;border:1px solid #ccc;border-radius:8px;max-height:30vh;overflow:auto;font-size:14px}
+#statspanel[hidden]{display:none}

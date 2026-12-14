@@ -87,3 +87,27 @@ window.CounterLocal.catalog().then(data => {
   document.body.append(script);
   state.textContent = 'Offline · Cash only · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
 }).catch(error => { state.textContent = error.message; });
+
+const panel = document.getElementById('statspanel');
+const naira = n => '₦' + n.toLocaleString('en-NG');
+document.getElementById('stats').onclick = async () => {
+  if (!panel.hidden) { panel.hidden = true; return; }
+  try {
+    const d = await window.CounterLocal.stats();
+    const head = document.createElement('p');
+    head.textContent = 'Today on this PC: ' + d.count + ' orders · ' + naira(d.total) + ' · ' + d.unsynced + ' not yet synced' + (d.review ? ' · ' + d.review + ' need review' : '');
+    const rows = d.list.map(o => {
+      const r = document.createElement('div');
+      r.textContent = new Date(o.at * 1000).toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }) +
+        ' · ' + o.key.slice(-6) + ' · ' + naira(o.total) + ' · ' + (o.status === 'synced' ? 'synced' : o.status === 'review' ? 'needs review' : 'NOT SYNCED');
+      return r;
+    });
+    panel.replaceChildren(head, ...rows);
+    panel.hidden = false;
+  } catch (error) { state.textContent = error.message; }
+};
+window.CounterLocal.onConnection(up => {
+  if (!up) return;
+  state.textContent = 'Internet is back. Press "Open online Counter" when the cart is empty to sync your sales.';
+  document.getElementById('online').classList.add('ui-btn--primary');
+});

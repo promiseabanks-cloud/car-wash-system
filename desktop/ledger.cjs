@@ -90,6 +90,13 @@ class Ledger {
     const row = this.db.prepare('SELECT payload FROM sales WHERE uid=? ORDER BY rowid DESC LIMIT 1').get(uid);
     return row ? this.codec.open(row.payload) : null;
   }
+  today(uid, now = Date.now()) {
+    const start = Math.floor((now + 3600000) / 86400000) * 86400000 - 3600000; // Lagos day, UTC+1
+    return this.db.prepare('SELECT payload,remote_id,review FROM sales WHERE uid=? ORDER BY rowid DESC').all(uid)
+      .map(r => { const o = this.codec.open(r.payload); return { key: o.key, at: o.packet.at, total: o.money.total, by: o.by,
+        status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced' }; })
+      .filter(o => o.at * 1000 >= start);
+  }
   complete(key, remoteId) {
     if (!Number.isSafeInteger(remoteId) || remoteId < 1) throw Error('Invalid server receipt.');
     this.db.prepare('UPDATE sales SET remote_id=?, review=NULL WHERE sale_key=? AND remote_id IS NULL').run(remoteId, key);
