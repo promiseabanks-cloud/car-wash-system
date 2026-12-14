@@ -1,5 +1,5 @@
 @media screen {
-  .ui-installbar, .ui-install, .cpwa, [data-install-gate], [data-pwa-install],
+  .ui-installbar, .ui-install, #cpwa, .cpwa, [data-install-gate], [data-pwa-install],
   [data-install-go], [data-install-manual], [data-pwa-note], [data-desktop-install-removed] {
     display: none !important;
   }
