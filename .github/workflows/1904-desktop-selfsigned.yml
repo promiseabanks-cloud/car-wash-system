@@ -3,6 +3,9 @@ name: 1904 Desktop self-signed internal build
 # The public .cer is published beside the installer; the owner trusts it once on their PC.
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/1904-desktop-selfsigned.yml'
 permissions:
   contents: read
 jobs:
