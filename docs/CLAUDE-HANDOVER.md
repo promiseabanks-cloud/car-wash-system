@@ -39,7 +39,7 @@ The live theme folder is `wp-content/themes/1904`. The website repository histor
 | Car Wash and washer payroll | `includes/washes.php`, `includes/wash-edit.php`, `includes/washers.php` |
 | WordPress table and data shapes | `includes/db.php` and per-feature schema setup |
 | Theme homepage, Café and styling | Website repository under `theme/1904-solutions/` |
-| Live feature overrides | App repository `deployment/wp-content/novamira-sandbox/` |
+| Feature modules (formerly the Novamira sandbox, moved into the plugin 2026-12-14) | App repository `includes/modules/`, see `docs/MODULES.md` and `docs/FOR-CODEX.md` |
 
 Look at both the core and overrides. Checkout, receipt, service worker, date and navigation behaviour may be modified by hooks even when the core file remains unchanged. Some overrides match script text or guard a template by hash. When updating the base plugin, recheck the hook priority, anchor and fallback behaviour. Keep real dates in Lagos time, verify role and department permissions on the server, and preserve the transaction's original prices, tax and audit information.
 

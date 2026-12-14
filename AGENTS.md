@@ -7,3 +7,5 @@ Read the 1904 handover before changing production. This project uses two private
 - Record changes to settings, services, database schema or operational data in the handover or a dated deployment note. Do not put secrets, personal information or raw database exports in Git.
 - Verify the normal user path, permissions, and deployed file or version after making a live change. Keep a rollback path.
 - Keep the handover current and link any related change in the other repository.
+
+Feature modules live in `includes/modules/` (see `docs/MODULES.md`); do not add PHP to `wp-content/novamira-sandbox/`. Read `docs/FOR-CODEX.md` before writing code.

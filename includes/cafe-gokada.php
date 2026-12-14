@@ -905,3 +905,4 @@ require_once __DIR__ . '/requisitions.php';
 require_once __DIR__ . '/finance-channels.php';
 require_once __DIR__ . '/chowdeck.php';
 require_once __DIR__ . '/settings-hub.php';
+require_once __DIR__ . '/modules.php';
