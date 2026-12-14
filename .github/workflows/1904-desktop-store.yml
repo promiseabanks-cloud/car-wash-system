@@ -1,0 +1,46 @@
+name: 1904 Desktop Store package
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: Partner Center Package Identity Name
+        required: false
+      publisher:
+        description: Partner Center Package Identity Publisher
+        required: false
+      publisher_display_name:
+        description: Partner Center Publisher display name
+        required: false
+  push:
+    paths:
+      - 'desktop/store/**'
+      - '.github/workflows/1904-desktop-store.yml'
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Build and verify unsigned MSIX
+        shell: pwsh
+        run: ./store/pack.ps1
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          STORE_IDENTITY_NAME: ${{ inputs.identity_name || vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ inputs.publisher || vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ inputs.publisher_display_name || vars.STORE_PUBLISHER_DISPLAY_NAME }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 1904-desktop-msix
+          path: desktop/dist/store/*
+          if-no-files-found: error
