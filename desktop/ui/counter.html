@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1904 Counter</title>
+<link rel="stylesheet" href="generated/app.css"><link rel="stylesheet" href="generated/cafe-app.css"><link rel="stylesheet" href="generated/cafe.css"><link rel="stylesheet" href="offline.css">
+</head><body class="ui ui--staff ui--cafe">
+<header class="desktop-status" aria-label="Offline Counter status">
+  <strong>1904 Café</strong><span id="state" role="status">Opening offline Counter…</span>
+  <button class="ui-btn ui-btn--sm" id="print" type="button" hidden>Print last receipt</button>
+  <button class="ui-btn ui-btn--sm" id="online" type="button">Open online Counter</button>
+</header>
+<main class="ui-main" id="counter"></main>
+<script src="offline.js"></script>
+</body></html>
