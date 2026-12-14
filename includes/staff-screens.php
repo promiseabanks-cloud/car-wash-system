@@ -464,9 +464,15 @@ function c1904_staff_customer_list() {
 }
 
 function c1904_staff_screen_more() {
+	if ( function_exists( 'c1904_hub_route' ) && c1904_hub_route() ) {
+		return; // Settings hub (settings-hub.php).
+	}
 	$u = wp_get_current_user();
 	c1904_profile_head( $u, c1904_role_label( $u ) . ' · ' . $u->user_email );
 	echo '<nav class="ui-menu">';
+	if ( function_exists( 'c1904_hub_more_link' ) ) {
+		echo c1904_hub_more_link(); // phpcs:ignore
+	}
 	if ( current_user_can( 'c1904_ceo' ) ) {
 		$open = c1904_concern_counts( $u->ID );
 		$new  = (int) $open['NEW'];

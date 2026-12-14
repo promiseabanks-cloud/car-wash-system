@@ -8,6 +8,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 $s     = c1904_shell();
 $staff = $s['staff'];
 $bare  = empty( $s['nav'] );
+$hub   = ( $staff && ! $bare && function_exists( 'c1904_hub_nav' ) ) ? c1904_hub_nav() : null; // Settings item in the sidebar (settings-hub.php).
+if ( $hub ) {
+	$ins = array();
+	foreach ( $s['nav'] as $nk => $nv ) {
+		if ( 'more' === $nk ) {
+			$ins['hub_settings'] = $hub;
+		}
+		$ins[ $nk ] = $nv;
+	}
+	if ( ! isset( $ins['hub_settings'] ) ) {
+		$ins['hub_settings'] = $hub;
+	}
+	$s['nav'] = $ins;
+	if ( $hub[3] ) {
+		$s['title'] = 'Settings';
+	}
+}
 $side  = $staff ? '' : ( $s['side'] ?? '' );
 ob_start();
 call_user_func( $s['render'] );
@@ -88,11 +105,12 @@ $body = ob_get_clean();
 		</aside>
 	<?php endif; ?>
 	<?php if ( ! $bare ) : ?>
-		<nav class="ui-tabbar ui-tabbar--n<?php echo (int) count( $s['nav'] ); ?>" aria-label="Main">
+		<nav class="ui-tabbar ui-tabbar--n<?php echo (int) count( $s['nav'] ) - ( $hub ? 1 : 0 ); ?>" aria-label="Main">
+			<?php if ( $hub ) : ?><style>@media(max-width:899px){.ui-tabbar__item[href*="view=settings"]{display:none}}</style><?php endif; ?>
 			<a class="ui-tabbar__brand" href="<?php echo esc_url( home_url( '/' ) ); ?>"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="36" height="36"><span><?php echo esc_html( $staff ? '1904 Staff' : c1904_side_name( $side ) ); ?></span></a>
 			<?php foreach ( $s['nav'] as $k => $n ) : ?>
 				<?php
-				$on   = isset( $n[3] ) ? (bool) $n[3] : ( $k === $s['tab'] && ! ( 'expenses' === $k && function_exists( 'c1904_rq_stock_on' ) && c1904_rq_stock_on() ) );
+				$on   = isset( $n[3] ) ? (bool) $n[3] : ( $k === $s['tab'] && ! ( 'expenses' === $k && function_exists( 'c1904_rq_stock_on' ) && c1904_rq_stock_on() ) && ! ( 'more' === $k && $hub && $hub[3] ) );
 				$href = ! empty( $n[2] ) ? $n[2] : ( $staff ? c1904_staff_link( $k ) : c1904_app_link( $k ) );
 				?>
 				<a class="ui-tabbar__item <?php echo $on ? 'is-active' : ''; ?> <?php echo ( $staff && 'log' === $k ) ? 'is-primary' : ''; ?>" href="<?php echo esc_url( $href ); ?>" <?php echo $on ? 'aria-current="page"' : ''; ?>>

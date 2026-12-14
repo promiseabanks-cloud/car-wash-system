@@ -6,3 +6,8 @@
 - Webhook: `/wp-json/c1904/v1/chowdeck`, checks `x-chowdeck-signature`; logs events only, no order import yet.
 - Pastry stock = batches recorded on the kitchen form (options `k1904_batch_<day>_*`) minus paid sales; resets each day; once switched on, sold-out follows it on the site, counter and Chowdeck.
 - Backup: `wp-content/1904-backups/chowdeck-a-20261214214007`.
+
+## 2026-12-14 Settings hub (Claude)
+- New `includes/settings-hub.php` (live 53ae587f) and `assets/settings-hub.css`. Screen `?tab=more&view=settings`, for super admin and managers; cards appear only for what the person may open (prices, staff, cafe, card payments, Gokada, Chowdeck, finance, Codex's finance staff/tax pages, HR, receipt printers, profile).
+- Hooks: `templates/shell.php` adds a Settings item before More in the sidebar (hidden in the phone tab bar), `includes/staff-screens.php` routes the hub and puts a Settings link at the top of More, `includes/ui.php` has a `settings` icon, `cafe-gokada.php` requires the hub.
+- Backup: `wp-content/1904-backups/settings-hub-20261214214800`.
