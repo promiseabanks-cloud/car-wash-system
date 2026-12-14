@@ -21,10 +21,10 @@
     body .ui:not(.ui--bare) .ui-main, body.ui:not(.ui--bare) .ui-main, body .cx-main {
       padding-inline: clamp(16px, 2vw, 32px);
     }
-    #cafe-form { width: 100%; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(330px, 30%); }
-    #cafe-form .cafe-cats { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-    #cafe-form .cafe-cats .ui-chip { flex: 0 0 auto; width: auto; }
-    #cafe-form .cafe-grid { grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)); }
+    #cafe-form { width: 100% !important; max-width: none !important; grid-template-columns: minmax(0, 1fr) minmax(330px, 30%) !important; }
+    #cafe-form .cafe-cats { flex-direction: row !important; flex-wrap: wrap !important; gap: 8px !important; }
+    #cafe-form .cafe-cats .ui-chip { flex: 0 0 auto !important; width: auto !important; }
+    #cafe-form .cafe-grid { grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)) !important; }
     body:not(.ui) > main { width: auto !important; max-width: none !important; }
   }
 }
