@@ -7,6 +7,10 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({ show: false, useContentSize: true, width: 1600, height: 900,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
   try {
+    window.webContents.debugger.attach('1.3');
+    await window.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: 1600, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
     const fixture = `<!doctype html><meta charset="utf-8">
       <style>body{margin:0}.ui-main{margin-left:230px;padding:20px}.ui-main>*{max-width:900px}
       #cafe-form{display:grid;grid-template-columns:1fr 380px}.cafe-grid{display:grid}
