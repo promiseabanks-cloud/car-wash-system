@@ -486,8 +486,10 @@
   function sum() {
     var n = 0, t = 0;
     Object.keys(cart).forEach(function (id) { n += cart[id]; t += cart[id] * meta[id].price; });
+    if (window.c1904TakeoutFee) t += window.c1904TakeoutFee(form) || 0; // One takeout pack fee per order (takeout-fee.php).
     return { n: n, t: t };
   }
+  form.addEventListener('c1904-takeout', function () { paint(); });
   function method() { var r = $('input[name=payment_method]:checked', form); return r ? r.value : ''; }
 
   function paint() {

@@ -392,6 +392,12 @@ function c1904_cafe_create_order( array $in, $actor ) {
 	if ( ! $lines ) {
 		return new WP_Error( 'c1904_cafe', 'Tap some items to start the order first.' );
 	}
+	// One flat takeout pack fee per order when any line is takeout (takeout-fee.php).
+	$fee = function_exists( 'c1904_takeout_fee_for' ) ? c1904_takeout_fee_for( $in['takeout'] ?? array(), $cart ) : 0;
+	if ( $fee ) {
+		$lines[] = c1904_takeout_line( $fee );
+		$total  += $fee;
+	}
 
 	$customer_id = (int) ( $in['customer_id'] ?? 0 );
 	$cust        = $customer_id ? get_userdata( $customer_id ) : null;

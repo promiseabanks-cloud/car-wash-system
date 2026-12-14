@@ -30,6 +30,8 @@ function oc19_save($s,$t,$options){
  if(!in_array($rates,[[75,50],[75,0],[0,50]],true))return false;
  $total=t14_calc($lines,false,$rates);
  }
+ $fee=function_exists('c1904_takeout_fee_for')?c1904_takeout_fee_for($take,$s['cart']):0;
+ if($fee&&$total+$fee===$s['total']){$lines[]=c1904_takeout_line($fee);$total+=$fee;}
  if($total!==$s['total']||!$total||($w&&!isset($pack['staff'][$w]))||!isset(c1904_payment_methods()['CASH']))return false;
  if(false===$wpdb->query('START TRANSACTION'))return false;
  try{
@@ -55,7 +57,7 @@ add_action('template_redirect',function(){
  $id=oc19_save($s,c1904_table('cafe_orders'),$wpdb->options);if($id)do_action('kb19_quick',$id);
  wp_send_json(['id'=>$id],$id?200:409);
 },-99);
-function oc19_script(){return str_replace('__LIVE14__',tx16_js(),<<<'OCJS'
+function oc19_script(){return str_replace(['__LIVE14__','__FEE19__'],[tx16_js(),'const FEE19='.(function_exists('c1904_takeout_fee')?(int)c1904_takeout_fee():0).';'],<<<'OCJS'
 (()=>{
 const auth=JSON.parse(sessionStorage.oc19||'null'), root=document.getElementById('oc19'), link=document.getElementById('ocLink');
 if(!auth||auth.end<Date.now())return;
@@ -122,6 +124,7 @@ if((name+' '+cat).toLowerCase().includes($('search').value.toLowerCase()))button
 }}
 function change(id,n){let q=Math.min(99,(current.cart[id]||0)+n);if(q)current.cart[id]=q;else delete current.cart[id];current.take[id]=Math.min(q,current.take[id]||0);draw()}
 __LIVE14__
+__FEE19__
 const live14=tx16rates.some(Boolean);
 function tax14(cart,get){let b=0;for(const [id,q] of Object.entries(cart)){const i=get(id);if(i&&![12,64].includes(+id)&&!/^bottled\s+water\b/i.test(i[0]))b+=i[1]*q}return b}
 function desc14(b,r){return tx16(b,r).text}
@@ -133,6 +136,7 @@ el.textContent=q+' × '+(item?item[0]+' · '+money(item[1]*q):'Unavailable · re
 button(el,'−',()=>change(id,-1));button(el,'+',()=>change(id,1));button(el,current.take[id]?current.take[id]+' takeout':'Eat in',()=>{current.take[id]=((current.take[id]||0)+1)%(q+1);draw()})
 }
 if(live14&&total){let b=tax14(current.cart,id=>pack.menu[id]);total+=tx16(b).add;let p=document.createElement('small');p.textContent=desc14(b);c.append(p)}
+if(total&&FEE19&&Object.keys(current.cart).some(i=>current.take[i]>0)){total+=FEE19;let p=document.createElement('small');p.textContent='Takeout pack fee '+money(FEE19);c.append(p)}
 $('pay').disabled=!total;$('pay').textContent='Cash received · '+money(total);return total
 }
 function remove(){orders=orders.filter(o=>o!==current);if(!orders.length)orders.push(blank());current=orders[0];draw()}

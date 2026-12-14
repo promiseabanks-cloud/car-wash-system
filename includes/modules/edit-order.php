@@ -12,7 +12,10 @@ function oc1904_names($id){
     return ['cafe1904_waiter_order_'.$id,'dining1904_'.$id,'oc1904_log_'.$id,'oc1904_rev_'.$id];
 }
 function oc1904_state($o,$wait,$take){
-    return ['items'=>c1904_cafe_lines($o),'amount'=>(int)$o->amount,'customer_name'=>$o->customer_name,'note'=>$o->note,'payment'=>$o->payment_method,'waiter'=>$wait,'take'=>$take];
+    $all=c1904_cafe_lines($o);$fee=0;
+    foreach($all as $l)if(function_exists('c1904_takeout_is_fee')&&c1904_takeout_is_fee($l))$fee+=(int)$l['line'];
+    $all=array_values(array_filter($all,fn($l)=>!(function_exists('c1904_takeout_is_fee')&&c1904_takeout_is_fee($l))));
+    return ['items'=>$all,'fee'=>$fee,'amount'=>(int)$o->amount,'customer_name'=>$o->customer_name,'note'=>$o->note,'payment'=>$o->payment_method,'waiter'=>$wait,'take'=>$take];
 }
 function oc1904_token($id,$state,$rev){
     return 'oc1904_'.$id.'_'.hash('sha256',wp_json_encode([$state,$rev]));
@@ -70,6 +73,8 @@ function oc1904_save($id,$p){
             }elseif(isset($take[$key])||!isset($original[$key]))return false;
         }
         if(isset($before['items'][0]['tax14']))$amount=t14_calc($items,false,$before['items'][0]['tax14']['rates']);
+        $fee=(function_exists('c1904_takeout_fee_for')&&c1904_takeout_applies($o)&&c1904_takeout_any($dine,array_column($items,'qty','id')))?((int)$before['fee']?:c1904_takeout_fee()):0;
+        if($fee){$items[]=c1904_takeout_line($fee);$amount+=$fee;}
         if(!$count||$amount<1||(string)$amount!==(string)$p['total']||($amount!==(int)$o->amount && empty($p['settled'])))return false;
         $who=sanitize_key($p['server']);
         if($who!==($wait['id']??'')){
@@ -158,14 +163,14 @@ function oc1904_editor($o){
         const orig=<?=(int)$o->amount?>,money=n=>'₦'+n.toLocaleString('en-NG'),rows=new Map(),save=f.querySelector('button[type=submit]');
         <?=tx16_js()?>
         function update(){
-            let total=0,base14=0;
+            let total=0,base14=0,anyOut=false;
             for(const r of rows.values()){
-                const n=Number(r.qty.value);r.out.max=n;
+                const n=Number(r.qty.value);r.out.max=n;if(n>0&&Number(r.out.value)>0)anyOut=true;
                 if(Number(r.out.value)>n)r.out.value=n;
                 if(![12,64].includes(+r.id)&&!/^bottled\s+water\b/i.test(r.name))base14+=n*r.price;
                 total+=n*r.price;r.label.textContent=r.name+' · '+money(n*r.price);
             }
-            if(<?=isset($before['items'][0]['tax14'])?'true':'false'?>)total+=tx16(base14,<?=wp_json_encode($before['items'][0]['tax14']['rates']??[0,0])?>).add;const diff=total-orig;
+            if(<?=isset($before['items'][0]['tax14'])?'true':'false'?>)total+=tx16(base14,<?=wp_json_encode($before['items'][0]['tax14']['rates']??[0,0])?>).add;if(anyOut)total+=<?=(function_exists('c1904_takeout_applies')&&c1904_takeout_applies($o))?(int)($before['fee']?:c1904_takeout_fee()):0?>;const diff=total-orig;
             document.getElementById('oc-total').textContent=money(orig)+' → '+money(total)+(diff?' · '+money(Math.abs(diff))+(diff>0?' more':' less'):'');
             f.elements.total.value=total;
             f.elements.settled.checked=false;f.elements.settled.required=!!diff;

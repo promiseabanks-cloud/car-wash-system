@@ -184,6 +184,8 @@ function t14_counter( array $in, $actor ) {
 	}
 
 	$total=t14_calc($lines);
+ $fee=function_exists('c1904_takeout_fee_for')?c1904_takeout_fee_for($in['takeout']??[],$cart):0;
+ if($fee){$lines[]=c1904_takeout_line($fee);$total+=$fee;}
  if((string)$total!==($in['t14_due']??''))return new WP_Error('tax14','Prices or tax changed. Reopen the counter and confirm the total.');
  $customer_id = (int) ( $in['customer_id'] ?? 0 );
 	$cust        = $customer_id ? get_userdata( $customer_id ) : null;

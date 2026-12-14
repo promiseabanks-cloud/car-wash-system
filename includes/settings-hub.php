@@ -128,5 +128,8 @@ function c1904_hub_route() {
 		}
 		echo '</div></section>';
 	}
+	if ( function_exists( 'c1904_takeout_form' ) ) {
+		c1904_takeout_form();
+	}
 	return true;
 }
