@@ -32,6 +32,7 @@ function sanitizeForm(html) {
     }
   }
   form.querySelector('[data-cafe-screen-chip]')?.remove();
+  form.querySelector('[name=note]')?.closest('label')?.remove();
   for (const control of form.querySelectorAll('[name=payment_method]')) {
     if (control.value !== 'CASH') control.closest('label').hidden = control.disabled = true;
   }

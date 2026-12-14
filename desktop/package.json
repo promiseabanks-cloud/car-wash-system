@@ -1,13 +1,14 @@
 {
   "name": "1904-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
     "dist": "electron-builder --win nsis",
-    "prepare": "node prepare.mjs"
+    "prepare": "node prepare.mjs",
+    "smoke": "electron smoke.cjs"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -18,7 +19,8 @@
     "productName": "1904 Desktop",
     "files": [
       "*.cjs",
-      "ui/**/*"
+      "ui/**/*",
+      "!smoke.cjs"
     ],
     "win": {
       "target": "nsis"
