@@ -404,9 +404,6 @@ function c1904_expense_handle_post() {
 	if ( ! current_user_can( 'c1904_manage' ) ) {
 		c1904_redirect_with( c1904_staff_link( 'expenses' ), 'Only a manager can void an expense.', true );
 	}
-	if ( ! current_user_can( 'c1904_manage' ) ) {
-		c1904_redirect_with( c1904_staff_link( 'expenses' ), 'Only a manager can void an expense.', true );
-	}
 	$r = c1904_void_expense( (int) ( $post['expense_id'] ?? 0 ), sanitize_text_field( $post['reason'] ?? '' ), $me );
 	$base = remove_query_arg( array( 'c1904_msg', 'c1904_err' ), c1904_back_url( c1904_staff_link( 'expenses' ) ) );
 	c1904_redirect_with( $base, is_wp_error( $r ) ? $r->get_error_message() : 'Expense voided.', is_wp_error( $r ) );
