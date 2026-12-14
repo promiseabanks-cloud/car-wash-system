@@ -166,7 +166,7 @@ function c1904_install() {
 		item varchar(160) NOT NULL DEFAULT '',
 		quantity varchar(60) NOT NULL DEFAULT '',
 		litres decimal(10,2) NOT NULL DEFAULT 0,
-		amount bigint(20) NOT NULL,
+		amount decimal(14,2) NOT NULL DEFAULT 0,
 		spent_on date NOT NULL,
 		note varchar(255) NOT NULL DEFAULT '',
 		proof_url varchar(255) NOT NULL DEFAULT '',
@@ -181,6 +181,76 @@ function c1904_install() {
 		PRIMARY KEY  (id),
 		KEY spent_on (spent_on),
 		KEY category (category)
+		) $c;"
+	);
+
+	// v10: finance audit trail (who looked at or changed finance data). Never edited or deleted by the app.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'finance_audit' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		user_name varchar(120) NOT NULL DEFAULT '',
+		action varchar(60) NOT NULL,
+		detail varchar(255) NOT NULL DEFAULT '',
+		created_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		KEY created_at (created_at)
+		) $c;"
+	);
+
+	// v11: payroll: pay profiles, monthly salary runs and their lines.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_profiles' ) . " (
+		user_id bigint(20) unsigned NOT NULL,
+		pay_type varchar(10) NOT NULL DEFAULT 'fixed',
+		salary bigint(20) NOT NULL DEFAULT 0,
+		start_date date NOT NULL,
+		bank_name varchar(80) NOT NULL DEFAULT '',
+		account_no varchar(20) NOT NULL DEFAULT '',
+		account_name varchar(120) NOT NULL DEFAULT '',
+		updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		updated_at datetime NOT NULL,
+		PRIMARY KEY  (user_id)
+		) $c;"
+	);
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_runs' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		period char(7) NOT NULL,
+		status varchar(10) NOT NULL DEFAULT 'DRAFT',
+		total bigint(20) NOT NULL DEFAULT 0,
+		note varchar(255) NOT NULL DEFAULT '',
+		created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		created_at datetime NOT NULL,
+		submitted_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		submitted_at datetime NULL,
+		approved_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		approved_at datetime NULL,
+		paid_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		paid_at datetime NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY period (period)
+		) $c;"
+	);
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'pay_lines' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		run_id bigint(20) unsigned NOT NULL,
+		user_id bigint(20) unsigned NOT NULL,
+		name varchar(120) NOT NULL,
+		role varchar(30) NOT NULL DEFAULT '',
+		base bigint(20) NOT NULL DEFAULT 0,
+		days_worked int(11) NOT NULL DEFAULT 0,
+		days_in_month int(11) NOT NULL DEFAULT 0,
+		earned bigint(20) NOT NULL DEFAULT 0,
+		adjust bigint(20) NOT NULL DEFAULT 0,
+		adjust_note varchar(255) NOT NULL DEFAULT '',
+		net bigint(20) NOT NULL DEFAULT 0,
+		bank_name varchar(80) NOT NULL DEFAULT '',
+		account_no varchar(20) NOT NULL DEFAULT '',
+		account_name varchar(120) NOT NULL DEFAULT '',
+		PRIMARY KEY  (id),
+		KEY run_id (run_id)
 		) $c;"
 	);
 
@@ -225,6 +295,68 @@ function c1904_install() {
 		KEY concern_id (concern_id)
 		) $c;"
 	);
+
+	// v9: 1904 Cafe. Menu categories, menu items and the orders rung up at the counter.
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_categories' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		name varchar(80) NOT NULL,
+		sort_order int(11) NOT NULL DEFAULT 0,
+		active tinyint(1) NOT NULL DEFAULT 1,
+		PRIMARY KEY  (id)
+		) $c;"
+	);
+
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_items' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		category_id bigint(20) unsigned NOT NULL,
+		name varchar(120) NOT NULL,
+		description varchar(255) NOT NULL DEFAULT '',
+		price bigint(20) NOT NULL DEFAULT 0,
+		photo_url varchar(255) NOT NULL DEFAULT '',
+		photo_file varchar(255) NOT NULL DEFAULT '',
+		sold_out tinyint(1) NOT NULL DEFAULT 0,
+		active tinyint(1) NOT NULL DEFAULT 1,
+		sort_order int(11) NOT NULL DEFAULT 0,
+		created_at datetime NULL,
+		PRIMARY KEY  (id),
+		KEY category_id (category_id)
+		) $c;"
+	);
+
+	dbDelta(
+		'CREATE TABLE ' . c1904_table( 'cafe_orders' ) . " (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		order_key varchar(40) NOT NULL,
+		items text NOT NULL,
+		item_count int(11) NOT NULL DEFAULT 0,
+		amount bigint(20) NOT NULL,
+		payment_method varchar(12) NOT NULL,
+		customer_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		customer_name varchar(120) NOT NULL DEFAULT '',
+		wallet_tx_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		note varchar(255) NOT NULL DEFAULT '',
+		cashier_id bigint(20) unsigned NOT NULL,
+		cashier_name varchar(120) NOT NULL DEFAULT '',
+		status varchar(10) NOT NULL DEFAULT 'OK',
+		void_reason varchar(255) NOT NULL DEFAULT '',
+		voided_by bigint(20) unsigned NOT NULL DEFAULT 0,
+		created_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY order_key (order_key),
+		KEY created_at (created_at),
+		KEY cashier_id (cashier_id)
+		) $c;"
+	);
+
+	// Starter categories for a brand new cafe menu. Items and prices are the manager's to add.
+	$cc = c1904_table( 'cafe_categories' );
+	if ( ! (int) $wpdb->get_var( "SELECT COUNT(*) FROM $cc" ) ) { // phpcs:ignore
+		foreach ( array( 'Hot drinks', 'Cold drinks', 'Food', 'Snacks' ) as $i => $n ) {
+			$wpdb->insert( $cc, array( 'name' => $n, 'sort_order' => $i + 1, 'active' => 1 ) );
+		}
+	}
 
 	// 1904 price list (October 2026). price_max above price = a range; the clerk enters the agreed amount.
 	$t = c1904_table( 'wash_types' );

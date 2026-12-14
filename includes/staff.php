@@ -17,6 +17,9 @@ function c1904_staff_handle_post() {
 	if ( isset( $_GET['c1904_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_csv' ) ) {
 		c1904_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
+	if ( isset( $_GET['c1904_cafe_csv'] ) && c1904_in_unit( 'cafe' ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_cafe_csv' ) ) {
+		c1904_cafe_export_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
+	}
 	if ( isset( $_GET['c1904_washer_csv'] ) && current_user_can( 'c1904_manage' ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_c1904'] ?? '' ) ), 'c1904_washer_csv' ) ) {
 		c1904_export_washer_pay_csv( sanitize_text_field( wp_unslash( $_GET['from'] ?? c1904_today() ) ), sanitize_text_field( wp_unslash( $_GET['to'] ?? c1904_today() ) ) );
 	}
@@ -32,6 +35,21 @@ function c1904_staff_handle_post() {
 	$me   = get_current_user_id();
 	$base = remove_query_arg( array( 'c1904_msg', 'c1904_err', 'booking' ), c1904_back_url( home_url( '/' ) ) );
 
+	if ( 0 === strpos( $action, 'cafe_' ) ) {
+		c1904_cafe_handle( $action, $post, $me );
+		return;
+	}
+	if ( c1904_finance_only() ) {
+		c1904_redirect_with( c1904_staff_link( 'fin_today' ), 'That is not part of the finance app.', true );
+	}
+	if ( c1904_hr_only() ) {
+		c1904_redirect_with( c1904_staff_link( 'hr_home' ), 'That is not part of the HR desk.', true );
+	}
+	if ( ! c1904_in_unit( 'carwash' ) ) {
+		// Cafe-only staff have no car wash actions.
+		c1904_redirect_with( c1904_staff_link( c1904_home_screen() ), 'That is part of the car wash app.', true );
+	}
+
 	switch ( $action ) {
 		case 'log_wash':
 			$r = c1904_record_wash( $post, $me );
@@ -41,6 +59,15 @@ function c1904_staff_handle_post() {
 			}
 			$w = c1904_get_wash( $r );
 			c1904_redirect_with( c1904_staff_link( 'today' ), sprintf( 'Saved: %s %s · %s · %s. Alert sent.', $w->make, $w->plate, c1904_naira( $w->amount ), c1904_label( c1904_payment_labels(), $w->payment_method ) ) );
+			break;
+
+		case 'edit_wash':
+			$r = c1904_update_wash( (int) ( $post['wash_id'] ?? 0 ), $post, $me );
+			if ( is_wp_error( $r ) ) {
+				c1904_flash( $r->get_error_message(), 'error' ); // Keep the form filled in.
+				return;
+			}
+			c1904_redirect_with( c1904_staff_link( 'today' ), 'Wash updated. The change is on record.' );
 			break;
 
 		case 'void_wash':
@@ -94,9 +121,9 @@ function c1904_staff_handle_post() {
 			}
 			$email = sanitize_email( $post['email'] ?? '' );
 			$name  = sanitize_text_field( $post['name'] ?? '' );
-			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_ceo' ), true ) ? $post['role'] : 'c1904_clerk';
-			if ( 'c1904_clerk' !== $role && ! current_user_can( 'c1904_ceo' ) ) {
-				c1904_redirect_with( $base, 'Only the CEO can add managers and CEOs. You can add clerks.', true );
+			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_admin', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ), true ) ? $post['role'] : 'c1904_clerk';
+			if ( ! in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) && ! current_user_can( 'c1904_ceo' ) ) {
+				c1904_redirect_with( $base, 'Only the CEO can add managers, CEOs, accountants and the CFO. You can add clerks and admins.', true );
 			}
 			$pass  = trim( (string) ( $post['password'] ?? '' ) );
 			if ( ! $name || ! is_email( $email ) || ( '' !== $pass && strlen( $pass ) < 8 ) ) {
@@ -127,9 +154,22 @@ function c1904_staff_handle_post() {
 				}
 				add_user_to_blog( get_current_blog_id(), $uid, $role );
 			}
+			$unit = sanitize_key( $post['unit'] ?? 'carwash' );
+			if ( ! in_array( $unit, array( 'carwash', 'cafe', 'both' ), true ) || ( 'both' === $unit && in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) ) ) {
+				$unit = in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) ? 'carwash' : 'both';
+			}
+			update_user_meta( $uid, 'c1904_unit', $unit );
+			if ( in_array( $role, array( 'c1904_accountant', 'c1904_cfo' ), true ) ) {
+				c1904_fin_audit( 'added staff', $name . ' as ' . c1904_role_name( $role ) );
+			}
 			c1904_send_staff_welcome( $uid, $role, $me, $new );
 			c1904_send_staff_added_alerts( $uid, $role, $me );
 			c1904_redirect_with( $base, $name . ' is on the team. We emailed them a welcome guide.' );
+			break;
+
+		case 'set_unit':
+			$r = c1904_set_unit( (int) ( $post['user_id'] ?? 0 ), sanitize_key( $post['unit'] ?? '' ), $me );
+			c1904_redirect_with( $base, is_wp_error( $r ) ? $r->get_error_message() : $r, is_wp_error( $r ) );
 			break;
 
 		case 'change_role':
@@ -223,6 +263,17 @@ function c1904_staff_handle_post() {
 			if ( ! empty( $post['clear_secret'] ) ) {
 				update_site_option( 'c1904_paystack_secret', '' );
 			}
+			update_site_option( 'c1904_gateway', 'flutterwave' === ( $post['gateway'] ?? '' ) ? 'flutterwave' : 'paystack' );
+			foreach ( array( 'flw_secret' => 'flw_secret', 'flw_hash' => 'flw_hash' ) as $field => $opt ) {
+				$val = sanitize_text_field( $post[ $field ] ?? '' );
+				if ( '' !== $val ) {
+					update_site_option( 'c1904_' . $opt, $val );
+				}
+			}
+			if ( ! empty( $post['clear_flw'] ) ) {
+				update_site_option( 'c1904_flw_secret', '' );
+				update_site_option( 'c1904_flw_hash', '' );
+			}
 			c1904_redirect_with( c1904_staff_link( 'settings' ), 'Settings saved.' );
 			break;
 	}
@@ -236,12 +287,12 @@ function c1904_staff_handle_post() {
  * @return string|WP_Error Success message or error.
  */
 function c1904_change_staff_role( $uid, $role, $by ) {
-	$roles = array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo' );
+	$roles = array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' );
 	if ( ! current_user_can( 'c1904_ceo' ) ) {
 		return new WP_Error( 'c1904_role', 'Only the CEO can change staff roles.' );
 	}
 	if ( ! in_array( $role, $roles, true ) ) {
-		return new WP_Error( 'c1904_role', 'Pick Clerk, Manager or CEO.' );
+		return new WP_Error( 'c1904_role', 'Pick Clerk, Admin, Manager, CEO, Accountant or CFO.' );
 	}
 	$blog = get_current_blog_id();
 	$u    = $uid ? get_userdata( $uid ) : false;
@@ -263,6 +314,7 @@ function c1904_change_staff_role( $uid, $role, $by ) {
 	}
 	$u->set_role( $role ); // Replaces every role on this site, so no leftover higher role.
 	clean_user_cache( $uid );
+	c1904_fin_audit( 'role changed', $u->display_name . ': ' . c1904_role_name( $old ) . ' to ' . c1904_role_name( $role ) );
 	c1904_send_role_changed_emails( $uid, $old, $role, $by );
 	return sprintf( '%s is now a %s. We emailed them.', $u->display_name, c1904_role_name( $role ) );
 }

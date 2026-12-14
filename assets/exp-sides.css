@@ -1,0 +1,53 @@
+/* Expenses by side: Car Wash (blue), Cafe (green), Both (amber). */
+.ui-side--carwash{--sd:#1F4FD8;--sd-s:#E8EEFC}
+.ui-side--cafe{--sd:#1E7A55;--sd-s:#E2F4EC}
+.ui-side--both{--sd:#8A5A00;--sd-s:#FFF1CC}
+.ui-side-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:var(--sd-s);color:var(--sd);font:700 11px/1.4 var(--body);font-style:normal;vertical-align:2px;letter-spacing:.02em}
+.ui-sidekpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.ui-sidekpi{display:grid;gap:2px;padding:12px;border-radius:var(--r-sm);background:var(--sd-s);border:2px solid transparent;color:var(--sd)!important;text-decoration:none}
+.ui-sidekpi span{font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.ui-sidekpi b{font:700 1.02rem/1.2 var(--head);color:var(--ink)}
+.ui-sidekpi.is-on{border-color:var(--sd);background:#fff}
+.ui-sidepick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ui-sidepick__opt{position:relative;display:block;cursor:pointer}
+.ui-sidepick__opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.ui-sidepick__opt>span{display:grid;gap:2px;height:100%;padding:12px 10px;border-radius:var(--r-sm);border:2px solid var(--line);background:var(--card);text-align:center}
+.ui-sidepick__opt b{font:700 15px/1.2 var(--body);color:var(--ink)}
+.ui-sidepick__opt small{font-size:12px;line-height:1.25;color:var(--muted)}
+.ui-sidepick__opt input:checked+span{border-color:var(--sd);background:var(--sd-s)}
+.ui-sidepick__opt input:checked+span b{color:var(--sd)}
+.ui-sidepick__opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.ui-exp-same{display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-s);color:var(--accent-d)}
+[data-theme="dark"] .ui-sidekpi.is-on,[data-theme="dark"] .ui-sidepick__opt>span{background:var(--card)}
+
+/* Price tracking */
+.ui-trend{display:inline-block;padding:2px 8px;border-radius:999px;font:700 12px/1.5 var(--body);background:var(--soft);color:var(--muted)}
+.ui-trend.is-up{background:#FDE7E3;color:#B3261E}
+.ui-trend.is-down{background:#E2F4EC;color:#1E7A55}
+.ui-movers{display:grid;gap:0;padding:4px 14px}
+.ui-mover{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ui-mover:last-child{border-bottom:0}
+.ui-mover span{display:grid;gap:1px}
+.ui-mover small{color:var(--muted);font-size:13px}
+.ui-itemblock{display:grid;gap:10px}
+.ui-itemnote.is-warn{padding:10px 12px;border-radius:var(--r-sm);background:#FFF1CC;color:#6B4500}
+.ui-itemform{margin:8px 14px 12px;box-shadow:none;border:1px solid var(--line)}
+
+/* Expenses head and the purchases basket */
+.ui-exphead{display:grid;gap:10px;margin:0 0 14px}
+.ui-exphead__hero{display:grid;gap:2px;padding:18px;border-radius:var(--r);background:#0E1B3D;color:#fff}
+.ui-exphead__hero small{opacity:.72;font-weight:600}
+.ui-exphead__hero>b{font:800 2.1rem/1.1 var(--head);letter-spacing:-.02em}
+.ui-exphead__row{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.14);font-size:.82rem;opacity:.9}
+.ui-exphead__row b{font-weight:800;margin-left:4px}
+.ui-exphead__btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ui-exphead__main{grid-column:1/-1}
+.ui-basket .ui-dayline{display:grid;gap:8px;padding:12px;border-radius:var(--r-sm);background:var(--card);border:1px solid rgba(0,0,0,.08);margin-bottom:10px}
+.ui-basket .ui-dayline__top{display:grid;grid-template-columns:1fr 40px;gap:8px;align-items:center}
+.ui-basket .ui-dayline select,.ui-basket .ui-dayline [data-l-name]{width:100%;min-height:46px;border-radius:12px;border:1px solid rgba(0,0,0,.15);padding:0 12px;background:#fff;font:600 16px var(--body)}
+.ui-basket .ui-dayline__x{width:40px;height:40px;border-radius:12px;border:0;background:rgba(0,0,0,.06);font-size:22px;line-height:1;color:var(--muted)}
+.ui-basket .ui-dayline__nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ui-basket .ui-dayline__nums .ui-field[hidden]+.ui-field{grid-column:1/-1}
+.ui-basket .ui-dayline__note{margin:0}
+.ui-basket .ui-dayline__note.is-warn{color:#b3392a}
+.ui-basket-err{color:#b3392a;font-weight:700;background:#FFE3DE;border-radius:12px;padding:10px 12px}

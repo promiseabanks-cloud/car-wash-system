@@ -10,18 +10,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 function c1904_app_auth_screen( $mode ) {
 	$v    = fn( $k ) => esc_attr( sanitize_text_field( wp_unslash( $_POST[ $k ] ?? '' ) ) );
 	$next = isset( $_GET['redirect'] ) ? esc_url_raw( wp_unslash( $_GET['redirect'] ) ) : ( isset( $_GET['vehicle'] ) || isset( $_GET['services'] ) ? c1904_app_link( 'book', array_filter( array( 'vehicle' => sanitize_text_field( wp_unslash( $_GET['vehicle'] ?? '' ) ), 'services' => sanitize_text_field( wp_unslash( $_GET['services'] ?? '' ) ) ) ) ) : '' );
-	if ( ! $next && 'book' === ( $_GET['tab'] ?? '' ) ) {
-		$next = c1904_app_link( 'book' );
+	$want = sanitize_key( $_GET['tab'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! $next && in_array( $want, array( 'book', 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+		$next = c1904_app_link( $want ); // Straight back to what they came for (e.g. the cafe page's order button).
 	}
 	$keep = $next ? array( 'redirect' => rawurlencode( $next ) ) : array();
 	?>
-	<section class="ui-welcome">
+	<section class="ui-welcome sd-welcome">
 		<div class="ui-welcome__hero">
 			<a class="ui-welcome__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?>1904solutions.com</a>
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
-			<h1><?php echo 'register' === $mode ? 'Join 1904 Car Wash' : 'Your car wash, in your pocket.'; ?></h1>
-			<p>Book in seconds, keep your cars on file and pay from your wallet at the counter.</p>
-			<div class="ui-bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+			<p class="sd-kicker sd-kicker--light">1904 Solutions · Ifako-Ijaiye</p>
+			<h1><?php echo 'register' === $mode ? 'One house. One account.' : 'One house. Welcome in.'; ?></h1>
+			<p>Wash your car, grab a bite at the cafe, take a desk. One 1904 wallet for all of it.</p>
+			<nav class="sd-xp" aria-label="In the app">
+				<span class="sd-xp__i sd-xp--wash"><b><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></b>Car Wash<em>Book, garage, receipts</em></span>
+				<span class="sd-xp__i sd-xp--cafe"><b><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></b>Cafe<em>Menu, order, desks</em></span>
+			</nav>
 		</div>
 		<div class="ui-welcome__card">
 			<div class="ui-seg" role="tablist">
@@ -34,6 +39,20 @@ function c1904_app_auth_screen( $mode ) {
 				<?php if ( 'register' === $mode ) : ?>
 					<label class="ui-field"><span>Full name</span><input type="text" name="name" required autocomplete="name" value="<?php echo $v( 'name' ); // phpcs:ignore ?>"></label>
 					<label class="ui-field"><span>Phone</span><input type="tel" name="phone" required autocomplete="tel" inputmode="tel" value="<?php echo $v( 'phone' ); // phpcs:ignore ?>" placeholder="0803 000 0000"></label>
+					<fieldset class="sd-svc">
+						<legend>What do you need?</legend>
+						<?php
+						$sv  = sanitize_key( wp_unslash( $_POST['service'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+						$svs = array(
+							'cafe'    => array( 'cup', 'Cafe and co-working', 'Menu, ordering ahead, desks' ),
+							'carwash' => array( 'car', 'Car wash', 'Cafe is included while you wait' ),
+							'both'    => array( 'home', 'Both', 'The whole house' ),
+						);
+						foreach ( $svs as $k => $o ) :
+							?>
+							<label class="sd-svc__opt"><input type="radio" name="service" value="<?php echo esc_attr( $k ); ?>" required <?php checked( $sv, $k ); ?>><span class="sd-svc__body"><?php echo c1904_icon( $o[0] ); // phpcs:ignore ?><span><b><?php echo esc_html( $o[1] ); ?></b><small><?php echo esc_html( $o[2] ); ?></small></span></span></label>
+						<?php endforeach; ?>
+					</fieldset>
 				<?php endif; ?>
 				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="email" inputmode="email" value="<?php echo $v( 'email' ); // phpcs:ignore ?>"></label>
 				<label class="ui-field"><span>Password <?php echo 'register' === $mode ? '<small>8 characters or more</small>' : ''; ?></span>
@@ -41,12 +60,13 @@ function c1904_app_auth_screen( $mode ) {
 				</label>
 				<button class="ui-btn ui-btn--block" type="submit"><?php echo 'register' === $mode ? 'Create my account' : 'Log in'; ?></button>
 			</form>
+			<p class="sd-after"><?php echo 'register' === $mode ? 'Cafe only? You can add the car wash any time from your account.' : 'After you log in, choose Car Wash or Cafe.'; ?></p>
 			<p class="ui-fine">
 				<?php if ( 'login' === $mode ) : ?>
 					<a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/login/' ) ) ); ?>">Forgot your password?</a> ·
 				<?php endif; ?>
-				<a href="<?php echo esc_url( add_query_arg( 'tab', 'prices', home_url( '/login/' ) ) ); ?>">See prices</a> ·
-				<a href="<?php echo esc_url( c1904_main_url( '/car-wash/' ) ); ?>">About the car wash</a>
+				<a href="<?php echo esc_url( c1904_main_url( '/car-wash/' ) ); ?>">Car wash</a> ·
+				<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">Browse the cafe menu</a>
 			</p>
 		</div>
 	</section>
@@ -121,13 +141,14 @@ function c1904_app_screen_home() {
 	$washes   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'washes' ) . " WHERE customer_id = %d AND status = 'OK' ORDER BY id DESC LIMIT 3", $uid ) );
 
 	// Back from Paystack checkout.
-	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? '' ) );
+	$ref = sanitize_text_field( wp_unslash( $_GET['reference'] ?? ( $_GET['tx_ref'] ?? '' ) ) );
 	if ( $ref ) {
 		$r = c1904_paystack_settle( $ref );
 		echo '<div class="ui-toast' . ( is_wp_error( $r ) ? ' is-error' : '' ) . '" data-toast>' . c1904_icon( is_wp_error( $r ) ? 'close' : 'check' ) . '<span>' . esc_html( is_wp_error( $r ) ? $r->get_error_message() : 'Payment received. Your wallet has been topped up.' ) . '</span></div>'; // phpcs:ignore
 	}
 	?>
 	<?php c1904_hello( $u ); ?>
+	<?php c1904_side_switch( 'carwash' ); ?>
 	<?php c1904_verify_banner(); ?>
 	<?php c1904_wallet_card( $uid ); ?>
 
@@ -341,7 +362,7 @@ function c1904_app_screen_wallet() {
 	?>
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Top up</h3></div>
-		<?php if ( c1904_paystack_enabled() ) : ?>
+		<?php if ( c1904_card_enabled() ) : ?>
 			<form method="post" class="ui-card ui-form" data-busy>
 				<?php echo c1904_nonce( 'topup' ); // phpcs:ignore ?>
 				<div class="ui-amounts">
@@ -350,7 +371,7 @@ function c1904_app_screen_wallet() {
 					<?php endforeach; ?>
 				</div>
 				<label class="ui-field"><span>Amount (₦)</span><input type="number" name="amount" inputmode="numeric" min="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" step="100" required data-amount-input></label>
-				<button class="ui-btn ui-btn--block">Pay with Paystack</button>
+				<button class="ui-btn ui-btn--block">Pay with <?php echo esc_html( c1904_card_label() ); ?></button>
 				<p class="ui-fine">Card, bank transfer or USSD. Your balance updates as soon as payment is confirmed.</p>
 			</form>
 		<?php else : ?>
@@ -433,8 +454,16 @@ function c1904_app_screen_me() {
 	</div>
 	<nav class="ui-menu">
 		<a href="<?php echo esc_url( c1904_app_link( 'profile' ) ); ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span>Edit profile, photo, phone and email</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<a href="<?php echo esc_url( c1904_app_link( 'history' ) ); ?>"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><span>Wash history</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-		<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<a href="<?php echo esc_url( c1904_app_link( 'addresses' ) ); ?>"><?php echo c1904_icon( 'home' ); // phpcs:ignore ?><span>Saved addresses</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php if ( c1904_has_carwash() ) : ?>
+			<?php $other = 'cafe' === c1904_app_side() ? 'carwash' : 'cafe'; ?>
+			<a href="<?php echo esc_url( add_query_arg( 'side', $other, home_url( '/' ) ) ); ?>"><?php echo c1904_icon( 'cafe' === $other ? 'cup' : 'car' ); // phpcs:ignore ?><span>Switch to <?php echo esc_html( c1904_side_name( $other ) ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+			<a href="<?php echo esc_url( c1904_app_link( 'history' ) ); ?>"><?php echo c1904_icon( 'list' ); // phpcs:ignore ?><span>Wash history</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+			<a href="<?php echo esc_url( c1904_app_link( 'prices' ) ); ?>"><?php echo c1904_icon( 'tag' ); // phpcs:ignore ?><span>Car wash prices</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php else : ?>
+			<a href="<?php echo esc_url( c1904_app_link( 'addwash' ) ); ?>"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?><span>Add car wash to your account</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
+		<?php endif; ?>
+		<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?><span>Cafe menu</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url( '/contact/' ) ); ?>"><?php echo c1904_icon( 'phone' ); // phpcs:ignore ?><span>Contact us</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<a href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Go to the main website</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
 		<button type="button" data-install hidden><?php echo c1904_icon( 'download' ); // phpcs:ignore ?><span>Add 1904 to your home screen</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></button>

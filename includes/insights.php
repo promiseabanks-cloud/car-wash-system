@@ -309,6 +309,9 @@ function c1904_short_naira( $v ) {
 }
 
 function c1904_staff_screen_dashboard() {
+	if ( function_exists( 'c1904_cal_route' ) && c1904_cal_route( 'carwash' ) ) {
+		return;
+	}
 	global $wpdb;
 	$today = c1904_today();
 	$yday  = gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
@@ -321,6 +324,7 @@ function c1904_staff_screen_dashboard() {
 	$month = c1904_sum_days( $days, substr( $today, 0, 7 ) . '-01', $today );
 	$cars  = fn( $n ) => $n . ' ' . ( 1 === $n ? 'car' : 'cars' );
 
+	echo c1904_unit_switcher( 'carwash' ); // phpcs:ignore
 	echo '<p class="ui-date">' . esc_html( current_time( 'l j F' ) ) . '</p>';
 	echo '<div class="ui-kpis">';
 	// Today is compared with yesterday up to the same time, so the morning never looks like a crash.

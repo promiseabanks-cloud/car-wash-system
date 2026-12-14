@@ -5,7 +5,7 @@
   var makes = (C.cars && C.cars.makes) || {};
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var naira = function (n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); };
+  var naira = function (n) { n = Number(n || 0); return '₦' + n.toLocaleString('en-NG', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
   var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
   var avatar = function (name, url, extra) {
     var cls = 'ui-avatar' + (extra ? ' ' + extra : '') + (url ? ' ui-avatar--img' : '');
@@ -326,9 +326,10 @@
       if (!veh) return;
       box.setAttribute('data-vehicle', veh);
       $('[data-tier]', box).textContent = veh + ' prices';
+      var rh = $('[data-rugs-head]', box); if (rh) rh.hidden = ['Maruwa', 'Scooter', 'Bike'].indexOf(veh) > -1;
       $$('[data-tier-icon]', box).forEach(function (i) { i.hidden = i.getAttribute('data-tier-icon') !== veh; });
       $$('.ui-service', box).forEach(function (s) {
-        var fits = s.getAttribute('data-fits'); var ok = fits === 'all' || (' ' + fits + ' ').indexOf(' ' + veh + ' ') > -1;
+        var fits = s.getAttribute('data-fits'); var ok = fits === 'all' || (' ' + fits + ' ').indexOf(' ' + veh.replace(/ /g, '_') + ' ') > -1;
         var cb = $('input[type=checkbox]', s);
         s.hidden = !ok; cb.disabled = !ok; if (!ok) cb.checked = false;
       });
@@ -589,11 +590,12 @@
       if (!walletRadio) return;
       var has = idField.value && idField.value !== '0';
       var price = lastSum;
+      var credit = +log.getAttribute('data-credit') || 0; // Edit mode: what this wash already took from the wallet.
       if (!has) { walletRadio.disabled = true; walletRadio.checked = false; hint.textContent = 'Wallet works once you pick a registered customer above.'; return; }
-      if (price && balance !== null && price > balance) {
+      if (price && balance !== null && price > balance + credit) {
         walletRadio.checked = false; walletRadio.disabled = true;
-        hint.textContent = 'Wallet has ' + naira(balance) + ', not enough for ' + naira(price) + '. Top up first or pick another payment.';
-      } else { walletRadio.disabled = false; hint.textContent = 'Wallet balance: ' + naira(balance); }
+        hint.textContent = 'Wallet has ' + naira(balance + credit) + ', not enough for ' + naira(price) + '. Top up first or pick another payment.';
+      } else { walletRadio.disabled = false; hint.textContent = 'Wallet balance: ' + naira(balance) + (credit ? ' (plus ' + naira(credit) + ' already taken for this wash)' : ''); }
     }
     log.addEventListener('c1904:total', function (e) { lastSum = e.detail.sum; checkWallet(); });
 
@@ -687,7 +689,10 @@
     });
     $$('[data-exp-quick]', exp).forEach(function (b) { b.addEventListener('click', function () { vibrate(); setCat(b.getAttribute('data-exp-quick')); }); });
     amount.addEventListener('input', function () {
-      var d = amount.value.replace(/[^0-9]/g, ''); amount.value = d ? Number(d).toLocaleString('en-NG') : ''; refresh();
+      var raw = amount.value.replace(/[^0-9.,]/g, '');
+      if (raw.indexOf('.') < 0 && /^\d{1,3}(,\d{3})+,\d{1,2}$/.test(raw)) raw = raw.replace(/,(\d{1,2})$/, '.$1');
+      var dot = raw.indexOf('.'), ip = (dot < 0 ? raw : raw.slice(0, dot)).replace(/[^0-9]/g, ''), dp = dot < 0 ? null : raw.slice(dot + 1).replace(/[^0-9]/g, '').slice(0, 2);
+      amount.value = (ip ? Number(ip).toLocaleString('en-NG') : (dp !== null ? '0' : '')) + (dp !== null ? '.' + dp : ''); refresh();
     });
     [litres, otherIn].forEach(function (i) { i.addEventListener('input', refresh); });
 

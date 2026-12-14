@@ -10,13 +10,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 
 function c1904_vehicle_types() {
-	return array( 'Sedan', 'SUV', 'Bus', 'Truck' );
+	return array( 'Sedan', 'SUV', 'SUV plus', 'Bus', 'Truck', 'Maruwa', 'Scooter', 'Bike', 'Rug' );
 }
 
 function c1904_vehicle_blurb( $type ) {
 	$b = array(
 		'Sedan' => 'Cars, hatchbacks, coupes',
 		'SUV'   => 'SUVs, jeeps, pickups, minivans',
+		'SUV plus' => 'Bigger than an SUV, not a truck',
+		'Maruwa' => 'Tricycles (normal wash only)',
+		'Scooter' => 'Scooters and mopeds',
+		'Bike' => 'Motorbikes and bicycles',
+		'Rug' => 'Rugs on their own (wash only)',
 		'Bus'   => 'Vans, buses, coaches',
 		'Truck' => 'Lorries, tippers, trailers',
 	);
@@ -140,7 +145,7 @@ function c1904_row_items( $row ) {
 }
 
 function c1904_items_label( $items ) {
-	return implode( ' + ', array_map( fn( $i ) => preg_replace( array( '/ · (Sedan|SUV|Bus|Truck|Bus or truck)$/', '/^Rugs? · /' ), '', $i['name'] ), $items ) );
+	return implode( ' + ', array_map( fn( $i ) => preg_replace( array( '/ · (Sedan|SUV plus|SUV|Bus|Truck|Maruwa|Scooter|Bike|Bus or truck)$/', '/^Rugs? · /' ), '', $i['name'] ), $items ) );
 }
 
 /** Estimated total for a booking: fixed prices plus "from" prices for ranges. */

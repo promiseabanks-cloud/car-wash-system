@@ -1,0 +1,129 @@
+/* 1904 Clock: the workers' app. Builds on app.css. */
+.ui-clock .ck-card{display:grid;gap:14px}
+.ui-clock .ck-big{font:700 2.4rem/1 var(--head);letter-spacing:-.02em}
+.ui-clock .ck-state{display:flex;align-items:center;gap:10px;font-weight:700}
+.ui-clock .ck-dot{width:10px;height:10px;border-radius:50%;background:#B8BDC9}
+.ui-clock .ck-dot.is-in{background:var(--mint,#2FBF8F)}
+.ui-clock .ck-spot{display:flex;gap:12px;align-items:flex-start;background:var(--accent-s);border-radius:var(--r-sm);padding:14px}
+.ui-clock .ck-spot .ui-i{width:22px;height:22px;flex:none;color:var(--accent)}
+.ui-clock .ck-spot b{font-weight:700}
+.ui-clock .ck-cam{position:relative;aspect-ratio:3/4;background:#0E1B3D;border-radius:16px;overflow:hidden}
+.ui-clock .ck-cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ui-clock .ck-cam__tip{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#fff;font-size:14.5px;text-align:center}
+.ui-clock .ck-cam__rec{position:absolute;top:12px;left:12px;background:#D23A32;color:#fff;border-radius:99px;padding:4px 10px;font:700 12px var(--body)}
+.ui-clock .ck-preview{width:100%;display:block}
+.ui-clock .ck-check{width:64px;height:64px;border-radius:50%;background:#DDF5EA;color:#157a55;display:grid;place-items:center;margin:0 auto}
+.ui-clock .ck-check .ui-i{width:30px;height:30px}
+.ui-clock .ck-center{text-align:center;justify-items:center}
+.ui-clock .ck-err{background:#FFE3DE;color:#8a2a1e;border-radius:var(--r-sm);padding:12px 14px;font-size:14.5px}
+.ui-clock .ck-pill{display:inline-block;padding:3px 10px;border-radius:99px;font:700 12px var(--body);background:#FFF6DA;color:#8a6a00}
+/* Light, calm page like the staff app: navy bar, cream background, padded cards. */
+.ui-clock .ui-scene{display:none}
+.ui-clock,.ui-clock .ui-app{background:var(--bg)}
+.ui-clock .ui-top{background:#0E1B3D;color:#fff}
+.ui-clock .ui-top__title{color:#fff}
+.ui-clock .ui-main{padding:16px 16px 40px;max-width:520px;margin:0 auto}
+.ui-clock .ck-time{display:grid;gap:2px;padding:4px 2px 2px;margin-bottom:14px}
+.ui-clock .ck-time b{font:700 2.6rem/1 var(--head);letter-spacing:-.02em}
+.ui-clock .ck-time small{color:var(--muted);font-size:14.5px}
+.ui-clock .ck-note{display:grid;gap:4px;background:#EAF1FF;color:#0E1B3D;border-radius:var(--r-sm);padding:12px 14px;margin-bottom:12px;font-size:14.5px}
+.ui-clock .ck-note b{font-weight:700}
+.ui-clock .ck-note span{opacity:.8}
+.ui-clock .ck-note .ui-btn{margin-top:6px;padding:8px 14px;min-height:0;font-size:14px}
+.ui-clock .ck-note--wait{background:#FFF6DA;color:#5c4600}
+.ui-clock .ck-note--bad{background:#FFE3DE;color:#8a2a1e}
+.ui-clock .ck-brand{display:flex;align-items:center;gap:10px}
+.ui-clock .ck-brand img{width:30px;height:30px;border-radius:8px;display:block}
+
+/* ---- Face lift ---- */
+.ui-clock .ui-top{background:#0E1B3D;box-shadow:none;border:0}
+.ui-clock .ui-main{padding-top:0}
+.ui-clock .ck-hero{margin:0 -16px;padding:6px 22px 64px;background:linear-gradient(180deg,#0E1B3D 0%,#1A2F6E 100%);border-radius:0 0 30px 30px;color:#fff;display:grid;gap:2px;position:relative;overflow:hidden}
+.ui-clock .ck-hero::before{content:"";position:absolute;right:-60px;top:-40px;width:220px;height:220px;border-radius:50%;border:26px solid rgba(255,197,49,.16)}
+.ui-clock .ck-hero::after{content:"";position:absolute;right:30px;top:60px;width:12px;height:12px;border-radius:50%;background:#2FBF8F;opacity:.9}
+.ui-clock .ck-hero small{color:rgba(255,255,255,.72);font-size:14.5px;position:relative;z-index:1}
+.ui-clock .ck-hero small:first-child{color:#FFC531;font-weight:700;letter-spacing:.02em}
+.ui-clock .ck-hero b{font:800 3.3rem/1.05 var(--head);letter-spacing:-.03em;position:relative;z-index:1}
+.ui-clock .ck-hero + .ck-card,.ui-clock .ck-hero + .ui-card{margin-top:-40px;position:relative;z-index:2}
+.ui-clock .ck-card{border-radius:24px;padding:20px;box-shadow:0 10px 30px -14px rgba(14,27,61,.35);border:1px solid rgba(14,27,61,.06)}
+.ui-clock .ck-up{animation:ckUp .55s cubic-bezier(.16,1,.3,1) both}
+@keyframes ckUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.ui-clock .ck-go{min-height:56px;border-radius:18px;font-size:17px;font-weight:700;letter-spacing:.01em;transition:transform .2s cubic-bezier(.16,1,.3,1),filter .2s}
+.ui-clock .ck-go:active{transform:scale(.98)}
+.ui-clock .ck-go[data-kind=in]:not(:disabled){background:linear-gradient(135deg,#FFD25E,#FFB400)!important;color:#0E1B3D!important}
+.ui-clock .ck-go[data-kind=out]{background:#0E1B3D!important;color:#fff!important}
+.ui-clock .ck-go:disabled{opacity:.45}
+.ui-clock select{min-height:52px;border-radius:14px}
+.ui-clock .ck-me{display:flex;align-items:center;gap:14px}
+.ui-clock .ck-av{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:#DDF5EA;color:#157a55;font:800 19px var(--head);box-shadow:0 0 0 4px rgba(47,191,143,.22);flex:none}
+.ui-clock .ck-state .ck-dot.is-in{box-shadow:0 0 0 0 rgba(47,191,143,.5);animation:ckPulse 2s infinite}
+@keyframes ckPulse{70%{box-shadow:0 0 0 8px rgba(47,191,143,0)}100%{box-shadow:0 0 0 0 rgba(47,191,143,0)}}
+.ui-clock .ck-cam{border-radius:22px}
+.ui-clock .ck-cam::after{content:"";position:absolute;left:18%;right:18%;top:12%;bottom:22%;border:2px dashed rgba(255,255,255,.38);border-radius:50%;pointer-events:none}
+.ui-clock .ck-check{animation:ckPop .6s cubic-bezier(.33,1.4,.5,1) both;box-shadow:0 0 0 10px rgba(47,191,143,.14)}
+@keyframes ckPop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.ui-clock .ck-big{font-size:2.8rem}
+.ui-clock .ck-install{background:#F3F6FF;border-color:rgba(31,79,216,.14);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.ui-clock .ck-up,.ui-clock .ck-check,.ui-clock .ck-dot{animation:none}}
+.ui-clock .ck-note:first-child{margin-top:14px}
+.ui-clock .ck-install{margin-top:20px}
+
+/* ---- My hours ---- */
+.ui-clock .ck-hero--sm{padding-bottom:58px}
+.ui-clock .ck-hero__name{font-size:2.2rem!important}
+.ui-clock .ck-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:14px;padding:4px}
+.ui-clock .ck-seg button{border:0;background:transparent;border-radius:11px;min-height:42px;font-weight:700;color:var(--muted)}
+.ui-clock .ck-seg button.is-on{background:#0E1B3D;color:#fff}
+.ui-clock .ck-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ui-clock .ck-nav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:24px;line-height:1;color:var(--ink)}
+.ui-clock .ck-nav button:disabled{opacity:.3}
+.ui-clock .ck-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ui-clock .ck-sum div{background:#F3F6FF;border-radius:14px;padding:12px 10px;display:grid;gap:2px;text-align:center}
+.ui-clock .ck-sum b{font:800 1.15rem/1.1 var(--head)}
+.ui-clock .ck-sum small{color:var(--muted);font-size:12.5px}
+.ui-clock .ck-days{display:grid}
+.ui-clock .ck-day{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.ui-clock .ck-day:first-child{border-top:0}
+.ui-clock .ck-day b{display:block}
+.ui-clock .ck-day small{color:var(--muted);font-size:13.5px}
+.ui-clock .ck-hrs{font:800 1.05rem var(--head);white-space:nowrap}
+.ui-clock .ck-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.ui-clock .ck-tag{font:700 11.5px var(--body);padding:2px 8px;border-radius:99px;background:#EEF0F5;color:#4b5565}
+.ui-clock .ck-tag--late{background:#FFE3DE;color:#8a2a1e}
+.ui-clock .ck-tag--warn{background:#FFF6DA;color:#8a6a00}
+.ui-clock .ck-sum b{white-space:nowrap;font-size:1.05rem}
+
+.ui-clock .ck-plan{display:grid;gap:10px;text-align:left;width:100%;border-top:1px solid rgba(0,0,0,.08);padding-top:14px}
+.ui-clock .ck-plan b{font:800 1.02rem var(--body)}
+
+.ui-clock .ck-plan-wrap{width:100%}
+
+.ui-clock .ck-count{position:absolute;inset:auto 0 64px 0;text-align:center;font:800 4.2rem/1 var(--head);color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none}
+
+
+/* Confirm screen and the late reason */
+.ui-clock .ck-confirm{gap:14px}
+.ui-clock .ck-confirm__head{display:grid;gap:2px}
+.ui-clock .ck-confirm__head b{font:800 1.12rem/1.2 var(--head);letter-spacing:-.01em}
+.ui-clock .ck-confirm__head small{font:500 .84rem var(--body);color:var(--muted)}
+.ui-clock .ck-confirm__media{border-radius:18px;overflow:hidden;background:#0E1B3D;max-height:44vh;display:grid;place-items:center}
+.ui-clock .ck-confirm__media .ck-preview{width:100%;height:100%;max-height:44vh;object-fit:cover}
+.ui-clock .ck-textbtn{border:0;background:none;color:var(--muted);font:700 .9rem var(--body);min-height:40px;text-decoration:underline;text-underline-offset:3px}
+/* Late reason: a calm card, big tap tiles */
+.ui-clock .ck-late{display:grid;gap:14px;text-align:left;width:100%;padding:16px;border-radius:20px;background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:inset 4px 0 0 #F5B73A}
+.ui-clock .ck-late__head{display:flex;gap:12px;align-items:center}
+.ui-clock .ck-late__ico{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#FFF1CC;color:#8a5a00}
+.ui-clock .ck-late__ico .ui-i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ui-clock .ck-late__head div{display:grid;gap:2px}
+.ui-clock .ck-late__head b{font:800 1.15rem/1.15 var(--head);letter-spacing:-.01em}
+.ui-clock .ck-late__head small{font:500 .9rem var(--body);color:var(--muted)}
+.ui-clock .ck-late__ask{margin:2px 0 -4px;font:700 .95rem var(--body)}
+.ui-clock .ck-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ui-clock .ck-tile{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 12px;border-radius:16px;border:1.5px solid rgba(11,31,77,.14);background:#F7F8FB;color:#0B1F4D;font:700 .92rem/1.2 var(--body);text-align:left}
+.ui-clock .ck-tile .ui-i{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.ui-clock .ck-tile.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}
+.ui-clock .ck-tile.is-on .ui-i{opacity:1}
+.ui-clock .ck-reason{width:100%;border-radius:14px;border:1.5px solid rgba(11,31,77,.2);padding:12px;background:#fff;font:500 16px/1.4 var(--body);resize:none}
+.ui-clock .ck-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ui-clock .ck-chip{border:1.5px solid rgba(11,31,77,.16);background:#fff;color:#0B1F4D;border-radius:99px;min-height:36px;padding:0 13px;font:700 .84rem var(--body)}
+.ui-clock .ck-chip.is-on{background:#0B1F4D;border-color:#0B1F4D;color:#fff}

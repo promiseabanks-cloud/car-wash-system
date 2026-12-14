@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $s     = c1904_shell();
 $staff = $s['staff'];
 $bare  = empty( $s['nav'] );
+$side  = $staff ? '' : ( $s['side'] ?? '' );
 ob_start();
 call_user_func( $s['render'] );
 $body = ob_get_clean();
@@ -18,7 +19,7 @@ $body = ob_get_clean();
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php wp_head(); ?>
 </head>
-<body class="ui <?php echo $staff ? 'ui--staff' : 'ui--app'; ?> <?php echo $bare ? 'ui--bare' : ''; ?> ui-screen-<?php echo esc_attr( $s['screen'] ); ?>">
+<body class="ui <?php echo $staff ? 'ui--staff' : 'ui--app'; ?> <?php echo $bare ? 'ui--bare' : ''; ?> ui-screen-<?php echo esc_attr( $s['screen'] ); ?><?php echo $side ? ' ui-side-' . esc_attr( $side ) : ''; ?>">
 <div class="ui-app">
 	<?php if ( ! $bare ) : ?>
 		<?php
@@ -30,22 +31,39 @@ $body = ob_get_clean();
 			);
 			$line     = 'Premium Car <em>Care.</em>';
 		} else {
-			$next  = c1904_upcoming_bookings( get_current_user_id() );
-			$next  = $next ? reset( $next ) : null;
-			$facts = array(
-				array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
-				array( $next ? ( c1904_today() === $next->booking_date ? 'Today' : mysql2date( 'D j M', $next->booking_date ) ) : 'None yet', 'next wash' ),
-			);
-			$line  = 'Book. Drive in. <em>Shine.</em>';
+			if ( 'cafe' === $side && ! is_user_logged_in() ) {
+				$facts = array(
+					array( 'Open daily', c1904_cafe_hours() ),
+					array( 'Pickup', 'or delivery' ),
+				);
+				$line  = 'Order. Sit. <em>Sip.</em>';
+			} elseif ( 'cafe' === $side ) {
+				$facts = array(
+					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
+					array( c1904_customer_code( get_current_user_id() ), 'your customer ID' ),
+				);
+				$line  = 'Order. Sit. <em>Sip.</em>';
+			} else {
+				$next  = c1904_upcoming_bookings( get_current_user_id() );
+				$next  = $next ? reset( $next ) : null;
+				$facts = array(
+					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
+					array( $next ? ( c1904_today() === $next->booking_date ? 'Today' : mysql2date( 'D j M', $next->booking_date ) ) : 'None yet', 'next wash' ),
+				);
+				$line  = 'Book. Drive in. <em>Shine.</em>';
+			}
 		}
 		?>
+		<?php if ( ! $staff && 'cafe' === $side && function_exists( 'c1904_cafe_hero' ) ) : ?>
+			<?php c1904_cafe_hero( $s, $facts ); // Desktop: the warm cafe banner replaces the car wash scene (app-sides.php). ?>
+		<?php else : ?>
 		<aside class="ui-scene <?php echo $staff ? '' : 'ui-scene--app'; ?>" aria-hidden="true">
 			<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>
 			<div class="ui-scene__grid"></div>
 			<div class="ui-scene__drops"><?php echo str_repeat( '<i></i>', 7 ); // phpcs:ignore ?></div>
 			<div class="ui-scene__bubbles" data-scene-bubbles></div>
 			<div class="ui-scene__inner">
-				<p class="ui-scene__kicker"><span></span>1904 Car Wash · Ifako-Ijaiye</p>
+				<p class="ui-scene__kicker"><?php echo esc_html( ( $staff ? '1904 Car Wash' : c1904_side_name( $side ) ) . ' · Ifako-Ijaiye' ); ?></p>
 				<div class="ui-scene__mid">
 					<b class="ui-scene__clock" data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b>
 					<p class="ui-scene__date"><?php echo esc_html( current_time( 'l j F' ) ); ?></p>
@@ -60,6 +78,7 @@ $body = ob_get_clean();
 				</div>
 			</div>
 		</aside>
+		<?php endif; ?>
 	<?php else : ?>
 		<aside class="ui-scene ui-scene--backdrop<?php echo $staff ? '' : ' ui-scene--app'; ?>" aria-hidden="true">
 			<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>
@@ -70,12 +89,19 @@ $body = ob_get_clean();
 	<?php endif; ?>
 	<?php if ( ! $bare ) : ?>
 		<nav class="ui-tabbar ui-tabbar--n<?php echo (int) count( $s['nav'] ); ?>" aria-label="Main">
-			<a class="ui-tabbar__brand" href="<?php echo esc_url( home_url( '/' ) ); ?>"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="36" height="36"><span><?php echo $staff ? '1904 Staff' : '1904 Car Wash'; ?></span></a>
+			<a class="ui-tabbar__brand" href="<?php echo esc_url( home_url( '/' ) ); ?>"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="36" height="36"><span><?php echo esc_html( $staff ? '1904 Staff' : c1904_side_name( $side ) ); ?></span></a>
 			<?php foreach ( $s['nav'] as $k => $n ) : ?>
-				<a class="ui-tabbar__item <?php echo $k === $s['tab'] ? 'is-active' : ''; ?> <?php echo ( $staff && 'log' === $k ) ? 'is-primary' : ''; ?>" href="<?php echo esc_url( $staff ? c1904_staff_link( $k ) : c1904_app_link( $k ) ); ?>" <?php echo $k === $s['tab'] ? 'aria-current="page"' : ''; ?>>
+				<?php
+				$on   = isset( $n[3] ) ? (bool) $n[3] : ( $k === $s['tab'] && ! ( 'expenses' === $k && function_exists( 'c1904_rq_stock_on' ) && c1904_rq_stock_on() ) );
+				$href = ! empty( $n[2] ) ? $n[2] : ( $staff ? c1904_staff_link( $k ) : c1904_app_link( $k ) );
+				?>
+				<a class="ui-tabbar__item <?php echo $on ? 'is-active' : ''; ?> <?php echo ( $staff && 'log' === $k ) ? 'is-primary' : ''; ?>" href="<?php echo esc_url( $href ); ?>" <?php echo $on ? 'aria-current="page"' : ''; ?>>
 					<?php echo c1904_icon( $n[1] ); // phpcs:ignore ?><span><?php echo esc_html( $n[0] ); ?></span>
 				</a>
 			<?php endforeach; ?>
+			<?php if ( ! $staff && 'cafe' === $side ) : ?>
+				<button type="button" class="ui-themebtn cf-theme cf-theme--bar" data-theme-toggle role="switch" aria-checked="false" aria-label="Dark mode" title="Light or dark (follows your device until you choose)"><?php echo c1904_icon( 'sun' ) . c1904_icon( 'moon' ); // phpcs:ignore ?></button>
+			<?php endif; ?>
 			<?php if ( ! $staff ) : ?>
 				<a class="ui-tabbar__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Main website</span></a>
 			<?php endif; ?>
@@ -83,8 +109,13 @@ $body = ob_get_clean();
 		<header class="ui-top">
 			<?php if ( $s['back'] ) : ?>
 				<a class="ui-top__back" href="<?php echo esc_url( $s['back'] ); ?>" aria-label="Back"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?></a>
+			<?php elseif ( $staff ) : ?>
+				<a class="ui-top__back" href="<?php echo esc_url( home_url( '/' ) ); ?>" aria-label="Back" onclick="if(history.length>1){history.back();return false;}"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?></a>
 			<?php endif; ?>
 			<h1 class="ui-top__title"><?php echo esc_html( $s['title'] ); ?></h1>
+			<?php if ( ! $staff && 'cafe' === $side ) : ?>
+				<button type="button" class="ui-themebtn cf-theme cf-theme--top" data-theme-toggle role="switch" aria-checked="false" aria-label="Dark mode" title="Light or dark (follows your device until you choose)"><?php echo c1904_icon( 'sun' ) . c1904_icon( 'moon' ); // phpcs:ignore ?></button>
+			<?php endif; ?>
 			<?php if ( ! $staff ) : ?>
 				<a class="ui-top__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>1904solutions.com</span></a>
 			<?php endif; ?>

@@ -24,6 +24,10 @@ add_action(
 		if ( $m && ! $m->has_cap( 'c1904_expenses' ) ) {
 			$m->add_cap( 'c1904_expenses' );
 		}
+		if ( ! get_role( 'c1904_admin' ) ) {
+			// Admin: junior to the manager. A clerk who can also log expenses; no stats, reports, voids or staff accounts.
+			add_role( 'c1904_admin', 'Admin', array( 'read' => true, 'c1904_staff' => true, 'c1904_expenses' => true, 'c1904_admin' => true ) );
+		}
 		if ( ! get_role( 'c1904_ceo' ) ) {
 			add_role( 'c1904_ceo', 'CEO', array( 'read' => true, 'c1904_staff' => true, 'c1904_manage' => true, 'c1904_expenses' => true, 'c1904_ceo' => true ) );
 		}

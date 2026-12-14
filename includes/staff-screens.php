@@ -18,7 +18,7 @@ function c1904_staff_screen_login() {
 		<div class="ui-welcome__card">
 			<form method="post" class="ui-form" data-busy>
 				<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
-				<input type="hidden" name="redirect" value="<?php echo esc_url( home_url( '/' ) ); ?>">
+				<input type="hidden" name="redirect" value="<?php echo esc_url( 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ) ); // phpcs:ignore WordPress.Security.NonceVerification ?>">
 				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email"></label>
 				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password"><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
 				<button class="ui-btn ui-btn--block" type="submit">Log in</button>
@@ -54,6 +54,33 @@ function c1904_staff_screen_log() {
 		'booking_id'     => 0,
 	);
 	$ids     = array();
+	// Edit mode (0.18.0): ?edit=<wash id> opens the form filled in with that wash.
+	$edit = isset( $_GET['edit'] ) ? c1904_get_wash( (int) $_GET['edit'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( $edit && ! c1904_can_edit_wash( $edit ) ) {
+		c1904_flash( 'You can only edit washes you logged yourself today. Ask a manager for older ones.', 'error' );
+		$edit = null;
+	}
+	$e_agreed = array();
+	$e_washer = 0;
+	if ( $edit ) {
+		$booking = null;
+		foreach ( array( 'client_name', 'client_phone', 'make', 'model', 'year', 'color', 'plate', 'vehicle_type', 'time_of_day', 'payment_method' ) as $k ) {
+			$v[ $k ] = (string) $edit->$k;
+		}
+		$v['customer_id'] = (int) $edit->customer_id;
+		$v['booking_id']  = 0;
+		if ( ! c1904_clean_vehicle( $v['vehicle_type'] ) ) {
+			$v['vehicle_type'] = c1904_guess_vehicle( $edit->make, $edit->model );
+		}
+		$items = c1904_row_items( $edit );
+		$ids   = array_column( $items, 'id' );
+		foreach ( $items as $it ) {
+			if ( ! empty( $it['range'] ) ) {
+				$e_agreed[ (int) $it['id'] ] = (int) $it['amount'];
+			}
+		}
+		$e_washer = (int) $edit->washer_id;
+	}
 	if ( $booking && 'BOOKED' === $booking->status ) {
 		$u   = get_userdata( $booking->user_id );
 		$v   = array_merge(
@@ -82,14 +109,23 @@ function c1904_staff_screen_log() {
 	}
 	$agreed   = array_map( 'sanitize_text_field', (array) ( $posted['amounts'] ?? array() ) );
 	$remark   = isset( $posted['remark'] ) ? sanitize_textarea_field( $posted['remark'] ) : '';
+	if ( $edit && ! $posted ) {
+		$agreed = $e_agreed;
+		$remark = (string) $edit->remark;
+	}
+	$credit = ( $edit && 'WALLET' === $edit->payment_method ) ? (int) $edit->amount : 0;
 	$customer = $v['customer_id'] ? c1904_customer_summary( (int) $v['customer_id'] ) : null;
 	$me       = wp_get_current_user();
-	if ( ! $v['booking_id'] && ! $posted ) {
+	if ( ! $v['booking_id'] && ! $posted && ! $edit ) {
 		c1904_hello( $me, c1904_role_label( $me ) );
 	}
 	?>
-	<form method="post" class="ui-form ui-log" id="c1904-log" autocomplete="off" data-log data-busy>
-		<?php echo c1904_s_nonce( 'log_wash' ); // phpcs:ignore ?>
+	<form method="post" class="ui-form ui-log<?php echo $edit ? ' ui-log--edit' : ''; ?>" id="c1904-log" autocomplete="off" data-log data-busy<?php echo $edit ? ' data-credit="' . (int) $credit . '"' : ''; ?>>
+		<?php echo c1904_s_nonce( $edit ? 'edit_wash' : 'log_wash' ); // phpcs:ignore ?>
+		<?php if ( $edit ) : ?>
+			<input type="hidden" name="wash_id" value="<?php echo (int) $edit->id; ?>">
+			<p class="ui-note ui-editnote"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?>Editing the wash for <?php echo esc_html( $edit->plate ); ?> (<?php echo esc_html( mysql2date( 'D j M, g:i a', $edit->created_at ) ); ?>). The change is recorded with your name.<?php echo $credit ? ' This wash was paid from the customer wallet; the wallet is adjusted by the difference.' : ''; ?> <a href="<?php echo esc_url( c1904_staff_link( 'today' ) ); ?>">Cancel</a></p>
+		<?php endif; ?>
 		<input type="hidden" name="booking_id" value="<?php echo (int) $v['booking_id']; ?>">
 		<input type="hidden" name="customer_id" value="<?php echo (int) $v['customer_id']; ?>" data-customer-id>
 		<?php if ( $v['booking_id'] ) : ?>
@@ -120,7 +156,7 @@ function c1904_staff_screen_log() {
 		<section class="ui-step">
 			<h3><span>2</span>Car</h3>
 			<?php echo c1904_car_fields( $v, array( 'color_required' => true ) ); // phpcs:ignore ?>
-			<label class="ui-check" data-save-car <?php echo $customer ? '' : 'hidden'; ?>><input type="checkbox" name="save_car" value="1" <?php checked( ! empty( $posted['save_car'] ) || ! $posted ); ?>><span>Save this car to the customer's garage if it is new</span></label>
+			<label class="ui-check" data-save-car <?php echo $customer && ! $edit ? '' : 'hidden'; ?>><input type="checkbox" name="save_car" value="1" <?php checked( ! empty( $posted['save_car'] ) || ! $posted ); ?>><span>Save this car to the customer's garage if it is new</span></label>
 		</section>
 
 		<section class="ui-step">
@@ -131,7 +167,7 @@ function c1904_staff_screen_log() {
 		<section class="ui-step">
 			<h3><span>4</span>Washer</h3>
 			<?php if ( c1904_has_washers() ) : ?>
-				<label class="ui-field"><span>Who washed the car?</span><select name="washer_id" required><?php echo c1904_washer_options( (int) ( $posted['washer_id'] ?? 0 ) ); // phpcs:ignore ?></select></label>
+				<label class="ui-field"><span>Who washed the car?</span><select name="washer_id" required><?php echo c1904_washer_options( (int) ( $posted['washer_id'] ?? $e_washer ) ); // phpcs:ignore ?><?php echo $edit && $e_washer && ! c1904_washer_is_listed( $e_washer ) ? '<option value="' . (int) $e_washer . '" selected>' . esc_html( $edit->washer_name ) . ' (removed)</option>' : ''; // phpcs:ignore ?></select></label>
 			<?php else : ?>
 				<input type="hidden" name="washer_id" value="">
 				<p class="ui-fine"><?php echo current_user_can( 'c1904_manage' ) ? 'No washers on the list yet. Add them under <b>More &rarr; Washers</b>, then you can pick who washed each car.' : 'No washers on the list yet. Ask a manager to add washers under More.'; // phpcs:ignore ?></p>
@@ -160,7 +196,7 @@ function c1904_staff_screen_log() {
 
 		<div class="ui-dock" data-dock>
 			<div class="ui-dock__sum"><small data-sum-count>Pick a service</small><b data-sum>₦0</b></div>
-			<button class="ui-btn" type="submit">Save wash</button>
+			<button class="ui-btn" type="submit"><?php echo $edit ? 'Save changes' : 'Save wash'; ?></button>
 		</div>
 	</form>
 	<?php
@@ -183,6 +219,7 @@ function c1904_staff_stats( $rows ) {
 
 function c1904_staff_wash_cards( $rows ) {
 	$manage = current_user_can( 'c1904_manage' );
+	$trail  = c1904_wash_edits_for( wp_list_pluck( (array) $rows, 'id' ) );
 	echo '<div class="ui-list">';
 	if ( ! $rows ) {
 		echo c1904_empty( 'drop', 'No washes yet', 'Logged washes show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">Log a wash</a>' ); // phpcs:ignore
@@ -214,6 +251,16 @@ function c1904_staff_wash_cards( $rows ) {
 					<label class="ui-field"><span>Remark <small>optional</small></span><textarea name="remark" rows="2" placeholder="Closing remark, what you observed, anything to escalate…" maxlength="1000"><?php echo esc_textarea( $rem ); ?></textarea></label>
 					<button class="ui-btn ui-btn--sm ui-btn--ghost"><?php echo '' !== trim( $rem ) ? 'Update remark' : 'Add remark'; ?></button>
 				</form>
+			<?php endif; ?>
+			<?php if ( c1904_can_edit_wash( $w ) ) : ?>
+				<p class="ui-wash__edit"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="<?php echo esc_url( c1904_staff_link( 'log', array( 'edit' => (int) $w->id ) ) ); ?>"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?>Edit this wash</a></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $trail[ (int) $w->id ] ) ) : $last = $trail[ (int) $w->id ][0]; ?>
+				<p class="ui-wash__trail"><?php echo c1904_icon( 'edit' ); // phpcs:ignore ?> Edited <?php echo count( $trail[ (int) $w->id ] ) > 1 ? count( $trail[ (int) $w->id ] ) . ' times' : 'once'; ?>, last by <b><?php echo esc_html( $last->editor_name ); ?></b> on <?php echo esc_html( mysql2date( 'j M, g:i a', $last->created_at ) ); ?>.
+				<?php if ( $manage ) : foreach ( $trail[ (int) $w->id ] as $t ) : ?>
+					<br><b><?php echo esc_html( $t->editor_name ); ?></b> · <?php echo esc_html( mysql2date( 'j M g:i a', $t->created_at ) ); ?>:
+					<?php foreach ( (array) json_decode( $t->changes, true ) as $c ) : ?><?php echo esc_html( $c[0] . ' ' . $c[1] . ' → ' . $c[2] ); ?>; <?php endforeach; ?>
+				<?php endforeach; endif; ?></p>
 			<?php endif; ?>
 			<?php if ( $manage && ! $void ) : ?>
 				<form method="post" class="ui-voidform" data-void>
@@ -425,6 +472,18 @@ function c1904_staff_screen_more() {
 		$new  = (int) $open['NEW'];
 		echo '<a href="' . esc_url( c1904_staff_link( 'concerns' ) ) . '">' . c1904_icon( 'flag' ) . '<span>Staff reports <small>Private</small></span>' . ( $new ? '<span class="ui-badge">' . $new . ' new</span>' : '' ) . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
+	if ( current_user_can( 'c1904_hr_review' ) && ! c1904_hr_only() ) {
+		echo '<a href="' . esc_url( c1904_staff_link( 'hr_home' ) ) . '">' . c1904_icon( 'clock' ) . '<span>HR desk <small>Clock-ins, people, selfies</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
+	if ( current_user_can( 'c1904_finance' ) && ! c1904_finance_only() ) {
+		echo '<a href="' . esc_url( c1904_staff_link( 'fin_today' ) ) . '">' . c1904_icon( 'wallet' ) . '<span>Finance desk <small>Money in, profit, audit</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
+	if ( c1904_multi_unit() ) {
+		echo '<a href="' . esc_url( c1904_staff_link( 'hub' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Switch dashboard <small>Car Wash, Cafe or Combined</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
+	if ( c1904_in_unit( 'cafe' ) ) {
+		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>Counter, orders' . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+	}
 	if ( current_user_can( 'c1904_manage' ) ) {
 		echo '<a href="' . esc_url( c1904_staff_link( 'dashboard' ) ) . '">' . c1904_icon( 'spark' ) . '<span>Dashboard and highs</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 		if ( current_user_can( 'c1904_expenses' ) ) {
@@ -509,7 +568,7 @@ function c1904_install_chip( $uid ) {
 }
 
 function c1904_staff_screen_team() {
-	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_manager', 'c1904_ceo' ) ) );
+	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ) ) );
 	$boss  = current_user_can( 'c1904_ceo' );
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Team</h3></div><div class="ui-list">';
 	if ( ! $users ) {
@@ -521,12 +580,32 @@ function c1904_staff_screen_team() {
 		echo '<div class="ui-item">' . c1904_avatar( $u ) . '<span class="ui-item__body"><b>' . esc_html( $u->display_name ) . '</b><small>' . esc_html( implode( ' · ', array_filter( array( $role, $u->user_email, $tel ) ) ) ) . '</small>' . c1904_install_chip( $u->ID );
 		if ( $boss && (int) $u->ID !== get_current_user_id() && ! is_super_admin( $u->ID ) && ! in_array( 'administrator', (array) $u->roles, true ) ) {
 			// CEO and super admins can move anyone between Clerk, Manager and CEO (0.9.1).
-			$cur = in_array( 'c1904_ceo', (array) $u->roles, true ) ? 'c1904_ceo' : ( in_array( 'c1904_manager', (array) $u->roles, true ) ? 'c1904_manager' : 'c1904_clerk' );
+			$cur = 'c1904_clerk';
+			foreach ( array( 'c1904_ceo', 'c1904_cfo', 'c1904_accountant', 'c1904_hr', 'c1904_manager', 'c1904_admin' ) as $rr ) {
+				if ( in_array( $rr, (array) $u->roles, true ) ) {
+					$cur = $rr;
+					break;
+				}
+			}
 			echo '<form method="post" class="ui-roleform" data-confirm="Make ' . esc_attr( $u->display_name ) . ' a {role}? We will email them a guide to their new access." data-confirm-title="Change role" data-confirm-ok="Change role" data-tone="role">' . c1904_s_nonce( 'change_role' ) . '<input type="hidden" name="user_id" value="' . (int) $u->ID . '"><label><select name="role" aria-label="Role for ' . esc_attr( $u->display_name ) . '">'; // phpcs:ignore
-			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO' ) as $k => $l ) {
+			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_admin' => 'Admin', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' ) as $k => $l ) {
 				echo '<option value="' . esc_attr( $k ) . '"' . selected( $cur, $k, false ) . '>' . esc_html( $l ) . '</option>';
 			}
 			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Change role</button></form>';
+		}
+		if ( ! is_super_admin( $u->ID ) && ! user_can( $u, 'c1904_ceo' ) && ( $boss || ! user_can( $u, 'c1904_manage' ) ) ) {
+			// Which side they work at (Car Wash, Cafe, or Both for managers).
+			$unit = c1904_unit_of( $u->ID );
+			echo '<form method="post" class="ui-roleform" data-busy>' . c1904_s_nonce( 'set_unit' ) . '<input type="hidden" name="user_id" value="' . (int) $u->ID . '"><label><select name="unit" aria-label="Works at, ' . esc_attr( $u->display_name ) . '">'; // phpcs:ignore
+			foreach ( c1904_unit_labels() as $k => $l ) {
+				if ( 'both' === $k && ! user_can( $u, 'c1904_manage' ) ) {
+					continue;
+				}
+				echo '<option value="' . esc_attr( $k ) . '"' . selected( $unit, $k, false ) . '>' . esc_html( $l ) . '</option>';
+			}
+			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Save side</button></form>';
+		} else {
+			echo '<small>Works at: Car Wash and Cafe</small>';
 		}
 		echo '</span>';
 		if ( ! $boss && ( user_can( $u, 'c1904_manage' ) || user_can( $u, 'c1904_ceo' ) ) ) { // Managers can only remove clerks.
@@ -546,10 +625,20 @@ function c1904_staff_screen_team() {
 			<label class="ui-field"><span>Starting password <small>optional</small></span><input type="text" name="password" minlength="8" autocomplete="new-password" placeholder="Leave blank to let them choose"></label>
 			<div class="ui-seg ui-seg--chips">
 				<label><input type="radio" name="role" value="c1904_clerk" checked><span>Clerk</span></label>
+				<label><input type="radio" name="role" value="c1904_admin"><span>Admin</span></label>
 				<?php if ( $boss ) : // Only the CEO and super admins can add managers and CEOs. ?>
 				<label><input type="radio" name="role" value="c1904_manager"><span>Manager</span></label>
 				<label><input type="radio" name="role" value="c1904_ceo"><span>CEO</span></label>
+				<label><input type="radio" name="role" value="c1904_accountant"><span>Accountant</span></label>
+				<label><input type="radio" name="role" value="c1904_cfo"><span>CFO</span></label>
+				<label><input type="radio" name="role" value="c1904_hr"><span>HR</span></label>
 				<?php endif; ?>
+			</div>
+			<p class="ui-fine" style="margin-bottom:6px!important">Works at</p>
+			<div class="ui-seg ui-seg--chips">
+				<label><input type="radio" name="unit" value="carwash" checked><span>Car Wash</span></label>
+				<label><input type="radio" name="unit" value="cafe"><span>Cafe</span></label>
+				<?php if ( $boss ) : ?><label><input type="radio" name="unit" value="both"><span>Both</span></label><?php endif; ?>
 			</div>
 			<p class="ui-fine"><?php echo $boss ? 'Clerks log washes, bookings and top-ups. Managers can also see reports, void washes, add clerks and log expenses. The CEO sees everything a manager does, can add managers and CEOs, and can change anyone&rsquo;s role from the team list above.' : 'Clerks log washes, bookings and top-ups. Only the CEO can add managers.'; ?> We email them a welcome guide with a link to set their own password, and let you know once they are added.</p>
 			<button class="ui-btn ui-btn--block">Add staff</button>
@@ -625,6 +714,7 @@ function c1904_staff_screen_settings() {
 		return;
 	}
 	$secret = c1904_paystack_secret();
+	$flw    = c1904_flw_secret();
 	?>
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Wash types and prices</h3></div>
@@ -681,6 +771,14 @@ function c1904_staff_screen_settings() {
 				<label class="ui-check"><input type="checkbox" name="clear_secret" value="1"><span>Remove the saved secret key</span></label>
 			<?php endif; ?>
 			<p class="ui-fine" style="margin-top:0!important">Use test keys first. In the Paystack dashboard, set the webhook URL to <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/paystack-webhook' ) ); ?></code></p>
+			<label class="ui-field"><span>Card gateway customers use</span><select name="gateway"><option value="paystack" <?php selected( 'paystack', c1904_gateway() ); ?>>Paystack</option><option value="flutterwave" <?php selected( 'flutterwave', c1904_gateway() ); ?>>Flutterwave</option></select></label>
+			<p class="ui-fine" style="margin-top:0!important">Used for wallet top-ups and cafe card orders. If the chosen one has no key yet, the other is used. Payments already started finish with the gateway that took them.</p>
+			<label class="ui-field"><span>Flutterwave secret key</span><input type="password" name="flw_secret" autocomplete="off" placeholder="<?php echo $flw ? esc_attr( 'Saved (' . substr( $flw, 0, 8 ) . '…). Leave blank to keep.' ) : 'FLWSECK_TEST-...'; ?>"></label>
+			<label class="ui-field"><span>Flutterwave webhook secret hash</span><input type="password" name="flw_hash" autocomplete="off" placeholder="<?php echo c1904_flw_hash() ? 'Saved. Leave blank to keep.' : 'The secret hash you set in Flutterwave'; ?>"></label>
+			<?php if ( $flw ) : ?>
+				<label class="ui-check"><input type="checkbox" name="clear_flw" value="1"><span>Remove the saved Flutterwave keys</span></label>
+			<?php endif; ?>
+			<p class="ui-fine" style="margin-top:0!important">Use test keys first. In Flutterwave (Settings, Webhooks), set the URL to <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/flutterwave-webhook' ) ); ?></code> and a secret hash of your choice, then type the same hash above.</p>
 			<button class="ui-btn ui-btn--block" type="submit">Save settings</button>
 		</form>
 	</section>

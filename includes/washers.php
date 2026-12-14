@@ -145,3 +145,13 @@ function c1904_week_range( $date = '' ) {
 	$to   = ( clone $from )->modify( '+6 days' );
 	return array( $from->format( 'Y-m-d' ), $to->format( 'Y-m-d' ) );
 }
+
+/** Is this washer still on the active list? (Used when editing an old wash.) */
+function c1904_washer_is_listed( $id ) {
+	foreach ( c1904_washers( true ) as $w ) {
+		if ( (int) $w->id === (int) $id ) {
+			return true;
+		}
+	}
+	return false;
+}

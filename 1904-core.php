@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 1904 Core
  * Description: 1904 Solutions car wash system: wash types, customer accounts, wallet, bookings, clerk tracker, reports and email alerts. Shared across the whole network.
- * Version: 0.12.4
+ * Version: 0.20.0
  * Author: 1904 Solutions
  * Network: true
  * Requires PHP: 8.0
@@ -13,8 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'C1904_VERSION', '0.12.4' );
-define( 'C1904_DB_VERSION', '8' );
+define( 'C1904_VERSION', '0.21.0' );
+define( 'C1904_DB_VERSION', '11' );
 define( 'C1904_DIR', plugin_dir_path( __FILE__ ) );
 define( 'C1904_URL', plugin_dir_url( __FILE__ ) );
 
@@ -42,12 +42,21 @@ require_once C1904_DIR . 'includes/customer.php';
 require_once C1904_DIR . 'includes/staff.php';
 require_once C1904_DIR . 'includes/shell.php';
 require_once C1904_DIR . 'includes/app.php';
+require_once C1904_DIR . 'includes/app-sides.php';
 require_once C1904_DIR . 'includes/password.php';
 require_once C1904_DIR . 'includes/insights.php';
 require_once C1904_DIR . 'includes/expenses.php';
 require_once C1904_DIR . 'includes/profile.php';
 require_once C1904_DIR . 'includes/concerns.php';
 require_once C1904_DIR . 'includes/daily.php';
+require_once C1904_DIR . 'includes/cafe.php';
+require_once C1904_DIR . 'includes/cafe-screens.php';
+require_once C1904_DIR . 'includes/cafe-app.php';
+require_once C1904_DIR . 'includes/cafe-online.php';
+require_once C1904_DIR . 'includes/units.php';
+require_once C1904_DIR . 'includes/finance.php';
+require_once C1904_DIR . 'includes/payroll.php';
+require_once C1904_DIR . 'includes/hr.php';
 require_once C1904_DIR . 'includes/security.php';
 require_once C1904_DIR . 'includes/login-gate.php';
 

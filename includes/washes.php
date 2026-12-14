@@ -309,9 +309,26 @@ function c1904_pick_items( array $in, $vehicle, $agreed, $need_amounts ) {
 	$ids = isset( $in['wash_type_ids'] ) ? (array) $in['wash_type_ids'] : array( $in['wash_type_id'] ?? 0 );
 	foreach ( $ids as $id ) {
 		$w = c1904_wash_type( (int) $id );
+		if ( $w && c1904_is_rug( $w ) && in_array( $vehicle, array( 'Maruwa', 'Scooter', 'Bike' ), true ) ) {
+			return new WP_Error( 'c1904_field', 'Rugs are not offered for a ' . $vehicle . '. Remove the rug.' );
+		}
 		if ( $w && ! c1904_is_rug( $w ) && ! c1904_wash_fits( $w, $vehicle ) ) {
 			return new WP_Error( 'c1904_field', c1904_wash_label( $w ) . ' is not on the ' . $vehicle . ' price list. Pick the ' . $vehicle . ' option instead.' );
 		}
 	}
+	if ( 'Rug' === $vehicle ) {
+		$has = false;
+		foreach ( $ids as $id ) {
+			$w = c1904_wash_type( (int) $id );
+			if ( $w && c1904_is_rug( $w ) ) {
+				$has = true;
+			}
+		}
+		if ( ! $has ) {
+			return new WP_Error( 'c1904_field', 'Pick the rug size for a rug-only visit.' );
+		}
+	}
 	return c1904_resolve_items( $ids, $agreed, $need_amounts );
 }
+
+require_once C1904_DIR . 'includes/wash-edit.php';

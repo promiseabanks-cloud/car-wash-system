@@ -33,6 +33,17 @@ add_action(
 			if ( ! empty( $_POST['clear_secret'] ) ) {
 				update_site_option( 'c1904_paystack_secret', '' );
 			}
+			update_site_option( 'c1904_gateway', 'flutterwave' === ( wp_unslash( $_POST['gateway'] ?? '' ) ) ? 'flutterwave' : 'paystack' );
+			foreach ( array( 'flw_secret' => 'flw_secret', 'flw_hash' => 'flw_hash' ) as $field => $opt ) {
+				$val = sanitize_text_field( wp_unslash( $_POST[ $field ] ?? '' ) );
+				if ( '' !== $val ) {
+					update_site_option( 'c1904_' . $opt, $val );
+				}
+			}
+			if ( ! empty( $_POST['clear_flw'] ) ) {
+				update_site_option( 'c1904_flw_secret', '' );
+				update_site_option( 'c1904_flw_hash', '' );
+			}
 		} elseif ( 'types' === $do ) {
 			foreach ( (array) ( $_POST['types'] ?? array() ) as $id => $row ) {
 				$row = wp_unslash( $row );
@@ -128,6 +139,9 @@ function c1904_settings_page() {
 					<?php if ( $secret ) : ?><label><input type="checkbox" name="clear_secret" value="1"> Remove saved key</label><?php endif; ?>
 					<p class="description">Use test keys first. In the Paystack dashboard, set the webhook URL to <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/paystack-webhook' ) ); ?></code></p>
 				</td></tr>
+				<tr><th>Card gateway</th><td><select name="gateway"><option value="paystack" <?php selected( 'paystack', c1904_gateway() ); ?>>Paystack</option><option value="flutterwave" <?php selected( 'flutterwave', c1904_gateway() ); ?>>Flutterwave</option></select><p class="description">If the chosen one has no key yet, the other is used.</p></td></tr>
+				<tr><th>Flutterwave secret key</th><td><input type="password" name="flw_secret" class="regular-text" autocomplete="off" placeholder="<?php echo c1904_flw_secret() ? esc_attr( 'Saved (' . substr( c1904_flw_secret(), 0, 8 ) . '…). Leave blank to keep.' ) : 'FLWSECK_TEST-...'; ?>"></td></tr>
+				<tr><th>Flutterwave webhook secret hash</th><td><input type="password" name="flw_hash" class="regular-text" autocomplete="off" placeholder="<?php echo c1904_flw_hash() ? 'Saved. Leave blank to keep.' : 'Same hash as in Flutterwave'; ?>"><?php if ( c1904_flw_secret() ) : ?> <label><input type="checkbox" name="clear_flw" value="1"> Remove saved Flutterwave keys</label><?php endif; ?><p class="description">Webhook URL: <code><?php echo esc_html( c1904_app_url( '/wp-json/c1904/v1/flutterwave-webhook' ) ); ?></code></p></td></tr>
 			</table>
 			<?php submit_button( 'Save settings' ); ?>
 		</form>

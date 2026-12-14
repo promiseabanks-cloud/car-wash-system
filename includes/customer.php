@@ -40,7 +40,17 @@ function c1904_customer_handle_post() {
 		wp_set_auth_cookie( $r, true );
 		wp_parse_str( (string) wp_parse_url( $next, PHP_URL_QUERY ), $q );
 		$then = array( 'then' => 'book' === ( $q['tab'] ?? '' ) ? 'book' : '', 'services' => $q['services'] ?? '', 'vehicle' => $q['vehicle'] ?? '' );
-		c1904_redirect_with( c1904_app_link( 'car', array_filter( $then ) ), 'Welcome to 1904! Add your car to get started.' );
+		c1904_set_side_cookie( '' );
+		if ( $then['then'] ) {
+			update_user_meta( $r, 'c1904_services', 'both' ); // They came to book a wash.
+		}
+		if ( ! $then['then'] && ! c1904_has_carwash( $r ) && ! in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+			c1904_redirect_with( c1904_app_link( 'cafe' ), 'Welcome to 1904! Your account is ready.' );
+		}
+		if ( $then['then'] || in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+			c1904_redirect_with( $then['then'] ? c1904_app_link( 'car', array_filter( $then ) ) : c1904_app_link( (string) $q['tab'] ), 'Welcome to 1904! Your account is ready.' );
+		}
+		c1904_redirect_with( c1904_app_link( 'pick' ), 'Welcome to 1904! Where would you like to start?' );
 	}
 
 	if ( 'login' === $action ) {
@@ -134,6 +144,9 @@ function c1904_register_customer( array $p ) {
 	$email = sanitize_email( $p['email'] ?? '' );
 	$phone = sanitize_text_field( $p['phone'] ?? '' );
 	$pass  = (string) ( $p['password'] ?? '' );
+	if ( ! in_array( sanitize_key( $p['service'] ?? '' ), array( 'cafe', 'carwash', 'both' ), true ) ) {
+		return new WP_Error( 'c1904_field', 'Please choose what you need: the cafe, the car wash, or both.' );
+	}
 	if ( ! $name || ! is_email( $email ) || ! $phone ) {
 		return new WP_Error( 'c1904_field', 'Please fill in your name, a valid email and your phone number.' );
 	}
@@ -164,6 +177,7 @@ function c1904_register_customer( array $p ) {
 	}
 	update_user_meta( $id, 'c1904_phone', $phone );
 	update_user_meta( $id, 'c1904_customer', 1 );
+	update_user_meta( $id, 'c1904_services', 'cafe' === sanitize_key( $p['service'] ?? '' ) ? 'cafe' : 'both' ); // Car wash (or both) includes the cafe; cafe-only has no car wash.
 	c1904_send_customer_welcome( $id );
 	c1904_send_email_confirm( $id );
 	return $id;

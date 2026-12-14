@@ -1275,3 +1275,67 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 /* stop decorative animations that loop forever and keep the GPU busy at idle */
 .ui-hello__icon .ui-i{animation:none}
 .ui-wallet::before,.ui-wallet::after{animation:none}
+
+/* 0.15.0 dashboards picker + switcher */
+.ui-unitswitch{margin-bottom:4px}
+.ui-units{display:grid;gap:10px}
+.ui-unit{display:flex;align-items:center;gap:14px;padding:16px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);color:var(--ink)!important;transition:transform .5s cubic-bezier(.16,1,.3,1)}
+.ui-unit:active{transform:scale(.985)}
+.ui-unit__ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;flex:none;background:#14181F;color:#fff}
+.ui-unit__ic .ui-i{width:23px;height:23px;color:inherit}
+.ui-unit__txt{flex:1;display:grid;gap:1px;min-width:0}
+.ui-unit__txt small{font-size:13px;font-weight:700;color:var(--muted)}
+.ui-unit__txt b{font:800 1.55rem/1.2 var(--head);letter-spacing:-.01em}
+.ui-unit__txt em{font-style:normal;font-size:13px;color:var(--muted)}
+.ui-unit>.ui-i{width:18px;height:18px;color:#B5B9C1;flex:none}
+.ui-unit--carwash{background:color-mix(in srgb,var(--accent) 11%,var(--card));border-color:color-mix(in srgb,var(--accent) 20%,var(--card))}
+.ui-unit--cafe{background:color-mix(in srgb,#2F5D50 13%,var(--card));border-color:color-mix(in srgb,#2F5D50 24%,var(--card))}
+.ui-unit--both{background:var(--ink);border-color:var(--ink);color:var(--bg)!important}
+.ui-unit--both .ui-unit__ic{background:var(--bg);color:var(--ink)}
+.ui-unit--both small,.ui-unit--both em{color:var(--bg);opacity:.7}
+[data-theme=dark] .ui-unit--carwash{background:color-mix(in srgb,var(--accent) 24%,#101826);border-color:color-mix(in srgb,var(--accent) 36%,#101826)}
+[data-theme=dark] .ui-unit--cafe{background:color-mix(in srgb,#7CBBA6 18%,#101826);border-color:color-mix(in srgb,#7CBBA6 30%,#101826)}
+[data-theme=dark] .ui-unit--both{background:#070B14;border-color:#232d44;color:#fff!important}
+[data-theme=dark] .ui-unit--both .ui-unit__ic{background:#fff;color:#0B1220}
+[data-theme=dark] .ui-unit__ic{background:#F4F6FA;color:#0B1220}
+@media (min-width:900px){.ui-units{grid-template-columns:repeat(3,1fr)}}
+[data-theme=dark] .ui-unit--both small,[data-theme=dark] .ui-unit--both em{color:#fff;opacity:.62}
+
+/* Finance suite (0.16.0) */
+.fin-donut{position:relative;width:200px;height:200px;margin:6px auto 14px}
+.fin-donut svg{width:100%;height:100%;transform:rotate(0deg)}
+.fin-donut__seg{transition:stroke-dasharray .9s var(--ease-lux,ease)}
+.fin-donut__mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.fin-donut__mid small{font-size:12px;font-weight:600;color:var(--muted)}
+.fin-donut__mid b{font:800 1.3rem/1.2 var(--head);max-width:120px;word-break:break-word}
+.fin-legend{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.fin-legend li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.fin-legend li:first-child{border-top:0}
+.fin-legend i{width:12px;height:12px;border-radius:4px;display:block}
+.fin-legend small{display:block;color:var(--muted);font-size:12px}
+.fin-legend b{font-weight:800}
+.fin-pnl{display:grid;gap:0;padding:4px 16px}
+.fin-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.fin-row:first-child{border-top:0}
+.fin-row small{display:block;color:var(--muted);font-size:12px}
+.fin-row b{font-weight:800;white-space:nowrap}
+.fin-row.is-total{font-weight:700}
+.fin-row.is-net b{font-size:1.25rem}
+.fin-note{padding:10px 0;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (min-width:900px){.fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fin-grid>.ui-sec{margin-top:24px}}
+@media (min-width:900px){.fin-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}.fin-stats .ui-stat--hero{grid-column:span 4!important}}
+
+/* 0.18.0: five vehicle tiles (Sedan, SUV, SUV plus, Bus, Truck) and wash editing */
+.ui-types{grid-template-columns:repeat(5,1fr);gap:6px}
+.ui-types .ui-type>span{padding-left:2px;padding-right:2px}
+.ui-types .ui-type b{white-space:nowrap}
+.ui-log--edit [data-clear],.ui-log--edit .ui-lookup>.ui-search,.ui-log--edit [data-results]{display:none!important}
+.ui-editnote{margin:0 0 12px}
+.ui-wash__edit{display:flex;margin:0;padding:0 14px 14px;background:var(--card)}
+.ui-wash__edit .ui-btn{flex:none}
+.ui-wash__edit:last-child,.ui-wash__trail:last-child{border-radius:0 0 var(--r-sm) var(--r-sm)}
+.ui-wash__trail{margin:0;padding:0 14px 14px;background:var(--card);font-size:12.5px;color:var(--muted);line-height:1.45}
+.ui-wash__trail b{color:var(--ink);font-weight:600}
+
+/* 0.20.1: six vehicle tiles (adds Maruwa) in two rows of three */
+.ui-types{grid-template-columns:repeat(3,1fr)}

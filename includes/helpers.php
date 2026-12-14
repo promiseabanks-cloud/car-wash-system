@@ -10,7 +10,8 @@ function c1904_table( $name ) {
 }
 
 function c1904_naira( $amount ) {
-	return '₦' . number_format( (float) $amount );
+	$a = (float) $amount;
+	return '₦' . number_format( $a, abs( $a - round( $a ) ) > 0.004 ? 2 : 0 ); // Kobo only when there are some.
 }
 
 function c1904_now() {
@@ -49,7 +50,7 @@ function c1904_payment_methods() {
 
 /** Labels for every payment method, so older records always read properly. */
 function c1904_payment_labels() {
-	return c1904_payment_methods() + array( 'CASH' => 'Cash' );
+	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Card (online)' );
 }
 
 function c1904_label( $map, $key ) {

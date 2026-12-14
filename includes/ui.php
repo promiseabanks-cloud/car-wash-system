@@ -24,6 +24,7 @@ function c1904_icon( $name, $class = '' ) {
 		'lock'     => '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
 		'logout'   => '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
 		'clock'    => '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+		'pin'      => '<path d="M12 21s6-5.6 6-10.5A6 6 0 0 0 6 10.5C6 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
 		'drop'     => '<path d="M12 3.5s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/>',
 		'spark'    => '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
 		'phone'    => '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
@@ -46,9 +47,16 @@ function c1904_icon( $name, $class = '' ) {
 		'video'    => '<rect x="3" y="6.5" width="12.5" height="11" rx="2"/><path d="m15.5 10.5 5-3v9l-5-3"/>',
 		'image'    => '<rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4.5 17.5 4.8-4.8 3.4 3.4 2.3-2.3 4.5 4.5"/>',
 		'camera'   => '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3A1.5 1.5 0 0 1 20 8.5v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><circle cx="12" cy="13" r="3.6"/>',
+		'cup'      => '<path d="M5 8h11v6a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5z"/><path d="M16 9.5h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c-.8 1 .8 1.6 0 2.8M12 3.5c-.8 1 .8 1.6 0 2.8"/>',
+		'monitor'  => '<rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 17v3.5"/>',
 		'rug'      => '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h8M5 4 3.5 2.5M19 4l1.5-1.5M5 20l-1.5 1.5M19 20l1.5 1.5"/>',
 		'Sedan'    => '<path d="M2.5 15.5v-2.8c0-.7.5-1.3 1.2-1.5L7 10.5l2.8-3h6.4l3.3 3.6c1.2.2 2 1.2 2 2.4v2"/><path d="M2.5 15.5h19"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/>',
 		'SUV'      => '<path d="M2.5 16V10.5l2-4.5h12l3 4.5 2 1V16"/><path d="M2.5 16h19M4.5 10.5h15"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M11 6v4.5"/>',
+		'SUV plus' => '<path d="M1.8 16.5V9.5l1.8-4h13.2l3.4 4 1.8 1V16.5"/><path d="M1.8 16.5h20.4M3.6 9.5h16.6M5 3.2h11M8.5 5.5v4M13 5.5v4"/><circle cx="6.5" cy="17" r="2.1"/><circle cx="17.5" cy="17" r="2.1"/>',
+		'Maruwa'   => '<path d="M3 15.5h14.5M6 15.5V9h6l2 3.5h3.5"/><path d="M12 9V6.5H9"/><circle cx="6" cy="17" r="2"/><circle cx="17.5" cy="17" r="2"/>',
+		'Scooter'  => '<path d="M7.7 17h8.6M18.5 17 15.8 5.5M13.8 5.5h4"/><circle cx="5.5" cy="17" r="2.2"/><circle cx="18.5" cy="17" r="2.2"/>',
+		'Bike'     => '<path d="M5.5 16.5 9 9h6l3.5 7.5M9 9l3 7.5L15 9M8 7h2.5M15 9l-1-3h2"/><circle cx="5.5" cy="16.5" r="3"/><circle cx="18.5" cy="16.5" r="3"/>',
+		'Rug'      => '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h8M5 4 3.5 2.5M19 4l1.5-1.5M5 20l-1.5 1.5M19 20l1.5 1.5"/>',
 		'Bus'      => '<rect x="2.5" y="5" width="19" height="11" rx="2"/><path d="M2.5 10.5h19M7 5v5.5M12 5v5.5M17 5v5.5"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="17.5" cy="17" r="1.8"/>',
 		'Truck'    => '<path d="M2.5 6h11v10h-11zM13.5 9.5h4l3 3.5V16h-7"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
 	);
@@ -168,17 +176,17 @@ function c1904_service_picker( $vehicle, $selected = array(), $agreed = array(),
 	echo '<span data-tier>' . esc_html( $vehicle ) . ' prices</span><small>Change the car to see other prices</small></p>';
 	foreach ( array( false, true ) as $rugs ) {
 		if ( $rugs ) {
-			echo '<p class="ui-subhead">Rugs <small>add to any visit</small></p>';
+			echo '<p class="ui-subhead" data-rugs-head' . ( in_array( $vehicle, array( 'Maruwa', 'Scooter', 'Bike' ), true ) ? ' hidden' : '' ) . '>Rugs <small>add to any visit</small></p>';
 		}
 		foreach ( $menu as $m ) {
 			if ( $m['rug'] !== $rugs ) {
 				continue;
 			}
-			$fits = $rugs || in_array( $vehicle, $m['fits'], true );
+			$fits = ( $rugs && ! in_array( $vehicle, array( 'Maruwa', 'Scooter', 'Bike' ), true ) ) || in_array( $vehicle, $m['fits'], true );
 			$on   = $fits && in_array( $m['id'], $selected, true );
 			$name = $rugs ? $m['tier'] : $m['name'];
 			?>
-			<label class="ui-service" data-fits="<?php echo esc_attr( $rugs ? 'all' : implode( ' ', $m['fits'] ) ); ?>" data-price="<?php echo (int) $m['price']; ?>" data-max="<?php echo (int) $m['max']; ?>" <?php echo $fits ? '' : 'hidden'; ?>>
+			<label class="ui-service" data-fits="<?php echo esc_attr( $rugs ? 'Sedan SUV SUV_plus Bus Truck Rug' : implode( ' ', array_map( fn( $f ) => str_replace( ' ', '_', $f ), $m['fits'] ) ) ); ?>" data-price="<?php echo (int) $m['price']; ?>" data-max="<?php echo (int) $m['max']; ?>" <?php echo $fits ? '' : 'hidden'; ?>>
 				<input type="checkbox" name="wash_type_ids[]" value="<?php echo (int) $m['id']; ?>" <?php checked( $on ); ?> <?php disabled( ! $fits ); ?>>
 				<span class="ui-service__body">
 					<span class="ui-service__tick"><?php echo c1904_icon( 'check' ); // phpcs:ignore ?></span>
@@ -259,12 +267,24 @@ function c1904_role_label( $u ) {
 	if ( in_array( 'c1904_ceo', (array) $u->roles, true ) ) {
 		return 'CEO';
 	}
-	return in_array( 'c1904_manager', (array) $u->roles, true ) ? 'Manager' : 'Clerk';
+	if ( in_array( 'c1904_cfo', (array) $u->roles, true ) ) {
+		return 'CFO';
+	}
+	if ( in_array( 'c1904_accountant', (array) $u->roles, true ) ) {
+		return 'Accountant';
+	}
+	if ( in_array( 'c1904_hr', (array) $u->roles, true ) ) {
+		return 'HR';
+	}
+	if ( in_array( 'c1904_manager', (array) $u->roles, true ) ) {
+		return 'Manager';
+	}
+	return in_array( 'c1904_admin', (array) $u->roles, true ) ? 'Admin' : 'Clerk';
 }
 
 /** Display name for a staff role slug. */
 function c1904_role_name( $role ) {
-	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager' )[ $role ] ?? 'Clerk';
+	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_admin' => 'Admin', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' )[ $role ] ?? 'Clerk';
 }
 
 function c1904_first_name( $u ) {

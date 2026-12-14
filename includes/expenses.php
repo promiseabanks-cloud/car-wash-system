@@ -16,7 +16,20 @@ function c1904_expense_categories() {
 	if ( ! is_array( $list ) || ! $list ) {
 		$list = array( 'Fuel', 'Washing materials', 'Water', 'Electricity' );
 	}
-	return array_values( array_filter( array_map( 'sanitize_text_field', $list ) ) );
+	$list = array_values( array_filter( array_map( 'sanitize_text_field', $list ) ) );
+	// Food, Cleaning supplies and Equipment (and any group made on the items screen) are categories too.
+	$more = function_exists( 'c1904_exp_groups' ) ? c1904_exp_groups() : array();
+	if ( function_exists( 'c1904_exp_items' ) && get_site_option( 'c1904_exp3_db' ) ) {
+		foreach ( c1904_exp_items( true ) as $it ) {
+			$more[] = $it->grp;
+		}
+	}
+	foreach ( $more as $g ) {
+		if ( ! in_array( strtolower( $g ), array_map( 'strtolower', $list ), true ) ) {
+			$list[] = $g;
+		}
+	}
+	return $list;
 }
 
 /** Custom categories typed under "Other" before, most used first, so they show up in the search too. */
@@ -56,8 +69,36 @@ function c1904_expense_icon( $category ) {
 }
 
 function c1904_can_expenses() {
-	return is_user_logged_in() && current_user_can( 'c1904_expenses' );
+	return is_user_logged_in() && current_user_can( 'c1904_expenses' ) && ! ( current_user_can( 'c1904_expense_view' ) && ! current_user_can( 'c1904_manage' ) ); // View-only people (Accountant) hold the cap so the screen opens, but cannot add.
 }
+
+/** Which side of the business an expense belongs to. Both = shared (own bucket, never split). */
+function c1904_expense_sides() {
+	return array( 'carwash' => 'Car Wash', 'cafe' => 'Cafe', 'both' => 'Both' );
+}
+
+function c1904_expense_side_label( $e ) {
+	$all = c1904_expense_sides();
+	$u   = is_object( $e ) ? ( $e->unit ?? 'carwash' ) : (string) $e;
+	return $all[ $u ] ?? 'Car Wash';
+}
+
+/** Adds the side (unit) and receipt group (batch) columns once. Existing expenses stay Car Wash. */
+add_action(
+	'init',
+	function () {
+		if ( (int) get_site_option( 'c1904_exp2_db', 0 ) >= 1 ) {
+			return;
+		}
+		global $wpdb;
+		$t = c1904_table( 'expenses' );
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $t . ' LIKE %s', 'unit' ) ) ) { // phpcs:ignore
+			$wpdb->query( "ALTER TABLE $t ADD COLUMN unit VARCHAR(10) NOT NULL DEFAULT 'carwash', ADD COLUMN batch VARCHAR(20) NOT NULL DEFAULT '', ADD KEY unit (unit), ADD KEY batch (batch)" ); // phpcs:ignore
+		}
+		update_site_option( 'c1904_exp2_db', 1 );
+	},
+	2
+);
 
 /** File types accepted as proof: photos and short videos from a phone. */
 function c1904_expense_mimes() {
@@ -154,7 +195,7 @@ function c1904_record_expense( array $post, $file, $uid ) {
 		}
 	}
 	$cat    = mb_substr( $cat, 0, 80 );
-	$amount = (int) round( (float) str_replace( array( ',', '₦', ' ' ), '', (string) ( $post['amount'] ?? '' ) ) );
+	$amount = c1904_parse_money( $post['amount'] ?? '' );
 	if ( $amount <= 0 ) {
 		return new WP_Error( 'c1904_exp', 'Enter the amount spent.' );
 	}
@@ -167,11 +208,49 @@ function c1904_record_expense( array $post, $file, $uid ) {
 	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) || $day > c1904_today() ) {
 		$day = c1904_today();
 	}
-	$proof = c1904_store_expense_proof( $file, $cat );
-	if ( is_wp_error( $proof ) ) {
-		return $proof;
+	$unit = sanitize_key( $post['unit'] ?? '' );
+	if ( ! isset( c1904_expense_sides()[ $unit ] ) ) {
+		return new WP_Error( 'c1904_exp', 'Pick Car Wash, Cafe or Both for this item.' );
 	}
-	$fuel = (bool) $measure;
+	if ( 'both' === $unit && c1904_is_fuel( $cat ) ) {
+		return new WP_Error( 'c1904_exp', 'Fuel is for Car Wash or Cafe, not both. Pick one side.' );
+	}
+	$batch = '';
+	$same  = (int) ( $post['same'] ?? 0 );
+	if ( $same ) {
+		// Another item from a receipt already saved: reuse its proof instead of asking again.
+		$src = c1904_get_expense( $same );
+		if ( ! $src || ! $src->proof_file ) {
+			return new WP_Error( 'c1904_exp', 'The first item of this receipt was not found. Start a new expense.' );
+		}
+		$batch = $src->batch ? $src->batch : substr( md5( $src->id . wp_generate_password( 8, false ) ), 0, 12 );
+		if ( ! $src->batch ) {
+			$wpdb->update( c1904_table( 'expenses' ), array( 'batch' => $batch ), array( 'id' => (int) $src->id ) );
+		}
+		$proof = array( 'url' => $src->proof_url, 'file' => $src->proof_file, 'kind' => $src->proof_kind, 'size' => (int) $src->proof_size );
+	} else {
+		$proof = c1904_store_expense_proof( $file, $cat );
+		if ( is_wp_error( $proof ) ) {
+			return $proof;
+		}
+	}
+	$fuel    = (bool) $measure;
+	$item_id = (int) ( $post['item_id'] ?? 0 );
+	$item    = $item_id && function_exists( 'c1904_exp_item' ) ? c1904_exp_item( $item_id ) : null;
+	$qty_num = 0;
+	$flag    = '';
+	$early   = null;
+	if ( $item ) {
+		$qty_num = (float) str_replace( ',', '', (string) ( $post['qty_num'] ?? '' ) );
+		if ( $qty_num <= 0 ) {
+			return new WP_Error( 'c1904_exp', 'Enter how many ' . ( $item->uom ? $item->uom . ' of ' : '' ) . $item->name . ' you bought.' );
+		}
+		$early = c1904_exp_early_rebuy( $item, $day );
+		$flag  = $early ? 'early_rebuy' : '';
+		if ( '' === trim( (string) ( $post['item'] ?? '' ) ) ) {
+			$post['item'] = $item->name;
+		}
+	}
 	$wpdb->insert(
 		c1904_table( 'expenses' ),
 		array(
@@ -189,11 +268,19 @@ function c1904_record_expense( array $post, $file, $uid ) {
 			'recorded_by' => (int) $uid,
 			'status'      => 'OK',
 			'created_at'  => c1904_now(),
+			'unit'        => $unit,
+			'batch'       => $batch,
+			'item_id'     => $item ? (int) $item->id : 0,
+			'qty_num'     => $item ? round( $qty_num, 2 ) : 0,
+			'flag'        => $flag,
 		)
 	);
 	$id = (int) $wpdb->insert_id;
 	if ( ! $id ) {
 		return new WP_Error( 'c1904_exp', 'The expense could not be saved. Please try again.' );
+	}
+	if ( $early ) {
+		$GLOBALS['c1904_exp_early'] = sprintf( 'Heads up: %s was bought %d days ago and should last at least %d months, so this is flagged as an early re-buy.', $item->name, $early['ago'], round( $early['gap'] / 30 ) );
 	}
 	c1904_send_expense_alert( c1904_get_expense( $id ) );
 	return $id;
@@ -219,9 +306,9 @@ function c1904_expense_total( $from = '', $to = '' ) {
 	global $wpdb;
 	$t = c1904_table( 'expenses' );
 	if ( ! $from ) {
-		return (int) $wpdb->get_var( "SELECT SUM(amount) FROM $t WHERE status = 'OK'" ); // phpcs:ignore
+		return round( (float) $wpdb->get_var( "SELECT SUM(amount) FROM $t WHERE status = 'OK'" ), 2 ); // phpcs:ignore
 	}
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(amount) FROM $t WHERE status = 'OK' AND spent_on >= %s AND spent_on <= %s", $from, $to ) ); // phpcs:ignore
+	return round( (float) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(amount) FROM $t WHERE status = 'OK' AND spent_on >= %s AND spent_on <= %s", $from, $to ) ), 2 ); // phpcs:ignore
 }
 
 function c1904_void_expense( $id, $reason, $uid ) {
@@ -248,6 +335,16 @@ function c1904_expense_ranges() {
 		'all'   => array( 'All time', '', '' ),
 	);
 }
+
+add_action(
+	'wp_enqueue_scripts',
+	function () {
+		if ( c1904_is_staff_site() && ( c1904_can_expenses() || current_user_can( 'c1904_expense_view' ) ) ) {
+			wp_enqueue_style( 'c1904-exp-sides', C1904_URL . 'assets/exp-sides.css', array( 'c1904-app' ), C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/exp-sides.css' ) );
+		}
+	},
+	31
+);
 
 /* ---------- Form handling ---------- */
 
@@ -291,8 +388,21 @@ function c1904_expense_handle_post() {
 			$_POST['c1904_staff_action'] = ''; // Stop the staff handler looking at it.
 			return;
 		}
-		$e = c1904_get_expense( $r );
-		c1904_redirect_with( c1904_staff_link( 'expenses' ), sprintf( 'Saved: %s · %s%s.', $e->category, c1904_naira( $e->amount ), c1904_expense_qty_text( $e ) ? ' · ' . c1904_expense_qty_text( $e ) : '' ) );
+		if ( function_exists( 'c1904_exp_store_extras' ) ) {
+			c1904_exp_store_extras( (int) $r ); // More proof photos (expense-extras.php).
+		}
+		$e   = c1904_get_expense( $r );
+		$msg = sprintf( 'Saved: %s · %s%s · %s.', $e->category, c1904_naira( $e->amount ), c1904_expense_qty_text( $e ) ? ' · ' . c1904_expense_qty_text( $e ) : '', c1904_expense_side_label( $e ) );
+		if ( ! empty( $GLOBALS['c1904_exp_early'] ) ) {
+			$msg .= ' ' . $GLOBALS['c1904_exp_early'];
+		}
+		if ( ! empty( $post['add_another'] ) ) {
+			c1904_redirect_with( c1904_staff_link( 'expense', array( 'same' => (int) $e->id ) ), $msg . ' Add the next item from the same receipt.' );
+		}
+		c1904_redirect_with( c1904_staff_link( 'expenses' ), $msg );
+	}
+	if ( ! current_user_can( 'c1904_manage' ) ) {
+		c1904_redirect_with( c1904_staff_link( 'expenses' ), 'Only a manager can void an expense.', true );
 	}
 	$r = c1904_void_expense( (int) ( $post['expense_id'] ?? 0 ), sanitize_text_field( $post['reason'] ?? '' ), $me );
 	$base = remove_query_arg( array( 'c1904_msg', 'c1904_err' ), c1904_back_url( c1904_staff_link( 'expenses' ) ) );
@@ -306,6 +416,35 @@ function c1904_litres( $l ) {
 
 /* ---------- Screens ---------- */
 
+/** Top of the Expenses screen: today's spend, and the buttons for logging. */
+function c1904_expense_head() {
+	global $wpdb;
+	$r     = c1904_expense_ranges();
+	$today = c1904_expense_total( $r['today'][1], $r['today'][2] );
+	$n     = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . c1904_table( 'expenses' ) . " WHERE status = 'OK' AND spent_on = %s", $r['today'][1] ) ); // phpcs:ignore
+	echo '<div class="ui-exphead"><div class="ui-exphead__hero"><small>Spent today</small><b>' . esc_html( c1904_naira( $today ) ) . '</b><small>' . (int) $n . ( 1 === $n ? ' item' : ' items' ) . ' logged</small>';
+	echo '<div class="ui-exphead__row"><span>This week <b>' . esc_html( c1904_naira( c1904_expense_total( $r['week'][1], $r['week'][2] ) ) ) . '</b></span><span>This month <b>' . esc_html( c1904_naira( c1904_expense_total( $r['month'][1], $r['month'][2] ) ) ) . '</b></span></div></div>';
+	if ( ! c1904_can_expenses() ) {
+		echo '</div>';
+		if ( function_exists( 'c1904_exp_review_banner' ) ) {
+			c1904_exp_review_banner();
+		}
+		return;
+	}
+	echo '<div class="ui-exphead__btns">';
+	if ( function_exists( 'c1904_staff_screen_exp_day' ) ) {
+		echo '<a class="ui-btn ui-btn--block ui-exphead__main" href="' . esc_url( c1904_staff_link( 'exp_day' ) ) . '">' . c1904_icon( 'plus' ) . 'Log today\'s purchases</a>'; // phpcs:ignore
+	}
+	echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">Add one expense</a>';
+	if ( function_exists( 'c1904_exp_price_movers' ) ) {
+		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'exp_items' ) ) . '">Items and prices</a>';
+	}
+	echo '</div></div>';
+	if ( function_exists( 'c1904_exp_review_banner' ) ) {
+		c1904_exp_review_banner();
+	}
+}
+
 /** Totals tiles: today, this week, this month, all time. */
 function c1904_expense_kpis() {
 	$r = c1904_expense_ranges();
@@ -318,28 +457,59 @@ function c1904_expense_kpis() {
 }
 
 function c1904_staff_screen_expenses() {
+	if ( function_exists( 'c1904_rq_route' ) && c1904_rq_route() ) {
+		return; // Requisitions and stock draw their own screens (requisitions.php).
+	}
 	$ranges = c1904_expense_ranges();
-	$key    = sanitize_key( $_GET['range'] ?? 'month' );
-	$key    = isset( $ranges[ $key ] ) ? $key : 'month';
+	$def    = function_exists( 'c1904_hr_only' ) && c1904_hr_only() ? 'today' : 'month';
+	$key    = sanitize_key( $_GET['range'] ?? $def );
+	$key    = isset( $ranges[ $key ] ) ? $key : $def;
 	$cat    = sanitize_text_field( wp_unslash( $_GET['cat'] ?? '' ) );
 	$range  = $ranges[ $key ];
+	$sides  = c1904_expense_sides();
+	$side   = sanitize_key( $_GET['side'] ?? '' );
+	$side   = isset( $sides[ $side ] ) ? $side : '';
 	$rows   = c1904_expenses_between( $range[1], $range[2] );
-	$ok     = array_filter( $rows, fn( $e ) => 'OK' === $e->status );
+	$ok_all = array_filter( $rows, fn( $e ) => 'OK' === $e->status );
+	if ( $side ) {
+		$rows = array_filter( $rows, fn( $e ) => ( $e->unit ?? 'carwash' ) === $side );
+	}
+	$ok = array_filter( $rows, fn( $e ) => 'OK' === $e->status );
 
-	c1904_expense_kpis();
-
-	echo '<a class="ui-btn ui-btn--block ui-exp-add" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">' . c1904_icon( 'plus' ) . 'Add an expense</a>'; // phpcs:ignore
+	c1904_expense_head();
 
 	echo '<div class="ui-hscroll ui-ranges">';
 	foreach ( $ranges as $k => $r ) {
-		echo '<a class="ui-chip ' . ( $k === $key ? 'is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $k ) ) ) . '">' . esc_html( $r[0] ) . '</a>';
+		echo '<a class="ui-chip ' . ( $k === $key ? 'is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $k, 'side' => $side ) ) ) . '">' . esc_html( $r[0] ) . '</a>';
 	}
 	echo '</div>';
+
+	// By side: Car Wash, Cafe and Both (shared) are kept apart, never split.
+	$sum = array( 'carwash' => 0, 'cafe' => 0, 'both' => 0 );
+	foreach ( $ok_all as $e ) {
+		$u         = $e->unit ?? 'carwash';
+		$sum[ $u ] = ( $sum[ $u ] ?? 0 ) + (float) $e->amount;
+	}
+	echo '<div class="ui-sidekpis">';
+	foreach ( $sides as $k => $l ) {
+		echo '<a class="ui-sidekpi ui-side--' . esc_attr( $k ) . ( $side === $k ? ' is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'side' => $side === $k ? '' : $k ) ) ) . '"><span>' . esc_html( $l ) . '</span><b>' . esc_html( c1904_naira( $sum[ $k ] ) ) . '</b></a>';
+	}
+	echo '</div>';
+
+	if ( function_exists( 'c1904_exp_price_movers' ) ) {
+		if ( c1904_can_expenses() ) {
+			c1904_exp_price_movers();
+		}
+	}
+
+	if ( function_exists( 'c1904_exp_fuel_panel' ) ) {
+		c1904_exp_fuel_panel( $ok_all, $key, $side, $cat ); // Fuel for Car Wash and Cafe (expense-extras.php).
+	}
 
 	// By category.
 	$by = array();
 	foreach ( $ok as $e ) {
-		$by[ $e->category ] = array( ( $by[ $e->category ][0] ?? 0 ) + 1, ( $by[ $e->category ][1] ?? 0 ) + (int) $e->amount, ( $by[ $e->category ][2] ?? 0 ) + (float) $e->litres );
+		$by[ $e->category ] = array( ( $by[ $e->category ][0] ?? 0 ) + 1, ( $by[ $e->category ][1] ?? 0 ) + (float) $e->amount, ( $by[ $e->category ][2] ?? 0 ) + (float) $e->litres );
 	}
 	uasort( $by, fn( $a, $b ) => $b[1] <=> $a[1] );
 	$total = array_sum( array_column( $by, 1 ) );
@@ -352,7 +522,7 @@ function c1904_staff_screen_expenses() {
 		$extra = c1904_expense_qty_text( (object) array( 'category' => $name, 'litres' => $t[2] ) );
 		$extra = $extra ? ' · ' . $extra : '';
 		$on    = strtolower( $cat ) === strtolower( $name );
-		echo '<a class="ui-bar' . ( $on ? ' is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'cat' => $on ? '' : $name ) ) . '#list' ) . '"><span>' . esc_html( $name ) . ' <small>× ' . (int) $t[0] . esc_html( $extra ) . '</small></span><b>' . esc_html( c1904_naira( $t[1] ) ) . '</b><i style="width:' . esc_attr( max( 3, round( $t[1] / max( 1, $max ) * 100 ) ) ) . '%"></i></a>';
+		echo '<a class="ui-bar' . ( $on ? ' is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'side' => $side, 'cat' => $on ? '' : $name ) ) . '#list' ) . '"><span>' . esc_html( $name ) . ' <small>× ' . (int) $t[0] . esc_html( $extra ) . '</small></span><b>' . esc_html( c1904_naira( $t[1] ) ) . '</b><i style="width:' . esc_attr( max( 3, round( $t[1] / max( 1, $max ) * 100 ) ) ) . '%"></i></a>';
 	}
 	echo '</div></section>';
 
@@ -361,20 +531,20 @@ function c1904_staff_screen_expenses() {
 	}
 	echo '<section class="ui-sec" id="list"><div class="ui-sec__head"><h3>' . esc_html( $cat ? $cat : 'All expenses' ) . '</h3>';
 	if ( $cat ) {
-		echo '<a class="ui-link" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key ) ) . '#list' ) . '">Show all</a>';
+		echo '<a class="ui-link" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'side' => $side ) ) . '#list' ) . '">Show all</a>';
 	}
 	echo '</div>';
 	c1904_expense_cards( $rows );
 	echo '</section>';
 	if ( $rows ) {
-		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( add_query_arg( array( 'c1904_exp_csv' => 1, 'range' => $key, '_c1904' => wp_create_nonce( 'c1904_exp_csv' ) ), home_url( '/' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download for Excel (CSV)</a>'; // phpcs:ignore
+		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( add_query_arg( array( 'c1904_exp_csv' => 1, 'range' => $key, 'side' => $side, '_c1904' => wp_create_nonce( 'c1904_exp_csv' ) ), home_url( '/' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download for Excel (CSV)</a>'; // phpcs:ignore
 	}
 }
 
 function c1904_expense_cards( $rows ) {
 	echo '<div class="ui-list">';
 	if ( ! $rows ) {
-		echo c1904_empty( 'receipt', 'No expenses yet', 'Fuel, water, electricity and washing materials you log show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">Add an expense</a>' ); // phpcs:ignore
+		echo c1904_empty( 'receipt', 'No expenses yet', 'Fuel, water, electricity and washing materials you log show up here.', ( c1904_can_expenses() ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'expense' ) ) . '">Add an expense</a>' : '' ) ); // phpcs:ignore
 	}
 	foreach ( $rows as $e ) {
 		$by   = get_userdata( $e->recorded_by );
@@ -386,7 +556,7 @@ function c1904_expense_cards( $rows ) {
 		<details class="ui-wash ui-exp <?php echo $void ? 'is-void' : ''; ?>">
 			<summary>
 				<span class="ui-item__icon ui-exp__icon"><?php echo c1904_expense_icon( $e->category ); // phpcs:ignore ?></span>
-				<span class="ui-item__body"><b><?php echo esc_html( $e->category ); ?></b><?php echo $what ? '<small class="ui-wash__car">' . esc_html( $what ) . '</small>' : ''; // phpcs:ignore ?><small><?php echo esc_html( $by ? $by->display_name : '' ); ?></small></span>
+				<span class="ui-item__body"><b><?php echo esc_html( $e->category ); ?> <em class="ui-side-tag ui-side--<?php echo esc_attr( $e->unit ?? 'carwash' ); ?>"><?php echo esc_html( c1904_expense_side_label( $e ) ); ?></em><?php echo ! empty( $e->flag ) ? ' <em class="ui-side-tag ui-side--both">Early re-buy</em>' : ''; // phpcs:ignore ?><?php echo function_exists( 'c1904_exp_review_badge' ) ? c1904_exp_review_badge( $e->id ) : ''; // phpcs:ignore ?></b><?php echo $what ? '<small class="ui-wash__car">' . esc_html( $what ) . '</small>' : ''; // phpcs:ignore ?><small><?php echo esc_html( $by ? $by->display_name : '' ); ?></small></span>
 				<span class="ui-item__end"><b><?php echo esc_html( c1904_naira( $e->amount ) ); ?></b><small><?php echo esc_html( $void ? 'VOID' : mysql2date( 'D j M', $e->spent_on . ' 12:00:00' ) ); ?></small></span>
 			</summary>
 			<dl>
@@ -394,6 +564,9 @@ function c1904_expense_cards( $rows ) {
 				<?php if ( $qty ) : ?><dt><?php echo esc_html( $mea['label'] ); ?></dt><dd><?php echo esc_html( $qty . ' · ' . c1904_naira( $e->amount / $e->litres ) . ' per ' . $mea['one'] ); ?></dd><?php endif; ?>
 				<?php if ( $e->item && ! $qty ) : ?><dt>What was bought</dt><dd><?php echo esc_html( $e->item ); ?></dd><?php endif; ?>
 				<?php if ( $e->quantity ) : ?><dt>Quantity</dt><dd><?php echo esc_html( $e->quantity ); ?></dd><?php endif; ?>
+				<dt>Side</dt><dd><?php echo esc_html( c1904_expense_side_label( $e ) ); ?></dd>
+				<?php if ( function_exists( 'c1904_exp_unit_price' ) && ( (float) ( $e->qty_num ?? 0 ) > 0 ) ) : ?><dt>Quantity bought</dt><dd><?php echo esc_html( rtrim( rtrim( number_format( (float) $e->qty_num, 2 ), '0' ), '.' ) . ' · ' . c1904_exp_money( c1904_exp_unit_price( $e ) ) . ' each' ); ?></dd><?php endif; ?>
+				<?php if ( ! empty( $e->flag ) ) : ?><dt>Flag</dt><dd>Bought again before its minimum gap (early re-buy)</dd><?php endif; ?>
 				<dt>Date</dt><dd><?php echo esc_html( mysql2date( 'l j F Y', $e->spent_on . ' 12:00:00' ) ); ?></dd>
 				<?php if ( $e->note ) : ?><dt>Note</dt><dd><?php echo esc_html( $e->note ); ?></dd><?php endif; ?>
 				<dt>Logged by</dt><dd><?php echo esc_html( ( $by ? $by->display_name : '' ) . ' · ' . mysql2date( 'j M, g:i a', $e->created_at ) ); ?></dd>
@@ -406,8 +579,10 @@ function c1904_expense_cards( $rows ) {
 					<a href="<?php echo esc_url( c1904_private_file_url( 'expense', $e->id ) ); ?>" target="_blank" rel="noopener"><img src="<?php echo esc_url( c1904_private_file_url( 'expense', $e->id ) ); ?>" alt="Proof for <?php echo esc_attr( $e->category ); ?>" loading="lazy"></a>
 				<?php endif; ?>
 				<a class="ui-link" href="<?php echo esc_url( c1904_private_file_url( 'expense', $e->id ) ); ?>" target="_blank" rel="noopener"><?php echo c1904_icon( 'download' ); // phpcs:ignore ?>Open the proof</a>
+				<?php if ( function_exists( 'c1904_exp_extra_gallery' ) ) { c1904_exp_extra_gallery( $e ); } ?>
 			</div>
-			<?php if ( ! $void ) : ?>
+			<?php if ( function_exists( 'c1904_exp_review_card' ) ) { c1904_exp_review_card( $e ); } ?>
+			<?php if ( ! $void && current_user_can( 'c1904_manage' ) ) : ?>
 				<form method="post" class="ui-voidform" data-void>
 					<?php echo c1904_s_nonce( 'void_expense' ); // phpcs:ignore ?>
 					<input type="hidden" name="expense_id" value="<?php echo (int) $e->id; ?>">
@@ -424,7 +599,7 @@ function c1904_expense_cards( $rows ) {
 function c1904_staff_screen_expense() {
 	$p    = 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ? wp_unslash( $_POST ) : array();
 	$v    = array(
-		'category'       => sanitize_text_field( $p['category'] ?? '' ),
+		'category'       => sanitize_text_field( $p['category'] ?? ( $_GET['cat'] ?? '' ) ),
 		'category_other' => sanitize_text_field( $p['category_other'] ?? '' ),
 		'amount'         => sanitize_text_field( $p['amount'] ?? '' ),
 		'litres'         => sanitize_text_field( $p['litres'] ?? '' ),
@@ -432,7 +607,22 @@ function c1904_staff_screen_expense() {
 		'quantity'       => sanitize_text_field( $p['quantity'] ?? '' ),
 		'spent_on'       => sanitize_text_field( $p['spent_on'] ?? c1904_today() ),
 		'note'           => sanitize_text_field( $p['note'] ?? '' ),
+		'unit'           => sanitize_key( $p['unit'] ?? ( $_GET['side'] ?? '' ) ),
+		'item_id'        => (int) ( $p['item_id'] ?? 0 ),
+		'qty_num'        => sanitize_text_field( $p['qty_num'] ?? '' ),
 	);
+	// "Add another item": the receipt proof from the first item is reused.
+	$same = (int) ( $p['same'] ?? ( $_GET['same'] ?? 0 ) );
+	$src  = $same ? c1904_get_expense( $same ) : null;
+	if ( $src && $src->proof_file ) {
+		if ( ! $p ) {
+			$v['unit']     = $src->unit ?? '';
+			$v['spent_on'] = $src->spent_on;
+		}
+	} else {
+		$src  = null;
+		$same = 0;
+	}
 	$opts = array();
 	foreach ( c1904_expense_categories() as $c ) {
 		$opts[] = array( $c, '' );
@@ -448,10 +638,23 @@ function c1904_staff_screen_expense() {
 	?>
 	<form method="post" enctype="multipart/form-data" class="ui-form ui-log ui-expform" autocomplete="off" data-expense data-busy>
 		<?php echo c1904_s_nonce( 'log_expense' ); // phpcs:ignore ?>
+		<?php if ( $src ) : ?>
+			<input type="hidden" name="same" value="<?php echo (int) $src->id; ?>">
+			<p class="ui-fine ui-exp-same"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?>Another item from the same receipt (<?php echo esc_html( $src->category . ' · ' . c1904_naira( $src->amount ) ); ?>). The proof is already attached.</p>
+		<?php endif; ?>
 		<script type="application/json" data-exp-cats><?php echo wp_json_encode( $opts ); ?></script>
 
 		<section class="ui-step">
-			<h3><span>1</span>What was it for?</h3>
+			<h3><span>1</span>Which side is it for?</h3>
+			<div class="ui-sidepick" role="radiogroup" aria-label="Side of the business">
+				<?php foreach ( c1904_expense_sides() as $k => $l ) : ?>
+					<label class="ui-sidepick__opt ui-side--<?php echo esc_attr( $k ); ?>"><input type="radio" name="unit" value="<?php echo esc_attr( $k ); ?>" <?php checked( $v['unit'], $k ); ?> required><span><b><?php echo esc_html( $l ); ?></b><small><?php echo esc_html( array( 'carwash' => 'Washing, fuel, water', 'cafe' => 'Kitchen, drinks, supplies', 'both' => 'Shared by both sides' )[ $k ] ); ?></small></span></label>
+				<?php endforeach; ?>
+			</div>
+		</section>
+
+		<section class="ui-step">
+			<h3><span>2</span>What was it for?</h3>
 			<label class="ui-field"><span>Category</span>
 				<button type="button" class="ui-picker" data-exp-cat-btn><?php echo c1904_icon( 'search' ); // phpcs:ignore ?><span data-exp-cat-label><?php echo esc_html( $v['category'] ? $v['category'] : 'Search or pick a category' ); ?></span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></button>
 				<input type="hidden" name="category" value="<?php echo esc_attr( $v['category'] ); ?>" data-exp-cat>
@@ -463,12 +666,13 @@ function c1904_staff_screen_expense() {
 				<button type="button" class="ui-chip <?php echo $other ? 'is-on' : ''; ?>" data-exp-quick="Other"><?php echo c1904_icon( 'receipt' ); // phpcs:ignore ?>Other</button>
 			</div>
 			<label class="ui-field" data-exp-other <?php echo $other ? '' : 'hidden'; ?>><span>What kind of expense?</span><input type="text" name="category_other" value="<?php echo esc_attr( $v['category_other'] ); ?>" placeholder="e.g. Generator repair, Transport" autocapitalize="sentences" maxlength="80"></label>
+			<?php if ( function_exists( 'c1904_exp_form_items' ) ) { c1904_exp_form_items( $v['item_id'], $v['qty_num'] ); } ?>
 		</section>
 
 		<section class="ui-step">
-			<h3><span>2</span>Amount and details</h3>
+			<h3><span>3</span>Amount and details</h3>
 			<div class="ui-row2">
-				<label class="ui-field"><span>Amount spent</span><span class="ui-money"><i>₦</i><input type="text" name="amount" inputmode="numeric" required value="<?php echo esc_attr( $v['amount'] ); ?>" placeholder="0" data-exp-amount></span></label>
+				<label class="ui-field"><span>Amount spent</span><span class="ui-money"><i>₦</i><input type="text" name="amount" inputmode="decimal" required value="<?php echo esc_attr( $v['amount'] ); ?>" placeholder="0" data-exp-amount></span></label>
 				<label class="ui-field" data-exp-fuel <?php echo $fuel ? '' : 'hidden'; ?>><span data-exp-mlabel><?php echo esc_html( $mea['field'] ); ?></span><span class="ui-money ui-money--end"><input type="text" name="litres" inputmode="decimal" value="<?php echo esc_attr( $v['litres'] ); ?>" placeholder="0" data-exp-litres <?php echo $fuel ? 'required' : ''; ?>><i data-exp-munit><?php echo esc_html( $mea['short'] ); ?></i></span></label>
 				<script type="application/json" data-exp-measures><?php echo wp_json_encode( array( 'fuel' => c1904_expense_measure( 'fuel' ), 'electricity' => c1904_expense_measure( 'electricity' ) ) ); ?></script>
 			</div>
@@ -483,19 +687,23 @@ function c1904_staff_screen_expense() {
 			</div>
 		</section>
 
-		<section class="ui-step">
-			<h3><span>3</span>Proof</h3>
+		<section class="ui-step" <?php echo $src ? 'hidden' : ''; ?>>
+			<h3><span>4</span>Proof</h3>
 			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. A short video works too.'; ?></p>
 			<div class="ui-row2 ui-exp-cams">
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_photo" accept="image/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take photo</label>
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_video" accept="video/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'video' ); // phpcs:ignore ?>Record video</label>
 			</div>
 			<label class="ui-upload" data-exp-drop>
-				<input type="file" name="proof" accept="image/*,video/*" required data-exp-file>
+				<input type="file" name="proof" accept="image/*,video/*" <?php echo $src ? '' : 'required'; ?> data-exp-file>
 				<span class="ui-upload__empty"><?php echo c1904_icon( 'image' ); // phpcs:ignore ?><b>Choose from your phone</b><small>A photo or video you already have. Proof is required.</small></span>
 				<span class="ui-upload__full" hidden><span class="ui-upload__media" data-exp-preview></span><span class="ui-upload__meta"><b data-exp-name></b><small data-exp-size></small><em>Tap to change</em></span></span>
 			</label>
+			<?php if ( function_exists( 'c1904_exp_more_photos' ) ) { c1904_exp_more_photos( (bool) $src ); } ?>
 		</section>
+
+		<button class="ui-btn ui-btn--ghost ui-btn--block ui-exp-more" type="submit" name="add_another" value="1"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Save and add another item</button>
+		<p class="ui-fine ui-exp-more__hint">Several things on one receipt? Save this item, then add the next with its own category and side. The proof is reused.</p>
 
 		<div class="ui-dock" data-dock>
 			<div class="ui-dock__sum"><small data-exp-sumlabel><?php echo esc_html( $v['category'] ? $v['category'] : 'New expense' ); ?></small><b data-exp-sum>₦<?php echo esc_html( number_format( (float) str_replace( ',', '', $v['amount'] ) ) ); ?></b></div>
@@ -545,7 +753,7 @@ function c1904_expense_watchers( $except = 0 ) {
 }
 
 function c1904_send_expense_alert( $e ) {
-	if ( ! $e ) {
+	if ( ! $e || ! empty( $GLOBALS['c1904_exp_quiet'] ) ) {
 		return;
 	}
 	$to = c1904_expense_watchers( $e->recorded_by );
@@ -595,15 +803,22 @@ function c1904_export_expenses_csv( $key ) {
 	$ranges = c1904_expense_ranges();
 	$r      = $ranges[ $key ] ?? $ranges['month'];
 	$rows   = c1904_expenses_between( $r[1], $r[2] );
+	$sd     = sanitize_key( $_GET['side'] ?? '' );
+	if ( isset( c1904_expense_sides()[ $sd ] ) ) {
+		$rows = array_filter( $rows, fn( $e ) => ( $e->unit ?? 'carwash' ) === $sd );
+	}
 	header( 'Content-Type: text/csv; charset=utf-8' );
 	header( 'Content-Disposition: attachment; filename="1904-expenses-' . sanitize_title( $r[0] ) . '-' . c1904_today() . '.csv"' );
 	$f = fopen( 'php://output', 'w' );
 	fwrite( $f, "\xEF\xBB\xBF" );
-	fputcsv( $f, array( 'Date', 'Category', 'What was bought', 'Quantity', 'Litres', 'Units', 'Amount (NGN)', 'Note', 'Logged by', 'Logged at', 'Proof', 'Status', 'Void reason' ) );
+	fputcsv( $f, array( 'Date', 'Side', 'Category', 'What was bought', 'Quantity', 'Litres', 'Units', 'Amount (NGN)', 'Note', 'Logged by', 'Logged at', 'Proof', 'Status', 'Void reason', 'Receipt group' ) );
 	foreach ( $rows as $e ) {
 		$by = get_userdata( $e->recorded_by );
-		fputcsv( $f, c1904_csv_safe( array( $e->spent_on, $e->category, $e->item, $e->quantity, (float) $e->litres > 0 && c1904_is_fuel( $e->category ) ? (float) $e->litres : '', (float) $e->litres > 0 && 'electricity' === strtolower( $e->category ) ? (float) $e->litres : '', $e->amount, $e->note, $by ? $by->display_name : '', $e->created_at, $e->proof_file ? c1904_private_file_url( 'expense', $e->id ) : '', $e->status, $e->void_reason ) ) );
+		fputcsv( $f, c1904_csv_safe( array( $e->spent_on, c1904_expense_side_label( $e ), $e->category, $e->item, $e->quantity, (float) $e->litres > 0 && c1904_is_fuel( $e->category ) ? (float) $e->litres : '', (float) $e->litres > 0 && 'electricity' === strtolower( $e->category ) ? (float) $e->litres : '', $e->amount, $e->note, $by ? $by->display_name : '', $e->created_at, $e->proof_file ? c1904_private_file_url( 'expense', $e->id ) : '', $e->status, $e->void_reason, $e->batch ?? '' ) ) );
 	}
 	fclose( $f );
 	exit;
 }
+
+require_once __DIR__ . '/expense-items.php';
+require_once __DIR__ . '/expense-day.php';

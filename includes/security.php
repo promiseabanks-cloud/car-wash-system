@@ -196,7 +196,7 @@ function c1904_private_file_for( $kind, $id ) {
 	}
 	if ( 'expense' === $kind ) {
 		$e = c1904_get_expense( $id );
-		return ( $e && current_user_can( 'c1904_expenses' ) ) ? (string) $e->proof_file : '';
+		return ( $e && ( current_user_can( 'c1904_expenses' ) || current_user_can( 'c1904_expense_view' ) ) ) ? ( function_exists( 'c1904_exp_file_for' ) ? c1904_exp_file_for( $e ) : (string) $e->proof_file ) : '';
 	}
 	if ( 'concern' === $kind ) {
 		$c = c1904_get_concern( $id );
