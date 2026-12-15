@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } = require('electron');
 const path = require('node:path');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync, appendFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { METHODS, Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
 
@@ -87,9 +87,14 @@ async function sync() {
 function esc(value) {
   return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+const printerFile = () => path.join(app.getPath('userData'), 'printer.json');
+function loadPrinter() { try { printer = JSON.parse(readFileSync(printerFile(), 'utf8')).name || ''; } catch { printer = ''; } }
+function savePrinter(name) { printer = name; try { writeFileSync(printerFile(), JSON.stringify({ name })); } catch {} }
 async function print(order) {
-  const deviceName = printer || (await window.webContents.getPrintersAsync()).find(p => /xp[- ]?80|xprinter/i.test(p.name))?.name;
-  if (!deviceName) throw Error('Select a receipt printer in the Windows app menu.');
+  const all = await window.webContents.getPrintersAsync();
+  const chosen = printer && all.find(p => p.name === printer)?.name;
+  const deviceName = chosen || all.find(p => /xp[- ]?80|xprinter|pos[- ]?80|receipt|thermal/i.test(p.name))?.name || all.find(p => p.isDefault)?.name || all[0]?.name;
+  if (!deviceName) throw Error('Windows has no printer installed. Install the receipt printer driver, then press Reprint.');
   for (const label of ['Customer copy', 'Cashier copy']) {
     const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
     try {
@@ -103,8 +108,12 @@ async function print(order) {
         rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
         '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
       await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
-      await new Promise((resolve, reject) => printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
-        (ok, reason) => ok ? resolve() : reject(Error(reason || 'Windows could not queue this copy.'))));
+      await new Promise(r => setTimeout(r, 300));
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
+        printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
+          (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
+      });
     } finally { if (!printing.isDestroyed()) printing.close(); }
   }
 }
@@ -141,6 +150,7 @@ app.whenReady().then(() => {
     open: value => JSON.parse(safeStorage.decryptString(Buffer.from(value))),
   });
   cache = ledger.catalog();
+  loadPrinter();
   ipcMain.handle('counter:capture', capture);
   ipcMain.handle('counter:refresh-needed', (event, uid, nonce) => {
     owner(event, counter);
@@ -160,8 +170,14 @@ app.whenReady().then(() => {
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
     if (!order) throw Error('Receipt unavailable.');
-    await print(order);
+    try { await print(order); }
+    catch (error) { try { appendFileSync(path.join(app.getPath('userData'), 'print.log'), new Date().toISOString() + ' ' + error.message + '\n'); } catch {} throw error; }
   });
+  ipcMain.handle('counter:printers', async event => {
+    owner(event, localUrl);
+    return { current: printer, list: (await window.webContents.getPrintersAsync()).map(p => p.name) };
+  });
+  ipcMain.handle('counter:set-printer', (event, name) => { owner(event, localUrl); if (typeof name !== 'string') throw Error('Invalid printer.'); savePrinter(name); });
   ipcMain.handle('counter:stats', event => {
     owner(event, localUrl); const c = catalogForOffline(); const list = ledger.today(c.uid);
     return { list, count: list.length, total: list.reduce((n, o) => n + o.total, 0),
@@ -186,7 +202,7 @@ app.whenReady().then(() => {
   window.webContents.on('did-navigate', (_e, url) => {
     if (/\/wp-login\.php/.test(url)) { authorization = null; cache = null; ledger.clearCatalog(); }
   });
-  const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { printer = ''; } }] };
+  const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { savePrinter(''); } }] };
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Counter', submenu: [
     { label: 'Full screen', accelerator: 'F11', click: () => window.setFullScreen(!window.isFullScreen()) },
     { label: 'Load timing', click: () => dialog.showMessageBox(window, { title: '1904 Desktop load timing',
@@ -197,7 +213,7 @@ app.whenReady().then(() => {
     { label: 'Sync pending cash sales', click: () => window.loadURL(counter) },
     { label: 'Select receipt printer', click: async () => {
       const printers = await window.webContents.getPrintersAsync();
-      const menu = Menu.buildFromTemplate([ ...printerMenu.submenu, ...printers.map(p => ({ label: p.displayName || p.name, click() { printer = p.name; } })) ]);
+      const menu = Menu.buildFromTemplate([ ...printerMenu.submenu, ...printers.map(p => ({ label: p.displayName || p.name, click() { savePrinter(p.name); } })) ]);
       menu.popup({ window });
     } },
     { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },

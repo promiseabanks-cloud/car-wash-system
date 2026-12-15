@@ -49,6 +49,8 @@ if (location.href === online) {
     save: value => ipcRenderer.invoke('counter:save', value),
     print: key => ipcRenderer.invoke('counter:print', key),
     online: () => ipcRenderer.invoke('counter:online'),
+    printers: () => ipcRenderer.invoke('counter:printers'),
+    setPrinter: name => ipcRenderer.invoke('counter:set-printer', name),
     stats: () => ipcRenderer.invoke('counter:stats'),
     onConnection: fn => ipcRenderer.on('counter:connection', (_e, up) => fn(!!up)),
   });

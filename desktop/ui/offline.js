@@ -51,15 +51,34 @@ function quote(cart) {
   return subtotal + Math.round(catalog.rates.reduce((m,r) => m + Math.round(base * r / 10), 0) / 100);
 }
 
+const toast = document.getElementById('toast');
+function say(text, bad, ms) {
+  toast.textContent = text; toast.classList.toggle('bad', !!bad); toast.hidden = false;
+  clearTimeout(say.t); if (ms) say.t = setTimeout(() => { toast.hidden = true; }, ms);
+}
+toast.onclick = () => { toast.hidden = true; };
 async function printReceipt() {
   if (!last) return;
   retryPrint.disabled = true;
+  say('Printing receipt…', false);
   try {
     await window.CounterLocal.print(last.key);
-    state.textContent = 'Sale saved on this PC. Both copies sent to Windows printing.';
-  } catch (error) { state.textContent = 'Sale saved. Printer: ' + error.message; }
-  finally { retryPrint.disabled = false; }
+    say('Receipt printed.', false, 3000);
+    state.textContent = 'Sale saved on this PC. Waiting to sync.';
+  } catch (error) {
+    say('Sale saved, but the receipt did not print: ' + error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + ' Press "Print last receipt" to retry.', true);
+  } finally { retryPrint.disabled = false; }
 }
+async function loadPrinters() {
+  const select = document.getElementById('printer');
+  try {
+    const { current, list } = await window.CounterLocal.printers();
+    select.replaceChildren(new Option('Printer: automatic', ''), ...list.map(n => new Option(n, n)));
+    select.value = list.includes(current) ? current : '';
+  } catch {}
+  select.onchange = () => window.CounterLocal.setPrinter(select.value);
+}
+loadPrinters();
 
 window.desktopTotal = quote;
 window.C1904UI = { dialog: async data => window.confirm(data.text) };
