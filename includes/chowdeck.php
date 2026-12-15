@@ -220,17 +220,39 @@ add_action(
 	}
 );
 
+/** @return string which secret/format matched ('' = none) */
+function c1904_cd_sig_match( $body, $sig ) {
+	$sig = preg_replace( '/^sha256=/i', '', trim( (string) $sig ) );
+	if ( '' === $sig ) {
+		return '';
+	}
+	foreach ( array( 'webhook secret' => c1904_cd_whsec(), 'API secret key' => c1904_cd_key() ) as $label => $secret ) {
+		if ( '' === $secret ) {
+			continue;
+		}
+		$raw = hash_hmac( 'sha256', $body, $secret, true );
+		if ( hash_equals( bin2hex( $raw ), strtolower( $sig ) ) ) {
+			return $label . ', hex';
+		}
+		if ( hash_equals( base64_encode( $raw ), $sig ) ) {
+			return $label . ', base64';
+		}
+	}
+	return '';
+}
+
 function c1904_cd_webhook( WP_REST_Request $r ) {
-	$secret = c1904_cd_whsec();
-	$body   = (string) $r->get_body();
-	$sig    = (string) $r->get_header( 'x-chowdeck-signature' );
-	if ( '' === $secret || '' === $sig || ! hash_equals( hash_hmac( 'sha256', $body, $secret ), strtolower( trim( $sig ) ) ) ) {
-		c1904_cd_log( 'rejected', 'A message arrived with a missing or wrong signature.' );
+	$body = (string) $r->get_body();
+	$sig  = (string) $r->get_header( 'x-chowdeck-signature' );
+	// Chowdeck's docs do not say which secret signs the message, so try the webhook secret and the API secret key.
+	$how = c1904_cd_sig_match( $body, $sig );
+	if ( '' === $how ) {
+		c1904_cd_log( 'rejected', 'Wrong or missing signature. ' . ( '' === $sig ? 'No x-chowdeck-signature header.' : 'Header present, length ' . strlen( $sig ) . '.' ) . ( '' === c1904_cd_whsec() ? ' Webhook secret not saved.' : '' ), mb_substr( $body, 0, 1500 ) );
 		return new WP_REST_Response( array( 'ok' => false ), 401 );
 	}
 	$e   = json_decode( $body, true );
 	$cat = is_array( $e ) ? sanitize_text_field( (string) ( $e['category'] ?? '' ) ) : '';
-	c1904_cd_log( 'event', ( $cat ? $cat : 'Unknown event' ) . ' received', $body );
+	c1904_cd_log( 'event', ( $cat ? $cat : 'Unknown event' ) . ' received (signed with ' . $how . ')', $body );
 	return new WP_REST_Response( array( 'ok' => true ), 200 );
 }
 
