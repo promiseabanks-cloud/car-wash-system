@@ -94,32 +94,49 @@ function esc(value) {
 const printerFile = () => path.join(app.getPath('userData'), 'printer.json');
 function loadPrinter() { try { printer = JSON.parse(readFileSync(printerFile(), 'utf8')).name || ''; } catch { printer = ''; } }
 function savePrinter(name) { printer = name; try { writeFileSync(printerFile(), JSON.stringify({ name })); } catch {} }
-async function print(order) {
+async function pickPrinter() {
   const all = await window.webContents.getPrintersAsync();
   const chosen = printer && all.find(p => p.name === printer)?.name;
   const deviceName = chosen || all.find(p => /xp[- ]?80|xprinter|pos[- ]?80|receipt|thermal/i.test(p.name))?.name || all.find(p => p.isDefault)?.name || all[0]?.name;
-  if (!deviceName) throw Error('Windows has no printer installed. Install the receipt printer driver, then press Reprint.');
+  if (!deviceName) throw Error('Windows has no printer installed. Install the receipt printer driver, then try again.');
+  return deviceName;
+}
+async function printHtml(html, deviceName) {
+  const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+  try {
+    await printing.loadURL(printUrl);
+    await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
+    await new Promise(r => setTimeout(r, 300));
+    await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
+      printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
+        (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
+    });
+  } finally { if (!printing.isDestroyed()) printing.close(); }
+}
+const fmtDate = at => new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(at);
+async function print(order) {
+  const deviceName = await pickPrinter();
   for (const label of ['Customer copy', 'Cashier copy']) {
-    const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
-    try {
-      await printing.loadURL(printUrl);
-      const date = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(order.packet.at * 1000);
-      const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
-      const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
-        ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
-      const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
-        '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
-        rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
-        '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
-      await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
-      await new Promise(r => setTimeout(r, 300));
-      await new Promise((resolve, reject) => {
-        const t = setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
-        printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
-          (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
-      });
-    } finally { if (!printing.isDestroyed()) printing.close(); }
+    const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
+    const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
+      ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
+    const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + fmtDate(order.packet.at * 1000) +
+      '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
+      rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
+      '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
+    await printHtml(html, deviceName);
   }
+}
+async function printInvoice(data) {
+  const text = (v, n) => String(v ?? '').slice(0, n);
+  if (!data || !Array.isArray(data.lines) || !data.lines.length || data.lines.length > 120) throw Error('Nothing to print.');
+  const rows = data.lines.map(l => [Number.isInteger(l.qty) ? l.qty : 1, text(l.name, 80), text(l.sum, 20), Number.isInteger(l.out) ? l.out : 0])
+    .map(([q, n, s, o]) => '<div><span>' + q + ' × ' + esc(n) + (o ? ' (' + o + ' takeout)' : '') + '</span><span>' + esc(s) + '</span></div>').join('');
+  const html = '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(text(data.ref, 30)) + '<br>' + fmtDate(Date.now()) +
+    (data.name ? '<br>' + esc(text(data.name, 28)) : '') + '</p><hr>' + rows + '<hr><div><b>Total due</b><b>' + esc(text(data.total, 20)) +
+    '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';
+  await printHtml(html, await pickPrinter());
 }
 // An online page that loses the internet leaves every click waiting on the network, so the
 // window looks frozen. Probe a static file (never PHP, so it puts no load on the database)  and move to the local Counter as soon as it is unreachable.
@@ -177,6 +194,7 @@ app.whenReady().then(() => {
     try { await print(order); }
     catch (error) { try { appendFileSync(path.join(app.getPath('userData'), 'print.log'), new Date().toISOString() + ' ' + error.message + '\n'); } catch {} throw error; }
   });
+  ipcMain.handle('counter:print-invoice', async (event, data) => { owner(event, localUrl); await printInvoice(data); });
   ipcMain.handle('counter:printers', async event => {
     owner(event, localUrl);
     return { current: printer, list: (await window.webContents.getPrintersAsync()).map(p => p.name) };

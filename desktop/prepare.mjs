@@ -24,3 +24,4 @@ edit('if (okToSend) { clearTimeout(pushT);store.clear();return; }', `if (okToSen
       return;
     }`);
 await writeFile(new URL('counter.js', ui), original);
+await copyFile(resolve(root, 'assets/cafe-invoice.js'), new URL('cafe-invoice.js', ui));

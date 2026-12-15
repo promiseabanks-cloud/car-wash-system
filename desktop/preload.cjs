@@ -51,6 +51,7 @@ if (location.href === online) {
     online: () => ipcRenderer.invoke('counter:online'),
     printers: () => ipcRenderer.invoke('counter:printers'),
     setPrinter: name => ipcRenderer.invoke('counter:set-printer', name),
+    printInvoice: data => ipcRenderer.invoke('counter:print-invoice', data),
     kitchen: () => ipcRenderer.invoke('counter:kitchen'),
     setKitchen: (key, state) => ipcRenderer.invoke('counter:kitchen-set', key, state),
     orders: () => ipcRenderer.invoke('counter:orders'),

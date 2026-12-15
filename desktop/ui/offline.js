@@ -97,6 +97,11 @@ loadPrinters();
 
 window.desktopTotal = quote;
 window.C1904UI = { dialog: async data => window.confirm(data.text) };
+window.desktopInvoice = async data => {
+  say('Printing invoice…', false);
+  try { await window.CounterLocal.printInvoice(data); say('Invoice printed. It is not a receipt.', false, 3000); }
+  catch (error) { say('Invoice did not print: ' + error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+};
 window.offlineTake = {};
 window.desktopCommit = async (cart, name, total, method) => {
   try {
@@ -119,6 +124,7 @@ window.CounterLocal.catalog().then(data => {
   mount.append(sanitizeForm(data.form));
   const script = document.createElement('script');
   script.src = 'generated/counter.js';
+  const invoice = document.createElement('script'); invoice.src = 'generated/cafe-invoice.js'; document.body.append(invoice);
   script.onerror = () => { state.textContent = 'Counter assets missing. Rebuild the app from 1904 Core.'; };
   document.body.append(script);
   state.textContent = 'Offline · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
