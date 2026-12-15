@@ -15,7 +15,7 @@ function totals(items, rates) {
 }
 
 const METHODS = { CASH: 'Cash', POS: 'POS', TRANSFER: 'Transfer' };
-function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH') {
+function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH', take = {}) {
   if (!Object.hasOwn(METHODS, method)) throw Error('Choose Cash, POS or Transfer.');
   if (!catalog || now < catalog.issued || now >= catalog.expires) throw Error('Open the online Counter to renew offline access.');
   if (!cart || Array.isArray(cart) || typeof cart !== 'object') throw Error('Choose items first.');
@@ -26,6 +26,12 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
     if (!/^\d+$/.test(id) || !item || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw Error('An item or quantity is unavailable.');
     return { id: Number(id), name: item[0], price: item[1], quantity };
   });
+  const out = {};
+  for (const [id, n] of Object.entries(take && typeof take === 'object' && !Array.isArray(take) ? take : {})) {
+    if (n === 0) continue;
+    if (!Object.hasOwn(cart, id) || !Number.isInteger(n) || n < 1 || n > cart[id]) throw Error('Takeout quantity is invalid.');
+    out[id] = n;
+  }
   const money = totals(lines, catalog.rates);
   if (!Number.isSafeInteger(money.total) || money.total <= 0) throw Error('Invalid total.');
   const key = 'Q' + randomUUID().replaceAll('-', '');
@@ -34,7 +40,7 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
     key, method, lines, money, name, by: catalog.name, rates: catalog.rates,
     packet: { key, method, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,
       items: Object.fromEntries(lines.map(i => [i.id, [i.name, i.price]])),
-      take: {}, waiter: '', served: '', total: money.total,
+      take: out, waiter: '', served: '', total: money.total,
       tax14: catalog.rates.some(Boolean), rates16: catalog.rates },
   };
 }
@@ -65,7 +71,7 @@ class Ledger {
   }
   saveSale(intent, uid, order, quoted) {
     if (!/^[a-f\d-]{36}$/i.test(intent)) throw Error('Invalid payment attempt.');
-    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted, order.method])).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted, order.method, order.packet.take])).digest('hex');
     const prior = this.db.prepare('SELECT uid,payload,request_hash FROM sales WHERE intent=?').get(intent);
     if (prior) {
       if (prior.uid !== uid || prior.request_hash !== hash) throw Error('Payment attempt already used.');

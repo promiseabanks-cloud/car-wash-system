@@ -16,3 +16,9 @@ test('method is recorded and validated', () => {
   assert.equal(f(cat, { 5: 1 }, '', now, 'POS').packet.method, 'POS');
   assert.throws(() => f(cat, { 5: 1 }, '', now, 'WALLET'));
 });
+test('takeout quantities are validated and stored', () => {
+  const { orderFromCatalog: f } = require('./ledger.cjs'); const now = Date.now();
+  const cat = { uid: 1, name: 'A', menu: { 5: ['Tea', 500] }, rates: [0, 0], issued: now - 1000, expires: now + 1e6 };
+  assert.deepEqual(f(cat, { 5: 2 }, '', now, 'CASH', { 5: 1 }).packet.take, { 5: 1 });
+  assert.throws(() => f(cat, { 5: 2 }, '', now, 'CASH', { 5: 3 }));
+});

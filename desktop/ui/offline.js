@@ -82,11 +82,13 @@ loadPrinters();
 
 window.desktopTotal = quote;
 window.C1904UI = { dialog: async data => window.confirm(data.text) };
+window.offlineTake = {};
 window.desktopCommit = async (cart, name, total, method) => {
   try {
-    last = await window.CounterLocal.save({ intent, cart, name, quote: total, method });
+    last = await window.CounterLocal.save({ intent, cart, name, quote: total, method, take: { ...window.offlineTake } });
   } catch (error) { state.textContent = error.message; return false; }
   intent = crypto.randomUUID();
+  window.offlineTake = {};
   retryPrint.hidden = false;
   state.textContent = 'Sale saved on this PC. Waiting to sync.';
   await printReceipt();
@@ -125,8 +127,37 @@ document.getElementById('stats').onclick = async () => {
     panel.hidden = false;
   } catch (error) { state.textContent = error.message; }
 };
+// Eat in / takeout per item, like the online Counter.
+function decorateLines(box) {
+  for (const line of box.querySelectorAll('.cafe-line')) {
+    if (line.querySelector('.cafe-take')) continue;
+    const id = line.dataset.id, qty = Number(line.querySelector('.cafe-qty b')?.textContent) || 1;
+    const n = Math.min(window.offlineTake[id] || 0, qty);
+    if (n) window.offlineTake[id] = n; else delete window.offlineTake[id];
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cafe-take ui-btn ui-btn--sm ui-btn--ghost';
+    b.textContent = n ? n + ' takeout' : 'Eat in';
+    b.onclick = () => {
+      const next = ((window.offlineTake[id] || 0) + 1) % (qty + 1);
+      if (next) window.offlineTake[id] = next; else delete window.offlineTake[id];
+      b.textContent = next ? next + ' takeout' : 'Eat in';
+    };
+    line.querySelector('.cafe-qty').after(b);
+  }
+}
+new MutationObserver(() => { const box = document.querySelector('[data-cafe-lines]'); if (box) decorateLines(box); })
+  .observe(document.getElementById('counter'), { childList: true, subtree: true });
+
+// Back online: go back to the live Counter on its own once no order is being taken.
+let internetBack = false;
+const cartEmpty = () => !document.querySelector('.cafe-line');
+function resumeIfIdle() {
+  if (internetBack && cartEmpty()) { state.textContent = 'Internet is back. Syncing…'; window.CounterLocal.online(); }
+}
+setInterval(resumeIfIdle, 3000);
 window.CounterLocal.onConnection(up => {
   if (!up) return;
-  state.textContent = 'Internet is back. Press "Open online Counter" when the cart is empty to sync your sales.';
-  document.getElementById('online').classList.add('ui-btn--primary');
+  internetBack = true;
+  if (!cartEmpty()) say('Internet is back. The Counter will reconnect and sync when this order is finished.', false, 6000);
+  resumeIfIdle();
 });

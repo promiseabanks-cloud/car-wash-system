@@ -101,7 +101,7 @@ async function print(order) {
       await printing.loadURL(printUrl);
       const date = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(order.packet.at * 1000);
       const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
-      const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name, money(x.price * x.quantity)]),
+      const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
         ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
       const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
         '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + '</p><hr>' +
@@ -133,9 +133,9 @@ async function watchConnection() {
     down++;
     if (down >= 2 && onlinePage) { autoOffline = true; void window.loadFile(local); }
   } else {
-    const was = down >= 2; down = 0;
-    if (was && !onlinePage) window.webContents.send('counter:connection', true);
-    if (was && autoOffline && !onlinePage) autoOffline = false;
+    down = 0;
+    if (!onlinePage && window.webContents.getURL().startsWith('file:')) window.webContents.send('counter:connection', true);
+    else autoOffline = false;
   }
 }
 function catalogForOffline() {
@@ -163,9 +163,9 @@ app.whenReady().then(() => {
     if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
   });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
-  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method }) => {
+  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take }) => {
     owner(event, localUrl); const c = catalogForOffline();
-    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method), quote);
+    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take), quote);
   });
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
