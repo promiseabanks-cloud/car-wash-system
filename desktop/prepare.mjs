@@ -23,5 +23,11 @@ edit('if (okToSend) { clearTimeout(pushT);store.clear();return; }', `if (okToSen
       }).finally(function() { delete form.dataset.saving; okToSend = false; gate(); });
       return;
     }`);
+edit("  tiles.forEach(function (t) { t.addEventListener('click', function () { if (!t.disabled) add(t.getAttribute('data-cafe-item'), 1); }); });",
+`  window.desktopOrder = {
+    get: function () { return { cart: JSON.parse(JSON.stringify(cart)), name: nameField.value }; },
+    set: function (o) { cart = o && o.cart ? o.cart : {}; nameField.value = (o && o.name) || ''; paint(); if (!Object.keys(cart).length) closeSheet(); }
+  };
+  tiles.forEach(function (t) { t.addEventListener('click', function () { if (!t.disabled) add(t.getAttribute('data-cafe-item'), 1); }); });`);
 await writeFile(new URL('counter.js', ui), original);
 await copyFile(resolve(root, 'assets/cafe-invoice.js'), new URL('cafe-invoice.js', ui));

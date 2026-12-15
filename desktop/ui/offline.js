@@ -109,6 +109,7 @@ window.desktopCommit = async (cart, name, total, method) => {
   } catch (error) { state.textContent = error.message; return false; }
   intent = crypto.randomUUID();
   window.offlineTake = {};
+  setTimeout(() => window.parkedChanged?.(true), 0);
   retryPrint.hidden = false;
   state.textContent = 'Sale saved on this PC. Waiting to sync.';
   await printReceipt();
@@ -310,3 +311,42 @@ window.CounterLocal.onConnection(up => {
   if (!cartEmpty()) say('Internet is back. The Counter will reconnect and sync when this order is finished.', false, 6000);
   resumeIfIdle();
 });
+
+// Several open orders: park the current one, serve the next customer, come back later.
+(() => {
+  const bar = document.getElementById('parked'), KEY = 'oc-parked';
+  let parked = [];
+  try { parked = JSON.parse(localStorage.getItem(KEY) || '[]').filter(o => o && o.cart); } catch { parked = []; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(parked)); } catch {} };
+  const hasItems = o => Object.keys(o.cart || {}).length > 0;
+  const total = o => { try { return window.desktopTotal(o.cart); } catch { return 0; } };
+  const current = () => ({ ...window.desktopOrder.get(), take: { ...window.offlineTake } });
+  const load = o => { window.offlineTake = { ...(o.take || {}) }; window.desktopOrder.set({ cart: o.cart, name: o.name }); };
+  function draw() {
+    if (!window.desktopOrder) return;
+    const live = current();
+    const newBtn = el('button', { type: 'button', className: 'ui-btn ui-btn--sm', textContent: '+ New order' });
+    newBtn.disabled = !hasItems(live);
+    newBtn.onclick = () => { parked.push({ id: crypto.randomUUID(), ...live, at: Date.now() }); save(); load({ cart: {}, name: '', take: {} }); draw(); };
+    const tabs = parked.map((o, i) => {
+      const b = el('button', { type: 'button', className: 'ui-btn ui-btn--sm ui-btn--ghost', textContent: 'Order ' + (i + 1) + (o.name ? ' · ' + o.name : '') + ' · ' + naira(total(o)) });
+      b.onclick = () => {
+        const mine = current();
+        parked = parked.filter(p => p.id !== o.id);
+        if (hasItems(mine)) parked.push({ id: crypto.randomUUID(), ...mine, at: Date.now() });
+        save(); load(o); draw();
+      };
+      return b;
+    });
+    bar.hidden = !parked.length && !hasItems(live);
+    bar.replaceChildren(el('b', { textContent: 'Open orders: ' }), el('span', { className: 'oc-cur', textContent: hasItems(live) ? 'Current ' + naira(total(live)) : 'Current (empty)' }), newBtn, ...tabs);
+  }
+  window.parkedChanged = draw;
+  // Keep the bar live while the cashier adds items, and restore parked orders after a restart.
+  const wait = setInterval(() => {
+    if (!window.desktopOrder) return;
+    clearInterval(wait);
+    new MutationObserver(draw).observe(document.getElementById('counter'), { childList: true, subtree: true, characterData: true });
+    draw();
+  }, 300);
+})();
