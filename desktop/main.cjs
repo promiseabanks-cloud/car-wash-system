@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net, shell, screen } = require('electron');
+const customer = require('./screen.cjs');
 const path = require('node:path');
 const { readFileSync, writeFileSync, appendFileSync, createWriteStream, unlinkSync } = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -270,6 +271,52 @@ async function watchConnection() {
     else autoOffline = false;
   }
 }
+
+// ---- Customer screen (second display) ----
+let screenWin = null, screenClean = { menu: [], lines: [], total: 0, name: '' }, screenThanks = null, thanksTimer = null, screenWanted = false;
+function pushScreen() {
+  if (!screenWin || screenWin.isDestroyed()) return;
+  screenWin.webContents.send('screen:view', customer.viewOf(screenClean, screenThanks));
+}
+function otherDisplay() {
+  if (!window || window.isDestroyed()) return null;
+  const here = screen.getDisplayMatching(window.getBounds());
+  return screen.getAllDisplays().find(d => d.id !== here.id) ?? null;
+}
+function placeScreen() {
+  if (!screenWin || screenWin.isDestroyed()) return;
+  const other = otherDisplay();
+  if (other) { screenWin.setFullScreen(false); screenWin.setBounds(other.bounds); screenWin.setFullScreen(true); }
+  else { screenWin.setFullScreen(false); screenWin.setSize(960, 540); screenWin.center(); }
+}
+function toggleScreen(force) {
+  if (screenWin && !screenWin.isDestroyed()) {
+    if (force === true) { screenWin.focus(); return 'open'; }
+    screenWanted = false; screenWin.close(); return 'closed';
+  }
+  screenWanted = true;
+  const other = otherDisplay();
+  screenWin = new BrowserWindow({ width: 960, height: 540, title: '1904 Cafe', backgroundColor: '#073e35', autoHideMenuBar: true,
+    show: false, frame: !other, ...(other ? { x: other.bounds.x, y: other.bounds.y } : {}),
+    webPreferences: { preload: path.join(__dirname, 'customer-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  screenWin.removeMenu();
+  screenWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  screenWin.webContents.on('will-navigate', e => e.preventDefault());
+  screenWin.once('ready-to-show', () => { placeScreen(); screenWin.show(); });
+  screenWin.on('closed', () => { screenWin = null; });
+  void screenWin.loadFile(path.join(__dirname, 'ui', 'customer.html'));
+  return other ? 'second' : 'single';
+}
+function sendThanks(lines, total, name, method, no) {
+  clearTimeout(thanksTimer);
+  screenThanks = { data: customer.thanksOf(lines, total, name, method, no), until: Date.now() + 9000 };
+  pushScreen();
+  thanksTimer = setTimeout(() => { screenThanks = null; pushScreen(); }, 9100);
+}
+function onCounterPage(event) {
+  const f = event.senderFrame;
+  return event.sender === window?.webContents && f === event.sender.mainFrame && (f.url === counter || f.url === localUrl);
+}
 function catalogForOffline() {
   const c = cache;
   if (!c || Date.now() < c.issued || Date.now() >= c.expires) throw Error('Open the online Counter to renew offline access.');
@@ -294,10 +341,30 @@ app.whenReady().then(() => {
         !event.senderFrame.url.startsWith(origin + '/')) return;
     if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
   });
+  ipcMain.on('screen:state', (event, raw) => {
+    if (!onCounterPage(event)) return;
+    screenClean = customer.cleanState(raw, cache?.photos ?? {});
+    if (screenThanks && screenClean.lines.length) { screenThanks = null; clearTimeout(thanksTimer); }
+    pushScreen();
+  });
+  ipcMain.on('screen:thanks', (event, raw) => {
+    if (!onCounterPage(event) || !raw || typeof raw !== 'object') return;
+    const c = customer.cleanState({ menu: [], lines: raw.lines, total: raw.total, name: raw.name });
+    if (c.lines.length) sendThanks(c.lines, c.total, c.name, raw.method, raw.no);
+  });
+  ipcMain.on('screen:ready', event => { if (event.sender === screenWin?.webContents) pushScreen(); });
+  ipcMain.handle('screen:toggle', event => { if (!onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
+  screen.on('display-added', () => { if (screenWanted) placeScreen(); });
+  screen.on('display-removed', () => { if (screenWanted) placeScreen(); });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
   ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take, waiter }) => {
     owner(event, localUrl); const c = catalogForOffline();
-    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take, typeof waiter === 'string' ? waiter : ''), quote);
+    const order = ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take, typeof waiter === 'string' ? waiter : ''), quote);
+    try {
+      const lines = Object.entries(order.packet.cart).map(([id, qty]) => ({ name: c.menu[id]?.[0], qty, line: (c.menu[id]?.[1] ?? 0) * qty })).filter(l => l.name);
+      sendThanks(lines, order.money.total, order.name, order.method, String(order.key).slice(-6).toUpperCase());
+    } catch { /* the customer screen never blocks a sale */ }
+    return order;
   });
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
@@ -380,6 +447,7 @@ app.whenReady().then(() => {
       detail: 'The first number includes the network and server. Page ready also includes browser rendering and scripts.' }) },
     { label: 'Check for updates', click: () => { void checkForUpdates(false); } },
     { label: 'Set update key', click: () => openKeyWindow() },
+    { label: 'Customer screen (second display)', accelerator: 'Ctrl+Shift+S', click: () => toggleScreen() },
     { label: 'Online Counter', click: () => window.loadURL(counter) },
     { label: 'Open offline cash Counter', click: () => window.loadFile(local) },
     { label: 'Sync pending cash sales', click: () => window.loadURL(counter) },

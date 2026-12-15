@@ -118,6 +118,7 @@ window.desktopCommit = async (cart, name, total, method) => {
 
 retryPrint.onclick = printReceipt;
 document.getElementById('update').onclick = () => window.CounterLocal.checkUpdate().catch(e => say(clean(e), true));
+document.getElementById('second').onclick = () => window.CounterLocal.secondScreen().then(r => say(r === 'second' ? 'Customer screen opened on the second display.' : r === 'single' ? 'No second display found. Opened in a window: drag it to the other screen.' : 'Customer screen closed.', false)).catch(e => say(clean(e), true));
 document.getElementById('online').onclick = () => window.CounterLocal.online();
 window.CounterLocal.catalog().then(data => {
   catalog = data;

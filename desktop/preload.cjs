@@ -1,5 +1,75 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+
+// ---- Customer screen feed: reads the Counter on this page and tells the app what the customer should see ----
+function startMirror(isOnline) {
+  let sent = '', timer = 0;
+  const num = t => Number(String(t ?? '').replace(/[^\d.]/g, '')) || 0;
+  function snapshot() {
+    const form = document.querySelector('form[data-cafe]');
+    if (!form) return null;
+    const menu = [], price = {};
+    for (const g of form.querySelectorAll('[data-cafe-group]')) {
+      const items = [];
+      for (const t of g.querySelectorAll('[data-cafe-item]')) {
+        const id = t.dataset.cafeItem, src = t.querySelector('img')?.getAttribute('src') ?? '';
+        price[id] = Number(t.dataset.price) || 0;
+        items.push({ id, name: t.dataset.name ?? '', price: price[id], out: t.classList.contains('is-out') || t.disabled,
+          photo: /^https:/i.test(src) ? new URL(src, location.href).href : '' });
+      }
+      menu.push({ cat: g.querySelector('.cafe-group__t')?.textContent ?? '', items });
+    }
+    const lines = [...form.querySelectorAll('[data-cafe-lines] .cafe-line')].map(row => {
+      const id = row.dataset.id, qty = num(row.querySelector('.cafe-qty b')?.textContent) || 1;
+      return { id, name: row.querySelector('.cafe-line__name b')?.textContent ?? '', qty, price: price[id] ?? 0, line: num(row.querySelector('.cafe-line__sum')?.textContent) };
+    });
+    const guest = form.querySelector('input[placeholder*="name" i]');
+    return { menu, lines, total: num(form.querySelector('[data-cafe-total2]')?.textContent), name: guest?.value ?? '' };
+  }
+  function flush() {
+    timer = 0;
+    const snap = snapshot();
+    if (!snap) return;
+    const json = JSON.stringify(snap);
+    if (json === sent) return;
+    sent = json;
+    ipcRenderer.send('screen:state', snap);
+    if (isOnline) sessionStorage.setItem('cs-last', json);
+  }
+  const queue = () => { if (!timer) timer = setTimeout(flush, 250); };
+  new MutationObserver(queue).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  document.addEventListener('input', queue, true);
+  queue();
+  if (!isOnline) return;
+  // Online: remember the order when Charge is pressed; after the page reloads with an empty cart, show the thank-you.
+  document.addEventListener('submit', event => {
+    if (!event.target.matches?.('form[data-cafe]')) return;
+    try {
+      const snap = JSON.parse(sessionStorage.getItem('cs-last') ?? 'null');
+      const method = event.target.querySelector('[name=payment_method]:checked')?.value ?? '';
+      if (snap?.lines?.length) sessionStorage.setItem('cs-thanks', JSON.stringify({ at: Date.now(), snap, method }));
+    } catch {}
+  }, true);
+  setTimeout(() => {
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('cs-thanks') ?? 'null');
+      sessionStorage.removeItem('cs-thanks');
+      const now = snapshot();
+      if (pending && Date.now() - pending.at < 30000 && now && !now.lines.length) {
+        const d = new Date();
+        ipcRenderer.send('screen:thanks', { lines: pending.snap.lines, total: pending.snap.total, name: pending.snap.name, method: pending.method,
+          no: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') });
+      }
+    } catch {}
+  }, 1200);
+  // A small button on the web Counter to open the customer screen.
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = 'Second screen';
+  button.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99999;padding:8px 14px;border:0;border-radius:999px;background:#111;color:#fff;font:600 13px system-ui,sans-serif;opacity:.85;cursor:pointer';
+  button.onclick = () => { void ipcRenderer.invoke('screen:toggle'); };
+  document.body.append(button);
+}
+
 const online = 'https://admin.1904solutions.com/?tab=cafe';
 if (location.origin === new URL(online).origin) {
   window.addEventListener('beforeinstallprompt', event => event.preventDefault(), true);
@@ -15,6 +85,7 @@ if (location.origin === new URL(online).origin) {
   }, { once: true });
 }
 if (location.href === online) {
+  window.addEventListener('DOMContentLoaded', () => startMirror(true), { once: true });
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(async () => {
       try {
@@ -44,6 +115,7 @@ if (location.href === online) {
     }, 1500);
   });
 } else if (location.protocol === 'file:' && location.pathname.endsWith('/ui/counter.html')) {
+  window.addEventListener('DOMContentLoaded', () => startMirror(false), { once: true });
   contextBridge.exposeInMainWorld('CounterLocal', {
     catalog: () => ipcRenderer.invoke('counter:catalog'),
     save: value => ipcRenderer.invoke('counter:save', value),
@@ -60,6 +132,7 @@ if (location.href === online) {
     setKitchen: (key, state) => ipcRenderer.invoke('counter:kitchen-set', key, state),
     orders: () => ipcRenderer.invoke('counter:orders'),
     stats: () => ipcRenderer.invoke('counter:stats'),
+    secondScreen: () => ipcRenderer.invoke('screen:toggle'),
     onConnection: fn => ipcRenderer.on('counter:connection', (_e, up) => fn(!!up)),
   });
 }
