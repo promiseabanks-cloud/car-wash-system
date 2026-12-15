@@ -109,24 +109,62 @@ window.CounterLocal.catalog().then(data => {
   state.textContent = 'Offline · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
 }).catch(error => { state.textContent = error.message; });
 
-const panel = document.getElementById('statspanel');
 const naira = n => '₦' + n.toLocaleString('en-NG');
-document.getElementById('stats').onclick = async () => {
-  if (!panel.hidden) { panel.hidden = true; return; }
+const METHOD = { CASH: 'Cash', POS: 'POS', TRANSFER: 'Transfer' };
+const dayKey = at => new Date(at * 1000).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+const hhmm = at => new Date(at * 1000).toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' });
+const STATUS = { synced: 'Synced', unsynced: 'NOT SYNCED', review: 'Needs review' };
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter(k => k != null)); return n;
+}
+function renderOrders(list, box) {
+  const rows = list.map(o => {
+    const b = el('button', { type: 'button', className: 'ui-btn ui-btn--sm', textContent: 'Reprint' });
+    b.onclick = async () => {
+      b.disabled = true; say('Printing receipt…', false);
+      try { await window.CounterLocal.print(o.key); say('Receipt printed.', false, 3000); }
+      catch (e) { say('Did not print: ' + e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+      finally { b.disabled = false; }
+    };
+    return el('tr', { className: o.status === 'unsynced' ? 'oc-warn' : o.status === 'review' ? 'oc-bad' : '' },
+      el('td', { textContent: dayKey(o.at).slice(5) + ' ' + hhmm(o.at) }), el('td', { textContent: o.key.slice(-6) }),
+      el('td', { textContent: o.lines.map(l => l.qty + '× ' + l.name + (l.out ? ' (' + l.out + ' out)' : '')).join(', ') }),
+      el('td', { textContent: METHOD[o.method] || o.method }), el('td', { className: 'oc-num', textContent: naira(o.total) }),
+      el('td', { textContent: STATUS[o.status] }), el('td', {}, b));
+  });
+  box.replaceChildren(el('h2', { textContent: 'Orders (last 14 days)' }),
+    list.length ? el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Time', 'Ref', 'Items', 'Paid by', 'Total', 'Sync', ''].map(t => el('th', { textContent: t })))), el('tbody', {}, ...rows))
+      : el('p', { textContent: 'No offline sales saved on this PC yet.' }));
+}
+function renderStats(list, box) {
+  const today = dayKey(Date.now() / 1000), t = list.filter(o => dayKey(o.at) === today);
+  const sum = a => a.reduce((n, o) => n + o.total, 0);
+  const tile = (label, value) => el('div', { className: 'oc-tile' }, el('small', { textContent: label }), el('b', { textContent: value }));
+  const days = {};
+  for (const o of list) (days[dayKey(o.at)] ||= []).push(o);
+  const unsynced = list.filter(o => o.status === 'unsynced').length, review = list.filter(o => o.status === 'review').length;
+  box.replaceChildren(el('h2', { textContent: 'Stats from this PC' }),
+    el('div', { className: 'oc-tiles' }, tile('Orders today', String(t.length)), tile('Sales today', naira(sum(t))),
+      ...Object.entries(METHOD).map(([k, v]) => tile(v + ' today', naira(sum(t.filter(o => o.method === k))))),
+      tile('Not synced yet', String(unsynced)), tile('Need review', String(review))),
+    el('h3', { textContent: 'Last 14 days' }),
+    el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Day', 'Orders', 'Total'].map(x => el('th', { textContent: x })))),
+      el('tbody', {}, ...Object.entries(days).sort().reverse().map(([d, a]) => el('tr', {}, el('td', { textContent: d }), el('td', { textContent: String(a.length) }), el('td', { className: 'oc-num', textContent: naira(sum(a)) }))))),
+    el('p', { className: 'ui-fine', textContent: 'Only sales rung up on this PC while offline are listed here. Online sales are in the live Counter.' }));
+}
+async function showView(name) {
+  for (const b of document.querySelectorAll('.oc-rail [data-view]')) b.classList.toggle('is-on', b.dataset.view === name);
+  document.getElementById('counter').hidden = name !== 'counter';
+  for (const v of ['orders', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
+  if (name === 'counter') return;
   try {
-    const d = await window.CounterLocal.stats();
-    const head = document.createElement('p');
-    head.textContent = 'Today on this PC: ' + d.count + ' orders · ' + naira(d.total) + ' · ' + d.unsynced + ' not yet synced' + (d.review ? ' · ' + d.review + ' need review' : '');
-    const rows = d.list.map(o => {
-      const r = document.createElement('div');
-      r.textContent = new Date(o.at * 1000).toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }) +
-        ' · ' + o.key.slice(-6) + ' · ' + naira(o.total) + ' · ' + (o.status === 'synced' ? 'synced' : o.status === 'review' ? 'needs review' : 'NOT SYNCED');
-      return r;
-    });
-    panel.replaceChildren(head, ...rows);
-    panel.hidden = false;
-  } catch (error) { state.textContent = error.message; }
-};
+    const list = await window.CounterLocal.orders();
+    (name === 'orders' ? renderOrders : renderStats)(list, document.getElementById('view-' + name));
+  } catch (error) { say(error.message, true); }
+}
+for (const b of document.querySelectorAll('.oc-rail [data-view]')) b.onclick = () => showView(b.dataset.view);
+
 // Eat in / takeout per item, like the online Counter.
 function decorateLines(box) {
   for (const line of box.querySelectorAll('.cafe-line')) {

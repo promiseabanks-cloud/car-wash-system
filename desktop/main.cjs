@@ -183,6 +183,7 @@ app.whenReady().then(() => {
     return { list, count: list.length, total: list.reduce((n, o) => n + o.total, 0),
       unsynced: list.filter(o => o.status === 'unsynced').length, review: list.filter(o => o.status === 'review').length };
   });
+  ipcMain.handle('counter:orders', event => { owner(event, localUrl); const c = catalogForOffline(); return ledger.recent(c.uid); });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
   staffSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));

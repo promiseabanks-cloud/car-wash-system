@@ -105,6 +105,15 @@ class Ledger {
         status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced' }; })
       .filter(o => o.at * 1000 >= start);
   }
+  recent(uid, days = 14, now = Date.now()) {
+    const since = Math.floor((now + 3600000) / 86400000) * 86400000 - 3600000 - (days - 1) * 86400000;
+    return this.db.prepare('SELECT payload,remote_id,review FROM sales WHERE uid=? ORDER BY rowid DESC LIMIT 2000').all(uid)
+      .map(r => { const o = this.codec.open(r.payload); return { key: o.key, at: o.packet.at, total: o.money.total, by: o.by, name: o.name,
+        method: o.method || 'CASH', items: o.lines.reduce((n, l) => n + l.quantity, 0),
+        lines: o.lines.map(l => ({ name: l.name, qty: l.quantity, out: o.packet.take?.[l.id] || 0 })),
+        status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced' }; })
+      .filter(o => o.at * 1000 >= since);
+  }
   complete(key, remoteId) {
     if (!Number.isSafeInteger(remoteId) || remoteId < 1) throw Error('Invalid server receipt.');
     this.db.prepare('UPDATE sales SET remote_id=?, review=NULL WHERE sale_key=? AND remote_id IS NULL').run(remoteId, key);
