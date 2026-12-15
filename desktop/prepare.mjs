@@ -51,8 +51,8 @@ display = display.slice(0, a) + `/* ---- Desktop feed (replaces the server polli
     else show('idle');
   }
   ` + display.slice(b);
-const tail = "code = saved();\n  tick();";
-if (display.split(tail).length !== 2) throw Error('Customer screen start-up changed. Review the adapter.');
-display = display.replace(tail, "window.CustomerScreen.onView(apply);");
+const tail = /code = saved\(\);\s*tick\(\);/;
+if (!tail.test(display)) throw Error('Customer screen start-up changed. Review the adapter.');
+display = display.replace(tail, 'window.CustomerScreen.onView(apply);');
 display = display.replace("document.addEventListener('click', function () { var d = document.documentElement; if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().catch(function () {}); });", '');
 await writeFile(new URL('customer.js', ui), display);
