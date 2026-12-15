@@ -61,6 +61,7 @@ function oc19q_expense( array $s ) {
 	if ( false === $raw || '' === $raw || strlen( $raw ) > OC19Q_MAX_FILE ) {
 		return new WP_Error( 'oc19q', 'The proof photo is missing or too large.' );
 	}
+	require_once ABSPATH . 'wp-admin/includes/file.php';
 	$name = sanitize_file_name( (string) ( $f['name'] ?? 'proof.jpg' ) );
 	$tmp  = wp_tempnam( $name );
 	if ( ! $tmp || false === file_put_contents( $tmp, $raw ) ) {
