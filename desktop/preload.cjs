@@ -62,15 +62,34 @@ function startMirror(isOnline) {
       }
     } catch {}
   }, 1200);
-  // A small button on the web Counter to open the customer screen.
-  const button = document.createElement('button');
-  button.type = 'button'; button.textContent = 'Second screen';
-  button.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99999;padding:8px 14px;border:0;border-radius:999px;background:#111;color:#fff;font:600 13px system-ui,sans-serif;opacity:.85;cursor:pointer';
-  button.onclick = () => { void ipcRenderer.invoke('screen:toggle'); };
-  document.body.append(button);
+  // Quick "Second screen" button beside the "Customer screen" chip on the web Counter.
+  const addQuick = () => {
+    const chip = document.querySelector('[data-cafe-screen-chip]');
+    if (!chip || chip.parentNode.querySelector('[data-desktop-second]')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cafe-link'; b.dataset.desktopSecond = '';
+    b.style.cssText = 'cursor:pointer;margin-left:6px;font:inherit';
+    b.textContent = 'Second screen';
+    b.onclick = () => { void ipcRenderer.invoke('screen:toggle'); };
+    chip.after(b);
+  };
+  new MutationObserver(addQuick).observe(document.documentElement, { childList: true, subtree: true });
+  addQuick();
 }
 
 const online = 'https://admin.1904solutions.com/?tab=cafe';
+if (location.origin === new URL(online).origin) {
+  // On the "Customer screen" setup page, "Second monitor" opens the desktop customer screen instead of a web window.
+  document.addEventListener('click', event => {
+    const choice = event.target.closest?.('[data-monitor]');
+    if (!choice || !choice.closest('[data-cafe-linker]')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    void ipcRenderer.invoke('screen:toggle').then(r => {
+      const note = choice.querySelector('small');
+      if (note) note.textContent = r === 'second' ? 'Opened on the second display' : r === 'single' ? 'No second display found: opened in a window' : 'Customer screen closed';
+    });
+  }, true);
+}
 if (location.origin === new URL(online).origin) {
   window.addEventListener('beforeinstallprompt', event => event.preventDefault(), true);
   const markInstall = () => {

@@ -353,7 +353,7 @@ app.whenReady().then(() => {
     if (c.lines.length) sendThanks(c.lines, c.total, c.name, raw.method, raw.no);
   });
   ipcMain.on('screen:ready', event => { if (event.sender === screenWin?.webContents) pushScreen(); });
-  ipcMain.handle('screen:toggle', event => { if (!onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
+  ipcMain.handle('screen:toggle', event => { if (event.sender !== window?.webContents || !event.senderFrame.url.startsWith(origin + '/') && !onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
   screen.on('display-added', () => { if (screenWanted) placeScreen(); });
   screen.on('display-removed', () => { if (screenWanted) placeScreen(); });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
