@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net, shell } = require('electron');
 const path = require('node:path');
 const { readFileSync, writeFileSync, appendFileSync, createWriteStream, unlinkSync } = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -160,15 +160,27 @@ async function downloadInstaller(best) {
   } catch (error) { try { unlinkSync(file); } catch {} throw error; } finally { window?.setProgressBar(-1); }
   return file;
 }
+// No key set: read the public version note on the website and open the download page when it is newer.
+async function checkPublicFeed(silent) {
+  const r = await net.fetch(origin + '/wp-content/uploads/1904-desktop/latest.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw Error('Could not read the version note (' + r.status + ').');
+  const feed = await r.json();
+  const page = String(feed.page ?? '');
+  if (!/^\d+\.\d+\.\d+$/.test(String(feed.version)) || !page.startsWith('https://github.com/' + updateRepo + '/releases/')) throw Error('The version note is not valid.');
+  if (!newer(feed.version, app.getVersion())) {
+    if (!silent) await dialog.showMessageBox(window, { type: 'info', message: 'You are up to date', detail: 'Version ' + app.getVersion() });
+    return;
+  }
+  const { response } = await dialog.showMessageBox(window, { type: 'question', buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1,
+    message: 'Version ' + feed.version + ' is available', detail: 'You have ' + app.getVersion() + '. The download page opens in your browser. Download the installer there and run it. Sales saved on this PC stay safe.' + (feed.notes ? '\n\n' + String(feed.notes).slice(0, 400) : '') });
+  if (response === 0) await shell.openExternal(page);
+}
 let updating = false;
 async function checkForUpdates(silent) {
   if (updating) return;
   updating = true;
   try {
-    if (!loadKey()) {
-      if (!silent) { await dialog.showMessageBox(window, { type: 'info', message: 'Set the update key first', detail: 'Choose Counter, then Set update key, and paste the read-only key once. After that, Check for updates installs new versions for you.' }); openKeyWindow(); }
-      return;
-    }
+    if (!loadKey()) { await checkPublicFeed(silent); return; }
     const best = await latestRelease();
     if (!best || !newer(best.version, app.getVersion())) {
       if (!silent) await dialog.showMessageBox(window, { type: 'info', message: 'You are up to date', detail: 'Version ' + app.getVersion() });
