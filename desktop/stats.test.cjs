@@ -37,3 +37,13 @@ test('kitchen board tracks state', () => {
   assert.equal(l.kitchen(1, now)[0].state, 'NEW');
   l.setKitchen(1, o.key, 'DONE'); assert.equal(l.kitchen(1, now).length, 0);
 });
+test('queue stores entries and reconciles with idempotent outcomes', async () => {
+  const { reconcileQueue } = require('./ledger.cjs');
+  const l = new Ledger(':memory:', { seal: v => Buffer.from(JSON.stringify(v)), open: b => JSON.parse(Buffer.from(b).toString()) });
+  const k1 = l.queueAdd(1, 'stock', { counts: [{ item_id: 1, qty: 2 }] });
+  const k2 = l.queueAdd(1, 'expense', { post: { category: 'Fuel' }, file: { name: 'a.jpg', b64: 'AAAA' } });
+  await reconcileQueue(l, 1, async (kind) => kind === 'stock' ? { status: 200, id: 5 } : { status: 409, error: 'No' });
+  assert.deepEqual(l.queueList(1, 'stock').map(r => r.status), ['synced']);
+  const e = l.queueList(1, 'expense')[0]; assert.equal(e.status, 'review'); assert.equal(e.message, 'No'); assert.equal(e.data.file, undefined);
+  assert.equal(l.queuePending(1).length, 0);
+});

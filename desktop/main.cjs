@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } =
 const path = require('node:path');
 const { readFileSync, writeFileSync, appendFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const { METHODS, Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
+const { METHODS, Ledger, orderFromCatalog, reconcile, reconcileQueue } = require('./ledger.cjs');
 
 const origin = 'https://admin.1904solutions.com';
 const counter = origin + '/?tab=cafe';
@@ -21,12 +21,14 @@ function owner(event, expected) {
 }
 function money(n) { return '₦' + n.toLocaleString('en-NG', { maximumFractionDigits: 2 }); }
 
-async function request(mode, nonce, packet) {
-  const response = await session.fromPartition(partition).fetch(origin + '/?oc19=' + mode, {
+async function request(mode, nonce, packet, param = 'oc19') {
+  const response = await session.fromPartition(partition).fetch(origin + '/?' + param + '=' + mode, {
     method: 'POST', credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(12000),
     headers: { 'X-OC19': nonce, 'Content-Type': 'application/json' }, body: JSON.stringify(packet ?? {}),
   });
-  return { status: response.status, ...(response.ok ? await response.json() : {}) };
+  let body = {};
+  try { const j = await response.json(); if (j && typeof j === 'object') body = j; } catch { /* no JSON body */ }
+  return { status: response.status, ...body };
 }
 
 async function capture(event, data) {
@@ -49,7 +51,18 @@ async function capture(event, data) {
   for (const [id, name] of Object.entries(remote.staff && typeof remote.staff === 'object' ? remote.staff : {})) {
     if (/^[\w-]{1,40}$/.test(id) && typeof name === 'string' && name.length <= 60) staff[id] = name;
   }
-  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, rates: data.rates,
+  let extras = null;
+  try {
+    const q = await request('load', data.nonce, null, 'oc19q');
+    if (q.status === 200 && Array.isArray(q.cats)) {
+      extras = { can_expense: !!q.can_expense, cats: q.cats.filter(c => typeof c === 'string').slice(0, 200),
+        sides: q.sides && typeof q.sides === 'object' ? Object.fromEntries(Object.entries(q.sides).filter(([k, v]) => /^[a-z]{2,12}$/.test(k) && typeof v === 'string')) : {},
+        stock_side: typeof q.stock_side === 'string' ? q.stock_side : '',
+        stock: Array.isArray(q.stock) ? q.stock.filter(i => Array.isArray(i) && Number.isSafeInteger(i[0]) && typeof i[1] === 'string').slice(0, 800).map(i => [i[0], i[1], String(i[2] ?? '')]) : [] };
+    }
+  } catch { /* old server or offline: keep whatever was cached */ }
+  if (!extras && cache?.uid === data.uid) extras = cache.extras ?? null;
+  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, extras, rates: data.rates,
     issued, expires: Math.min(data.end, issued + 12 * 3600000), form: data.form, photos: {} };
   const photoUrls = Object.entries(data.photos ?? {}).slice(0, 150);
   const cached = cache;
@@ -84,7 +97,11 @@ async function hydratePhotos(catalog, photoUrls) {
 async function sync() {
   if (syncJob || !authorization || authorization.expires <= Date.now()) return;
   const a = authorization;
-  syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 });
+  syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 })
+    .then(async summary => {
+      await reconcileQueue(ledger, a.uid, (kind, packet) => authorization === a ? request(kind, a.nonce, packet, 'oc19q') : { status: 403 });
+      return summary;
+    });
   try { return await syncJob; } finally { syncJob = null; }
 }
 
@@ -208,6 +225,31 @@ app.whenReady().then(() => {
   ipcMain.handle('counter:orders', event => { owner(event, localUrl); const c = catalogForOffline(); return ledger.recent(c.uid); });
   ipcMain.handle('counter:kitchen', event => { owner(event, localUrl); return ledger.kitchen(catalogForOffline().uid); });
   ipcMain.handle('counter:kitchen-set', (event, key, state) => { owner(event, localUrl); ledger.setKitchen(catalogForOffline().uid, String(key), String(state)); });
+  ipcMain.handle('counter:extras', event => { owner(event, localUrl); const c = catalogForOffline(); return c.extras ?? { can_expense: false, cats: [], sides: {}, stock_side: '', stock: [] }; });
+  ipcMain.handle('counter:queue-add', (event, kind, payload) => {
+    owner(event, localUrl); const c = catalogForOffline(); const x = c.extras;
+    if (!x || !payload || typeof payload !== 'object') throw Error('Open the online Counter once to set up expenses and stock.');
+    if (kind === 'expense') {
+      const p = payload.post ?? {}, f = payload.file ?? {};
+      if (!x.can_expense) throw Error('This account cannot add expenses.');
+      if (typeof p.category !== 'string' || !p.category.trim()) throw Error('Pick a category.');
+      if (!(Number(String(p.amount).replaceAll(',', '')) > 0)) throw Error('Enter the amount spent.');
+      if (!Object.hasOwn(x.sides, p.unit)) throw Error('Pick Car Wash, Cafe or Both.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.spent_on))) throw Error('Pick the date.');
+      if (typeof f.b64 !== 'string' || !f.b64 || f.b64.length > 11000000 || typeof f.name !== 'string') throw Error('Add a proof photo (up to 8 MB).');
+      const post = {}; for (const k of ['category', 'category_other', 'item', 'quantity', 'litres', 'amount', 'spent_on', 'note', 'unit']) post[k] = String(p[k] ?? '').slice(0, 300);
+      return ledger.queueAdd(c.uid, 'expense', { post, file: { name: f.name.slice(0, 120), b64: f.b64 } });
+    }
+    if (kind === 'stock') {
+      if (!x.stock_side) throw Error('This account does not count stock.');
+      const known = new Set(x.stock.map(i => i[0]));
+      const counts = (Array.isArray(payload.counts) ? payload.counts : []).slice(0, 500);
+      if (!counts.length || counts.some(i => !known.has(i.item_id) || !Number.isFinite(i.qty) || i.qty < 0 || i.qty > 1000000)) throw Error('Enter a valid quantity for at least one item.');
+      return ledger.queueAdd(c.uid, 'stock', { counts: counts.map(i => ({ item_id: i.item_id, qty: i.qty })) });
+    }
+    throw Error('Unknown entry.');
+  });
+  ipcMain.handle('counter:queue-list', (event, kind) => { owner(event, localUrl); return ledger.queueList(catalogForOffline().uid, kind === 'stock' ? 'stock' : 'expense'); });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
   staffSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));

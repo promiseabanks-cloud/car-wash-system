@@ -196,13 +196,80 @@ async function renderKitchen(box) {
   box.replaceChildren(el('h2', { textContent: 'Kitchen board (orders rung up on this PC today)' }),
     cards.length ? el('div', { className: 'oc-tickets' }, ...cards) : el('p', { textContent: 'No open orders.' }));
 }
+const todayLagos = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+const clean = e => e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+function field(label, input) { const l = el('label', { className: 'ui-field' }, el('span', { textContent: label }), input); return l; }
+function queueTable(rows, describe) {
+  return el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Saved', 'Entry', 'Sync'].map(t => el('th', { textContent: t })))),
+    el('tbody', {}, ...rows.map(r => el('tr', { className: r.status === 'unsynced' ? 'oc-warn' : r.status === 'review' ? 'oc-bad' : '' },
+      el('td', { textContent: dayKey(r.at).slice(5) + ' ' + hhmm(r.at) }), el('td', { textContent: describe(r.data) }),
+      el('td', { textContent: r.status === 'synced' ? 'Synced' : r.status === 'review' ? 'Needs review: ' + r.message : 'NOT SYNCED' })))));
+}
+const toB64 = file => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] || ''); r.onerror = () => reject(Error('Could not read that file.')); r.readAsDataURL(file); });
+async function renderExpenses(box) {
+  const x = await window.CounterLocal.extras();
+  if (!x.can_expense) { box.replaceChildren(el('h2', { textContent: 'Expenses' }), el('p', { textContent: 'This account cannot add expenses, or the list has not loaded yet. Open the online Counter once while connected.' })); return; }
+  const cat = el('select', { name: 'category' }, ...x.cats.map(c => new Option(c, c)), new Option('Other', 'Other'));
+  const other = el('input', { placeholder: 'What was it for?', maxLength: 80 });
+  const item = el('input', { placeholder: 'e.g. 20 litres diesel', maxLength: 160 });
+  const amount = el('input', { inputMode: 'decimal', placeholder: '₦' });
+  const qty = el('input', { placeholder: 'e.g. 3 bags', maxLength: 60 });
+  const litres = el('input', { inputMode: 'decimal', placeholder: 'Litres (for Fuel)' });
+  const unit = el('select', {}, ...Object.entries(x.sides).map(([k, v]) => new Option(v, k)));
+  const date = el('input', { type: 'date', value: todayLagos(), max: todayLagos() });
+  const note = el('input', { maxLength: 255, placeholder: 'optional' });
+  const proof = el('input', { type: 'file', accept: 'image/*' });
+  const save = el('button', { type: 'button', className: 'ui-btn', textContent: 'Save expense' });
+  other.hidden = true;
+  cat.onchange = () => { other.hidden = cat.value !== 'Other'; };
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const f = proof.files[0];
+      if (!f) throw Error('Add a proof photo of the receipt.');
+      if (f.size > 6 * 1024 * 1024) throw Error('That photo is over 6 MB. Pick a smaller one.');
+      await window.CounterLocal.queueAdd('expense', { post: { category: cat.value, category_other: other.value, item: item.value, quantity: qty.value,
+        litres: litres.value, amount: amount.value, spent_on: date.value, note: note.value, unit: unit.value }, file: { name: f.name, b64: await toB64(f) } });
+      say('Expense saved on this PC. It will sync when the internet is on.', false, 4000);
+      await renderExpenses(box);
+    } catch (e) { say(clean(e), true); } finally { save.disabled = false; }
+  };
+  const list = await window.CounterLocal.queueList('expense');
+  box.replaceChildren(el('h2', { textContent: 'Expenses (saved here, sent when online)' }),
+    el('div', { className: 'oc-form' }, field('Category', cat), field('Other', other), field('Item', item), field('Amount', amount), field('Quantity', qty), field('Litres', litres),
+      field('Side', unit), field('Date', date), field('Note', note), field('Proof photo', proof), save),
+    el('h3', { textContent: 'Recent entries on this PC' }),
+    list.length ? queueTable(list, d => d.post.category + (d.post.item ? ' · ' + d.post.item : '') + ' · ₦' + d.post.amount) : el('p', { textContent: 'None yet.' }));
+}
+async function renderStock(box) {
+  const x = await window.CounterLocal.extras();
+  if (!x.stock_side) { box.replaceChildren(el('h2', { textContent: 'Stock count' }), el('p', { textContent: 'This account does not count stock, or the list has not loaded yet. Open the online Counter once while connected.' })); return; }
+  const inputs = x.stock.map(([id, name, unit]) => [id, name, unit, el('input', { inputMode: 'decimal', placeholder: 'count', className: 'oc-qty' })]);
+  const save = el('button', { type: 'button', className: 'ui-btn', textContent: 'Save count' });
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const counts = inputs.filter(([, , , i]) => i.value.trim() !== '').map(([id, , , i]) => ({ item_id: id, qty: Number(i.value.replace(',', '.')) }));
+      await window.CounterLocal.queueAdd('stock', { counts });
+      say('Stock count saved on this PC. It will sync when the internet is on.', false, 4000);
+      await renderStock(box);
+    } catch (e) { say(clean(e), true); } finally { save.disabled = false; }
+  };
+  const list = await window.CounterLocal.queueList('stock');
+  box.replaceChildren(el('h2', { textContent: 'Stock count (fill only what you counted)' }),
+    el('table', { className: 'oc-table' }, el('tbody', {}, ...inputs.map(([, name, unit, input]) => el('tr', {}, el('td', { textContent: name }), el('td', { textContent: unit }), el('td', {}, input))))), save,
+    el('h3', { textContent: 'Recent counts on this PC' }),
+    list.length ? queueTable(list, d => d.counts.length + ' items counted') : el('p', { textContent: 'None yet.' }));
+}
 async function showView(name) {
   for (const b of document.querySelectorAll('.oc-rail [data-view]')) b.classList.toggle('is-on', b.dataset.view === name);
   document.getElementById('counter').hidden = name !== 'counter';
-  for (const v of ['orders', 'kitchen', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
+  for (const v of ['orders', 'kitchen', 'expenses', 'stock', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
   if (name === 'counter') return;
   try {
     if (name === 'kitchen') return await renderKitchen(document.getElementById('view-kitchen'));
+    if (name === 'expenses') return await renderExpenses(document.getElementById('view-expenses'));
+    if (name === 'stock') return await renderStock(document.getElementById('view-stock'));
     const list = await window.CounterLocal.orders();
     (name === 'orders' ? renderOrders : renderStats)(list, document.getElementById('view-' + name));
   } catch (error) { say(error.message, true); }

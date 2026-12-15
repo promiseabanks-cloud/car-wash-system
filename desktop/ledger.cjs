@@ -55,6 +55,7 @@ class Ledger {
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS catalog (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS queue (key TEXT PRIMARY KEY, uid INTEGER NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, payload BLOB NOT NULL, remote_id INTEGER, review TEXT);
       CREATE TABLE IF NOT EXISTS kitchen (sale_key TEXT PRIMARY KEY, state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sales (
         intent TEXT PRIMARY KEY, sale_key TEXT UNIQUE NOT NULL, uid INTEGER NOT NULL,
@@ -127,6 +128,22 @@ class Ledger {
     if (!this.receipt(uid, key)) throw Error('Unknown order.');
     this.db.prepare('INSERT INTO kitchen VALUES(?,?) ON CONFLICT(sale_key) DO UPDATE SET state=excluded.state').run(key, state);
   }
+  queueAdd(uid, kind, payload) {
+    const key = randomUUID();
+    this.db.prepare('INSERT INTO queue(key,uid,kind,at,payload) VALUES(?,?,?,?,?)').run(key, uid, kind, Math.floor(Date.now() / 1000), this.codec.seal({ key, ...payload }));
+    return key;
+  }
+  queuePending(uid) {
+    return this.db.prepare("SELECT kind,payload FROM queue WHERE uid=? AND remote_id IS NULL AND review IS NULL ORDER BY at,rowid").all(uid)
+      .map(r => ({ kind: r.kind, packet: this.codec.open(r.payload) }));
+  }
+  queueDone(key, id) { this.db.prepare('UPDATE queue SET remote_id=?, review=NULL WHERE key=?').run(id, key); }
+  queueReview(key, message) { this.db.prepare('UPDATE queue SET review=? WHERE key=? AND remote_id IS NULL').run(String(message).slice(0, 300), key); }
+  queueList(uid, kind) {
+    return this.db.prepare('SELECT key,at,payload,remote_id,review FROM queue WHERE uid=? AND kind=? ORDER BY at DESC,rowid DESC LIMIT 60').all(uid, kind)
+      .map(r => { const p = this.codec.open(r.payload); delete p.file;
+        return { key: r.key, at: r.at, data: p, status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced', message: r.review || '' }; });
+  }
   complete(key, remoteId) {
     if (!Number.isSafeInteger(remoteId) || remoteId < 1) throw Error('Invalid server receipt.');
     this.db.prepare('UPDATE sales SET remote_id=?, review=NULL WHERE sale_key=? AND remote_id IS NULL').run(remoteId, key);
@@ -135,6 +152,16 @@ class Ledger {
     this.db.prepare("UPDATE sales SET review='Server rejected the catalog or transaction' WHERE sale_key=? AND remote_id IS NULL").run(key);
   }
   close() { this.db.close(); }
+}
+
+async function reconcileQueue(ledger, uid, submit) {
+  for (const { kind, packet } of ledger.queuePending(uid)) {
+    let response;
+    try { response = await submit(kind, packet); } catch { break; }
+    if (response.status === 409 || response.status === 400) { ledger.queueReview(packet.key, response.error || 'The server rejected this entry.'); continue; }
+    if (response.status !== 200 || !Number.isSafeInteger(response.id) || response.id < 1) break;
+    ledger.queueDone(packet.key, response.id);
+  }
 }
 
 async function reconcile(ledger, uid, submit) {
@@ -151,4 +178,4 @@ async function reconcile(ledger, uid, submit) {
   return ledger.summary(uid);
 }
 
-module.exports = { METHODS, Ledger, orderFromCatalog, totals, reconcile };
+module.exports = { reconcileQueue, METHODS, Ledger, orderFromCatalog, totals, reconcile };

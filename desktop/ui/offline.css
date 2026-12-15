@@ -29,3 +29,6 @@ body{margin:0;background:var(--bg,#f6f5ef);color:var(--ink,#152d24);font:15px sy
 .oc-ticket{background:#fff;border:2px solid #e3e3dc;border-radius:14px;padding:12px;display:grid;gap:6px}
 .oc-ticket__h{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;border-bottom:1px solid #e3e3dc;padding-bottom:6px}.oc-ticket__h span{color:#666;font-size:12px}
 .oc-preparing{border-color:#e08a00}.oc-ready{border-color:#1b7a3f}
+.oc-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;max-width:900px;margin-bottom:20px}
+.oc-form input,.oc-form select{width:100%;box-sizing:border-box;padding:10px;font:inherit}
+.oc-qty{width:110px;padding:6px}
