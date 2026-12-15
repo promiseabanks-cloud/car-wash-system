@@ -16,9 +16,9 @@ add_action( 'wp_head', function () {
 		return;
 	}
 	$file = C1904_DIR . 'assets/cafe-invoice.js';
-	$js   = is_readable( $file ) ? file_get_contents( $file ) : '';
-	if ( ! $js || false !== stripos( $js, '</script' ) ) {
+	if ( ! is_readable( $file ) ) {
 		return;
 	}
-	echo '<script>' . $js . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	// External file, not inline: the staff page rewrites its HTML, and inline JS full of tags got mangled.
+	echo '<script src="' . esc_url( C1904_URL . 'assets/cafe-invoice.js' ) . '?v=' . (int) filemtime( $file ) . '" defer></script>';
 }, 30 );
