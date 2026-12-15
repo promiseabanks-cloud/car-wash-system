@@ -45,7 +45,11 @@ async function capture(event, data) {
   if (!Object.keys(clean).length) throw Error('No priced items are available for offline sales.');
   owner(event, counter);
   const issued = Date.now();
-  const catalog = { uid: data.uid, name: remote.name, menu: clean, rates: data.rates,
+  const staff = {};
+  for (const [id, name] of Object.entries(remote.staff && typeof remote.staff === 'object' ? remote.staff : {})) {
+    if (/^[\w-]{1,40}$/.test(id) && typeof name === 'string' && name.length <= 60) staff[id] = name;
+  }
+  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, rates: data.rates,
     issued, expires: Math.min(data.end, issued + 12 * 3600000), form: data.form, photos: {} };
   const photoUrls = Object.entries(data.photos ?? {}).slice(0, 150);
   const cached = cache;
@@ -104,7 +108,7 @@ async function print(order) {
       const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
         ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
       const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
-        '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + '</p><hr>' +
+        '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
         rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
         '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
       await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
@@ -163,9 +167,9 @@ app.whenReady().then(() => {
     if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
   });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
-  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take }) => {
+  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take, waiter }) => {
     owner(event, localUrl); const c = catalogForOffline();
-    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take), quote);
+    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take, typeof waiter === 'string' ? waiter : ''), quote);
   });
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
@@ -184,6 +188,8 @@ app.whenReady().then(() => {
       unsynced: list.filter(o => o.status === 'unsynced').length, review: list.filter(o => o.status === 'review').length };
   });
   ipcMain.handle('counter:orders', event => { owner(event, localUrl); const c = catalogForOffline(); return ledger.recent(c.uid); });
+  ipcMain.handle('counter:kitchen', event => { owner(event, localUrl); return ledger.kitchen(catalogForOffline().uid); });
+  ipcMain.handle('counter:kitchen-set', (event, key, state) => { owner(event, localUrl); ledger.setKitchen(catalogForOffline().uid, String(key), String(state)); });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
   staffSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));

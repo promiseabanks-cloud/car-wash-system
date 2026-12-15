@@ -15,7 +15,7 @@ function totals(items, rates) {
 }
 
 const METHODS = { CASH: 'Cash', POS: 'POS', TRANSFER: 'Transfer' };
-function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH', take = {}) {
+function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH', take = {}, waiter = '') {
   if (!Object.hasOwn(METHODS, method)) throw Error('Choose Cash, POS or Transfer.');
   if (!catalog || now < catalog.issued || now >= catalog.expires) throw Error('Open the online Counter to renew offline access.');
   if (!cart || Array.isArray(cart) || typeof cart !== 'object') throw Error('Choose items first.');
@@ -26,6 +26,8 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
     if (!/^\d+$/.test(id) || !item || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw Error('An item or quantity is unavailable.');
     return { id: Number(id), name: item[0], price: item[1], quantity };
   });
+  const staff = catalog.staff ?? {};
+  if (waiter && !Object.hasOwn(staff, waiter)) throw Error('Choose a waiter from the list.');
   const out = {};
   for (const [id, n] of Object.entries(take && typeof take === 'object' && !Array.isArray(take) ? take : {})) {
     if (n === 0) continue;
@@ -40,7 +42,7 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
     key, method, lines, money, name, by: catalog.name, rates: catalog.rates,
     packet: { key, method, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,
       items: Object.fromEntries(lines.map(i => [i.id, [i.name, i.price]])),
-      take: out, waiter: '', served: '', total: money.total,
+      take: out, waiter: waiter || '', served: waiter ? staff[waiter] : '', total: money.total,
       tax14: catalog.rates.some(Boolean), rates16: catalog.rates },
   };
 }
@@ -53,6 +55,7 @@ class Ledger {
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS catalog (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS kitchen (sale_key TEXT PRIMARY KEY, state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sales (
         intent TEXT PRIMARY KEY, sale_key TEXT UNIQUE NOT NULL, uid INTEGER NOT NULL,
         payload BLOB NOT NULL, request_hash TEXT NOT NULL, remote_id INTEGER, review TEXT
@@ -71,7 +74,7 @@ class Ledger {
   }
   saveSale(intent, uid, order, quoted) {
     if (!/^[a-f\d-]{36}$/i.test(intent)) throw Error('Invalid payment attempt.');
-    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted, order.method, order.packet.take])).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted, order.method, order.packet.take, order.packet.waiter])).digest('hex');
     const prior = this.db.prepare('SELECT uid,payload,request_hash FROM sales WHERE intent=?').get(intent);
     if (prior) {
       if (prior.uid !== uid || prior.request_hash !== hash) throw Error('Payment attempt already used.');
@@ -109,10 +112,20 @@ class Ledger {
     const since = Math.floor((now + 3600000) / 86400000) * 86400000 - 3600000 - (days - 1) * 86400000;
     return this.db.prepare('SELECT payload,remote_id,review FROM sales WHERE uid=? ORDER BY rowid DESC LIMIT 2000').all(uid)
       .map(r => { const o = this.codec.open(r.payload); return { key: o.key, at: o.packet.at, total: o.money.total, by: o.by, name: o.name,
-        method: o.method || 'CASH', items: o.lines.reduce((n, l) => n + l.quantity, 0),
+        method: o.method || 'CASH', waiter: o.packet.served || '', items: o.lines.reduce((n, l) => n + l.quantity, 0),
         lines: o.lines.map(l => ({ name: l.name, qty: l.quantity, out: o.packet.take?.[l.id] || 0 })),
         status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced' }; })
       .filter(o => o.at * 1000 >= since);
+  }
+  kitchen(uid, now = Date.now()) {
+    const states = new Map(this.db.prepare('SELECT sale_key,state FROM kitchen').all().map(r => [r.sale_key, r.state]));
+    return this.recent(uid, 1, now).filter(o => (states.get(o.key) ?? 'NEW') !== 'DONE')
+      .map(o => ({ key: o.key, at: o.at, lines: o.lines, name: o.name, waiter: o.waiter, state: states.get(o.key) ?? 'NEW' })).reverse();
+  }
+  setKitchen(uid, key, state) {
+    if (!['NEW', 'PREPARING', 'READY', 'DONE'].includes(state)) throw Error('Invalid kitchen state.');
+    if (!this.receipt(uid, key)) throw Error('Unknown order.');
+    this.db.prepare('INSERT INTO kitchen VALUES(?,?) ON CONFLICT(sale_key) DO UPDATE SET state=excluded.state').run(key, state);
   }
   complete(key, remoteId) {
     if (!Number.isSafeInteger(remoteId) || remoteId < 1) throw Error('Invalid server receipt.');

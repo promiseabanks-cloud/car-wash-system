@@ -33,6 +33,21 @@ function sanitizeForm(html) {
   }
   form.querySelector('[data-cafe-screen-chip]')?.remove();
   form.querySelector('[name=note]')?.closest('label')?.remove();
+  const pay = form.querySelector('.cafe-pay');
+  if (pay) {
+    const label = document.createElement('label');
+    label.className = 'ui-field'; label.style.display = 'block'; label.style.margin = '12px 0';
+    const caption = document.createElement('span'); caption.textContent = 'Waiter ';
+    const hint = document.createElement('small'); hint.textContent = 'who served this order'; caption.append(hint);
+    const select = document.createElement('select');
+    select.name = 'waiter_id'; select.id = 'waiter'; select.style.cssText = 'width:100%;padding:12px;border-radius:12px;font:inherit';
+    select.append(new Option(Object.keys(catalog.staff ?? {}).length ? 'No waiter' : 'No waiters loaded (open the online Counter once)', ''));
+    for (const [id, name] of Object.entries(catalog.staff ?? {})) select.append(new Option(name, id));
+    select.value = localStorage.getItem('oc-waiter') in (catalog.staff ?? {}) ? localStorage.getItem('oc-waiter') : '';
+    select.onchange = () => localStorage.setItem('oc-waiter', select.value);
+    label.append(caption, select);
+    pay.before(label);
+  }
   for (const control of form.querySelectorAll('[name=payment_method]')) {
     if (!['CASH','POS','TRANSFER'].includes(control.value)) control.closest('label').hidden = control.disabled = true;
   }
@@ -85,7 +100,7 @@ window.C1904UI = { dialog: async data => window.confirm(data.text) };
 window.offlineTake = {};
 window.desktopCommit = async (cart, name, total, method) => {
   try {
-    last = await window.CounterLocal.save({ intent, cart, name, quote: total, method, take: { ...window.offlineTake } });
+    last = await window.CounterLocal.save({ intent, cart, name, quote: total, method, take: { ...window.offlineTake }, waiter: document.getElementById('waiter')?.value ?? '' });
   } catch (error) { state.textContent = error.message; return false; }
   intent = crypto.randomUUID();
   window.offlineTake = {};
@@ -130,11 +145,11 @@ function renderOrders(list, box) {
     return el('tr', { className: o.status === 'unsynced' ? 'oc-warn' : o.status === 'review' ? 'oc-bad' : '' },
       el('td', { textContent: dayKey(o.at).slice(5) + ' ' + hhmm(o.at) }), el('td', { textContent: o.key.slice(-6) }),
       el('td', { textContent: o.lines.map(l => l.qty + '× ' + l.name + (l.out ? ' (' + l.out + ' out)' : '')).join(', ') }),
-      el('td', { textContent: METHOD[o.method] || o.method }), el('td', { className: 'oc-num', textContent: naira(o.total) }),
+      el('td', { textContent: o.waiter || '-' }), el('td', { textContent: METHOD[o.method] || o.method }), el('td', { className: 'oc-num', textContent: naira(o.total) }),
       el('td', { textContent: STATUS[o.status] }), el('td', {}, b));
   });
   box.replaceChildren(el('h2', { textContent: 'Orders (last 14 days)' }),
-    list.length ? el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Time', 'Ref', 'Items', 'Paid by', 'Total', 'Sync', ''].map(t => el('th', { textContent: t })))), el('tbody', {}, ...rows))
+    list.length ? el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Time', 'Ref', 'Items', 'Waiter', 'Paid by', 'Total', 'Sync', ''].map(t => el('th', { textContent: t })))), el('tbody', {}, ...rows))
       : el('p', { textContent: 'No offline sales saved on this PC yet.' }));
 }
 function renderStats(list, box) {
@@ -148,17 +163,40 @@ function renderStats(list, box) {
     el('div', { className: 'oc-tiles' }, tile('Orders today', String(t.length)), tile('Sales today', naira(sum(t))),
       ...Object.entries(METHOD).map(([k, v]) => tile(v + ' today', naira(sum(t.filter(o => o.method === k))))),
       tile('Not synced yet', String(unsynced)), tile('Need review', String(review))),
+    el('h3', { textContent: 'Served by waiter today' }),
+    (() => {
+      const w = {};
+      for (const o of t) { const k = o.waiter || 'No waiter'; (w[k] ||= []).push(o); }
+      const rows = Object.entries(w).map(([k, a]) => el('tr', {}, el('td', { textContent: k }), el('td', { textContent: String(a.length) }), el('td', { className: 'oc-num', textContent: naira(sum(a)) })));
+      return rows.length ? el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Waiter', 'Orders', 'Total'].map(x => el('th', { textContent: x })))), el('tbody', {}, ...rows)) : el('p', { textContent: 'No sales yet today.' });
+    })(),
     el('h3', { textContent: 'Last 14 days' }),
     el('table', { className: 'oc-table' }, el('thead', {}, el('tr', {}, ...['Day', 'Orders', 'Total'].map(x => el('th', { textContent: x })))),
       el('tbody', {}, ...Object.entries(days).sort().reverse().map(([d, a]) => el('tr', {}, el('td', { textContent: d }), el('td', { textContent: String(a.length) }), el('td', { className: 'oc-num', textContent: naira(sum(a)) }))))),
     el('p', { className: 'ui-fine', textContent: 'Only sales rung up on this PC while offline are listed here. Online sales are in the live Counter.' }));
 }
+const NEXT = { NEW: ['PREPARING', 'Start'], PREPARING: ['READY', 'Ready'], READY: ['DONE', 'Collected'] };
+async function renderKitchen(box) {
+  const list = await window.CounterLocal.kitchen();
+  const cards = list.map(o => {
+    const [next, label] = NEXT[o.state];
+    const go = el('button', { type: 'button', className: 'ui-btn', textContent: label });
+    go.onclick = async () => { try { await window.CounterLocal.setKitchen(o.key, next); await renderKitchen(box); } catch (e) { say(e.message, true); } };
+    return el('div', { className: 'oc-ticket oc-' + o.state.toLowerCase() },
+      el('div', { className: 'oc-ticket__h' }, el('b', { textContent: '#' + o.key.slice(-4) }), el('span', { textContent: hhmm(o.at) + ' · ' + o.state }),
+        o.waiter ? el('small', { textContent: 'Waiter ' + o.waiter }) : null),
+      ...o.lines.map(l => el('div', { textContent: l.qty + ' × ' + l.name + (l.out ? ' (' + l.out + ' takeout)' : '') })), go);
+  });
+  box.replaceChildren(el('h2', { textContent: 'Kitchen board (orders rung up on this PC today)' }),
+    cards.length ? el('div', { className: 'oc-tickets' }, ...cards) : el('p', { textContent: 'No open orders.' }));
+}
 async function showView(name) {
   for (const b of document.querySelectorAll('.oc-rail [data-view]')) b.classList.toggle('is-on', b.dataset.view === name);
   document.getElementById('counter').hidden = name !== 'counter';
-  for (const v of ['orders', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
+  for (const v of ['orders', 'kitchen', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
   if (name === 'counter') return;
   try {
+    if (name === 'kitchen') return await renderKitchen(document.getElementById('view-kitchen'));
     const list = await window.CounterLocal.orders();
     (name === 'orders' ? renderOrders : renderStats)(list, document.getElementById('view-' + name));
   } catch (error) { say(error.message, true); }

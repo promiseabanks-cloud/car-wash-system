@@ -22,3 +22,18 @@ test('takeout quantities are validated and stored', () => {
   assert.deepEqual(f(cat, { 5: 2 }, '', now, 'CASH', { 5: 1 }).packet.take, { 5: 1 });
   assert.throws(() => f(cat, { 5: 2 }, '', now, 'CASH', { 5: 3 }));
 });
+test('waiter must be on the cached list and is recorded', () => {
+  const { orderFromCatalog: f } = require('./ledger.cjs'); const now = Date.now();
+  const cat = { uid: 1, name: 'A', menu: { 5: ['Tea', 500] }, staff: { w1: 'Ada' }, rates: [0, 0], issued: now - 1000, expires: now + 1e6 };
+  const o = f(cat, { 5: 1 }, '', now, 'CASH', {}, 'w1');
+  assert.equal(o.packet.waiter, 'w1'); assert.equal(o.packet.served, 'Ada');
+  assert.throws(() => f(cat, { 5: 1 }, '', now, 'CASH', {}, 'nope'));
+});
+test('kitchen board tracks state', () => {
+  const l = new Ledger(':memory:', { seal: v => Buffer.from(JSON.stringify(v)), open: b => JSON.parse(Buffer.from(b).toString()) });
+  const now = Date.now(), cat = { uid: 1, name: 'A', menu: { 5: ['Tea', 500] }, rates: [0, 0], issued: now - 1000, expires: now + 1e6 };
+  const o = orderFromCatalog(cat, { 5: 1 }, '', now);
+  l.saveSale('22222222-2222-2222-2222-222222222222', 1, o, 500);
+  assert.equal(l.kitchen(1, now)[0].state, 'NEW');
+  l.setKitchen(1, o.key, 'DONE'); assert.equal(l.kitchen(1, now).length, 0);
+});
