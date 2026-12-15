@@ -64,6 +64,61 @@ function startMirror(isOnline) {
   }, 1200);
 }
 
+// ---- Incoming orders (website now, Chowdeck when imported): ribbon + list on the online Counter ----
+function startIncoming() {
+  const seenKey = 'cs-seen-orders';
+  let seen = null, orders = [], panel = null;
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const naira = n => '₦' + Number(n || 0).toLocaleString('en-NG');
+  const css = document.createElement('style');
+  css.textContent = '#cs-ribbons{position:fixed;top:0;left:0;right:0;z-index:99998;display:grid;gap:2px;pointer-events:none}'
+    + '.cs-rib{pointer-events:auto;display:flex;gap:12px;align-items:center;padding:10px 16px;background:#105444;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px #0004}'
+    + '.cs-rib.cd{background:#c2410c}.cs-rib b{background:#fff;color:#111;border-radius:999px;padding:2px 10px;font-size:12px;text-transform:uppercase}.cs-rib span{flex:1}'
+    + '.cs-rib button{background:#0003;color:#fff;border:0;border-radius:8px;padding:4px 10px;cursor:pointer}'
+    + '#cs-pill{position:fixed;right:12px;bottom:12px;z-index:99997;background:#111;color:#fff;border:0;border-radius:999px;padding:9px 16px;font:600 13px system-ui,sans-serif;cursor:pointer}'
+    + '#cs-panel{position:fixed;right:12px;bottom:56px;z-index:99997;width:min(420px,92vw);max-height:70vh;overflow:auto;background:#fff;color:#111;border-radius:14px;box-shadow:0 8px 30px #0006;font:14px system-ui,sans-serif}'
+    + '#cs-panel h3{margin:0;padding:14px 16px;border-bottom:1px solid #eee}#cs-panel .row{padding:10px 16px;border-bottom:1px solid #f0f0f0}'
+    + '#cs-panel .tag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;color:#fff;background:#105444;margin-right:6px}#cs-panel .tag.cd{background:#c2410c}';
+  document.head.append(css);
+  const ribbons = document.createElement('div'); ribbons.id = 'cs-ribbons'; document.body.append(ribbons);
+  const pill = document.createElement('button'); pill.id = 'cs-pill'; pill.type = 'button'; pill.hidden = true; document.body.append(pill);
+  function beep() {
+    try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .15; o.start(); o.stop(a.currentTime + .25); setTimeout(() => a.close(), 600); } catch {}
+  }
+  function summary(o) { return o.lines.map(l => l.qty + '× ' + l.name).join(', '); }
+  function ribbon(o) {
+    const r = document.createElement('div'); r.className = 'cs-rib' + (o.source === 'Chowdeck' ? ' cd' : '');
+    r.innerHTML = '<b>' + esc(o.source) + '</b><span>New order' + (o.name ? ' · ' + esc(o.name) : '') + ' · ' + naira(o.total) + ' · ' + esc(summary(o)).slice(0, 90) + '</span><button type="button">Dismiss</button>';
+    r.onclick = e => { if (e.target.tagName === 'BUTTON') r.remove(); else { r.remove(); showPanel(true); } };
+    ribbons.append(r); beep();
+  }
+  function showPanel(open) {
+    panel?.remove(); panel = null;
+    if (!open) return;
+    panel = document.createElement('div'); panel.id = 'cs-panel';
+    panel.innerHTML = '<h3>Online orders (last 12 hours)</h3>' + (orders.length ? orders.map(o => '<div class="row"><span class="tag' + (o.source === 'Chowdeck' ? ' cd' : '') + '">' + esc(o.source) + '</span><b>' + esc(o.name || 'Guest') + '</b> · ' + naira(o.total)
+      + '<br><small>' + esc(o.at.slice(11, 16)) + ' · ' + esc(o.fulfil || '') + ' · ' + esc(o.stage || '') + '</small><br>' + esc(summary(o)) + '</div>').join('') : '<div class="row">No online orders yet.</div>');
+    document.body.append(panel);
+  }
+  pill.onclick = () => showPanel(!panel);
+  async function poll() {
+    try {
+      const res = await fetch('/?oc19i=1', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.ok) return;
+      orders = data.orders;
+      const ids = orders.map(o => o.id);
+      if (seen === null) { try { seen = new Set(JSON.parse(localStorage.getItem(seenKey) ?? 'null') ?? ids); } catch { seen = new Set(ids); } }
+      for (const o of [...orders].reverse()) if (!seen.has(o.id)) { seen.add(o.id); ribbon(o); }
+      localStorage.setItem(seenKey, JSON.stringify([...seen].slice(-200)));
+      pill.hidden = false; pill.textContent = 'Online orders (' + orders.length + ')';
+      if (panel) showPanel(true);
+    } catch {}
+  }
+  void poll(); setInterval(poll, 20000);
+}
+
 const online = 'https://admin.1904solutions.com/?tab=cafe';
 if (location.origin === new URL(online).origin) {
   // On the "Customer screen" setup page, "Second monitor" opens the desktop customer screen instead of a web window.
@@ -91,7 +146,7 @@ if (location.origin === new URL(online).origin) {
   }, { once: true });
 }
 if (location.href === online) {
-  window.addEventListener('DOMContentLoaded', () => startMirror(true), { once: true });
+  window.addEventListener('DOMContentLoaded', () => { startMirror(true); startIncoming(); }, { once: true });
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(async () => {
       try {
