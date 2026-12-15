@@ -62,19 +62,6 @@ function startMirror(isOnline) {
       }
     } catch {}
   }, 1200);
-  // Quick "Second screen" button beside the "Customer screen" chip on the web Counter.
-  const addQuick = () => {
-    const chip = document.querySelector('[data-cafe-screen-chip]');
-    if (!chip || chip.parentNode.querySelector('[data-desktop-second]')) return;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'cafe-link'; b.dataset.desktopSecond = '';
-    b.style.cssText = 'cursor:pointer;margin-left:6px;font:inherit';
-    b.textContent = 'Second screen';
-    b.onclick = () => { void ipcRenderer.invoke('screen:toggle'); };
-    chip.after(b);
-  };
-  new MutationObserver(addQuick).observe(document.documentElement, { childList: true, subtree: true });
-  addQuick();
 }
 
 const online = 'https://admin.1904solutions.com/?tab=cafe';

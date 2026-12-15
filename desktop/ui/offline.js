@@ -34,8 +34,8 @@ function sanitizeForm(html) {
   const chip = form.querySelector('[data-cafe-screen-chip]');
   if (chip) {
     const quick = document.createElement('button');
-    quick.type = 'button'; quick.className = 'cafe-link'; quick.id = 'quick-second'; quick.style.cssText = 'cursor:pointer;font:inherit';
-    quick.textContent = 'Second screen';
+    quick.type = 'button'; quick.className = chip.className; quick.id = 'quick-second'; quick.style.cssText = 'cursor:pointer;font:inherit';
+    quick.innerHTML = chip.innerHTML.replace('not linked', 'second monitor');
     chip.replaceWith(quick);
   }
   form.querySelector('[name=note]')?.closest('label')?.remove();
@@ -125,7 +125,6 @@ window.desktopCommit = async (cart, name, total, method) => {
 retryPrint.onclick = printReceipt;
 document.getElementById('update').onclick = () => window.CounterLocal.checkUpdate().catch(e => say(clean(e), true));
 const openSecond = () => window.CounterLocal.secondScreen().then(r => say(r === 'second' ? 'Customer screen opened on the second display.' : r === 'single' ? 'No second display found. Opened in a window: drag it to the other screen.' : 'Customer screen closed.', false)).catch(e => say(clean(e), true));
-document.getElementById('second').onclick = openSecond;
 mount.addEventListener('click', e => { if (e.target.closest('#quick-second')) openSecond(); });
 document.getElementById('online').onclick = () => window.CounterLocal.online();
 window.CounterLocal.catalog().then(data => {
