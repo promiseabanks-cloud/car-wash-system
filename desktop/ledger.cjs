@@ -37,7 +37,7 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
   const money = totals(lines, catalog.rates);
   if (!Number.isSafeInteger(money.total) || money.total <= 0) throw Error('Invalid total.');
   const key = 'Q' + randomUUID().replaceAll('-', '');
-  const name = String(guest ?? '').trim().slice(0, 28);
+  const name = String(guest ?? '').trim().slice(0, 40);
   return {
     key, method, lines, money, name, by: catalog.name, rates: catalog.rates,
     packet: { key, method, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,

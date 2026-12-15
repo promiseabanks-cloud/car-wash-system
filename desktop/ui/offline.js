@@ -330,7 +330,7 @@ window.CounterLocal.onConnection(up => {
     newBtn.disabled = !hasItems(live);
     newBtn.onclick = () => { parked.push({ id: crypto.randomUUID(), ...live, at: Date.now() }); save(); load({ cart: {}, name: '', take: {} }); draw(); };
     const tabs = parked.map((o, i) => {
-      const b = el('button', { type: 'button', className: 'ui-btn ui-btn--sm ui-btn--ghost', textContent: 'Order ' + (i + 1) + (o.name ? ' · ' + o.name : '') + ' · ' + naira(total(o)) });
+      const b = el('button', { type: 'button', className: 'ui-btn ui-btn--sm ui-btn--ghost', textContent: (o.name || 'Order ' + (i + 1)) + ' · ' + naira(total(o)) });
       b.onclick = () => {
         const mine = current();
         parked = parked.filter(p => p.id !== o.id);
@@ -340,7 +340,7 @@ window.CounterLocal.onConnection(up => {
       return b;
     });
     bar.hidden = !parked.length && !hasItems(live);
-    bar.replaceChildren(el('b', { textContent: 'Open orders: ' }), el('span', { className: 'oc-cur', textContent: hasItems(live) ? 'Current ' + naira(total(live)) : 'Current (empty)' }), newBtn, ...tabs);
+    bar.replaceChildren(el('b', { textContent: 'Open orders: ' }), el('span', { className: 'oc-cur', textContent: hasItems(live) ? (live.name || 'Current') + ' · ' + naira(total(live)) : (live.name || 'Current') + ' (empty)' }), newBtn, ...tabs);
   }
   window.parkedChanged = draw;
   // Keep the bar live while the cashier adds items, and restore parked orders after a restart.
