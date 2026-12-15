@@ -8,7 +8,7 @@ on:
       - '.github/workflows/1904-desktop-selfsigned.yml'
       - 'desktop/**'
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --no-audit --no-fund
+      - name: Version from run number
+        run: npm version 0.2.${{ github.run_number }} --no-git-tag-version
       - run: npm test
       - run: npm run dist -- --publish never
         env:
@@ -37,6 +39,16 @@ jobs:
           Set-AuthenticodeSignature -FilePath $target -Certificate $cert -HashAlgorithm SHA256 | Format-List Status,StatusMessage
           (Get-AuthenticodeSignature $target).SignerCertificate.Thumbprint
           (Get-FileHash $target -Algorithm SHA256).Hash | Out-File signed\SHA256.txt
+      - name: Publish release for the in-app updater
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = Get-ChildItem signed\*.exe | Select-Object -First 1
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          $tag = "desktop-v0.2.${{ github.run_number }}"
+          "sha256: $sha" | Out-File notes.txt -Encoding ascii
+          gh release create $tag $exe.FullName signed\1904-internal-signing.cer --repo ${{ github.repository }} --target ${{ github.sha }} --title "1904 Desktop 0.2.${{ github.run_number }}" --notes-file notes.txt --latest=false
       - uses: actions/upload-artifact@v4
         with:
           name: 1904-desktop-selfsigned

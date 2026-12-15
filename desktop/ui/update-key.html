@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<title>Set update key</title>
+<style>body{font:14px system-ui;margin:20px;color:#152d24}input{width:100%;box-sizing:border-box;padding:10px;margin:10px 0;font:inherit}button{padding:10px 18px;font:inherit;background:#000;color:#fff;border:0;border-radius:8px;cursor:pointer}p{margin:6px 0}small{color:#555}#err{color:#9b1c1c}</style></head>
+<body><h3>Update key</h3>
+<p>Paste the read-only GitHub key once. It is stored with Windows credential protection on this PC.</p>
+<input id="key" type="password" autocomplete="off" placeholder="github_pat_..." aria-label="Update key">
+<p id="err" role="alert"></p><button id="save" type="button">Save and check for updates</button>
+<script src="update-key.js"></script></body></html>

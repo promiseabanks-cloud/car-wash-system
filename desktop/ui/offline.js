@@ -117,6 +117,7 @@ window.desktopCommit = async (cart, name, total, method) => {
 };
 
 retryPrint.onclick = printReceipt;
+document.getElementById('update').onclick = () => window.CounterLocal.checkUpdate().catch(e => say(clean(e), true));
 document.getElementById('online').onclick = () => window.CounterLocal.online();
 window.CounterLocal.catalog().then(data => {
   catalog = data;

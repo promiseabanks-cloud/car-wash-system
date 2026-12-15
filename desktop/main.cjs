@@ -1,6 +1,11 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net } = require('electron');
 const path = require('node:path');
-const { readFileSync, writeFileSync, appendFileSync } = require('node:fs');
+const { readFileSync, writeFileSync, appendFileSync, createWriteStream, unlinkSync } = require('node:fs');
+const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { METHODS, Ledger, orderFromCatalog, reconcile, reconcileQueue } = require('./ledger.cjs');
 
@@ -111,6 +116,83 @@ function esc(value) {
 const printerFile = () => path.join(app.getPath('userData'), 'printer.json');
 function loadPrinter() { try { printer = JSON.parse(readFileSync(printerFile(), 'utf8')).name || ''; } catch { printer = ''; } }
 function savePrinter(name) { printer = name; try { writeFileSync(printerFile(), JSON.stringify({ name })); } catch {} }
+
+// ---- In-app update: pulls the newest build from this repository's GitHub Releases ----
+// The repository is private, so the app uses a read-only key the owner pastes once into "Set update key".
+// The key is kept with Windows credential protection, never in the app files or in chat.
+const updateRepo = 'promiseabanks-cloud/car-wash-system';
+const keyFile = () => path.join(app.getPath('userData'), 'update-key.bin');
+function loadKey() { try { return safeStorage.decryptString(readFileSync(keyFile())); } catch { return ''; } }
+function newer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function ghFetch(url, accept = 'application/vnd.github+json') {
+  return net.fetch(url, { headers: { Authorization: 'Bearer ' + loadKey(), 'User-Agent': '1904-Desktop', Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(30000) });
+}
+async function latestRelease() {
+  const r = await ghFetch('https://api.github.com/repos/' + updateRepo + '/releases?per_page=20');
+  if ([401, 403, 404].includes(r.status)) throw Error('GitHub did not accept the update key. Use Counter, then Set update key, and paste a new read-only key.');
+  if (!r.ok) throw Error('Could not reach the update service (' + r.status + ').');
+  let best = null;
+  for (const rel of await r.json()) {
+    const m = /^desktop-v(\d+\.\d+\.\d+)$/.exec(rel.tag_name ?? '');
+    if (m && !rel.draft && (!best || newer(m[1], best.version))) best = { version: m[1], rel };
+  }
+  return best;
+}
+async function downloadInstaller(best) {
+  const asset = best.rel.assets?.find(a => /^1904.Desktop.Setup.*\.exe$/i.test(a.name));
+  const sha = /sha256:\s*([a-f0-9]{64})/i.exec(best.rel.body ?? '')?.[1];
+  if (!asset || !sha) throw Error('That release has no installer or checksum.');
+  const r = await net.fetch(asset.url, { headers: { Authorization: 'Bearer ' + loadKey(), 'User-Agent': '1904-Desktop', Accept: 'application/octet-stream' } });
+  if (!r.ok || !r.body) throw Error('The download failed (' + r.status + ').');
+  const file = path.join(os.tmpdir(), '1904-Desktop-Setup-' + best.version + '.exe');
+  const hash = createHash('sha256');
+  let got = 0;
+  const total = Number(r.headers.get('content-length')) || asset.size || 0;
+  const src = Readable.fromWeb(r.body);
+  src.on('data', chunk => { hash.update(chunk); got += chunk.length; if (total) window?.setProgressBar(Math.min(1, got / total)); });
+  try {
+    await pipeline(src, createWriteStream(file));
+    if (hash.digest('hex') !== sha.toLowerCase()) throw Error('The download did not match its checksum, so it was not installed.');
+  } catch (error) { try { unlinkSync(file); } catch {} throw error; } finally { window?.setProgressBar(-1); }
+  return file;
+}
+let updating = false;
+async function checkForUpdates(silent) {
+  if (updating) return;
+  updating = true;
+  try {
+    if (!loadKey()) {
+      if (!silent) { await dialog.showMessageBox(window, { type: 'info', message: 'Set the update key first', detail: 'Choose Counter, then Set update key, and paste the read-only key once. After that, Check for updates installs new versions for you.' }); openKeyWindow(); }
+      return;
+    }
+    const best = await latestRelease();
+    if (!best || !newer(best.version, app.getVersion())) {
+      if (!silent) await dialog.showMessageBox(window, { type: 'info', message: 'You are up to date', detail: 'Version ' + app.getVersion() });
+      return;
+    }
+    const { response } = await dialog.showMessageBox(window, { type: 'question', buttons: ['Update now', 'Later'], defaultId: 0, cancelId: 1,
+      message: 'Version ' + best.version + ' is available', detail: 'You have ' + app.getVersion() + '. The app will close, update itself and reopen. Sales saved on this PC stay safe and sync as usual.' });
+    if (response !== 0) return;
+    window.setTitle('1904 Desktop - downloading update…');
+    const file = await downloadInstaller(best);
+    spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    app.quit();
+  } catch (error) {
+    if (!silent) dialog.showErrorBox('Update', error.message);
+  } finally { updating = false; window?.setTitle('1904 Desktop'); }
+}
+let keyWindow;
+function openKeyWindow() {
+  if (keyWindow && !keyWindow.isDestroyed()) return keyWindow.focus();
+  keyWindow = new BrowserWindow({ width: 520, height: 330, parent: window, modal: true, title: 'Set update key', autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'update-key-preload.cjs') } });
+  void keyWindow.loadFile(path.join(__dirname, 'ui', 'update-key.html'));
+}
+
 async function pickPrinter() {
   const all = await window.webContents.getPrintersAsync();
   const chosen = printer && all.find(p => p.name === printer)?.name;
@@ -250,6 +332,15 @@ app.whenReady().then(() => {
     throw Error('Unknown entry.');
   });
   ipcMain.handle('counter:queue-list', (event, kind) => { owner(event, localUrl); return ledger.queueList(catalogForOffline().uid, kind === 'stock' ? 'stock' : 'expense'); });
+  ipcMain.handle('counter:check-update', event => { owner(event, localUrl); void checkForUpdates(false); });
+  ipcMain.handle('update:save-key', async (event, key) => {
+    if (!keyWindow || event.sender !== keyWindow.webContents) throw Error('Not allowed.');
+    if (typeof key !== 'string' || !/^[\w-]{20,255}$/.test(key.trim())) throw Error('That does not look like a GitHub key.');
+    if (!safeStorage.isEncryptionAvailable()) throw Error('Windows credential protection is unavailable.');
+    writeFileSync(keyFile(), safeStorage.encryptString(key.trim()));
+    keyWindow.close();
+    void checkForUpdates(false);
+  });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
   staffSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
@@ -275,6 +366,8 @@ app.whenReady().then(() => {
     { label: 'Load timing', click: () => dialog.showMessageBox(window, { title: '1904 Desktop load timing',
       message: timing ? `Time to first response: ${Math.round(timing.server)} ms · Page ready: ${Math.round(timing.ready)} ms` : 'Open a 1904 screen online to measure load time.',
       detail: 'The first number includes the network and server. Page ready also includes browser rendering and scripts.' }) },
+    { label: 'Check for updates', click: () => { void checkForUpdates(false); } },
+    { label: 'Set update key', click: () => openKeyWindow() },
     { label: 'Online Counter', click: () => window.loadURL(counter) },
     { label: 'Open offline cash Counter', click: () => window.loadFile(local) },
     { label: 'Sync pending cash sales', click: () => window.loadURL(counter) },
@@ -287,6 +380,7 @@ app.whenReady().then(() => {
   ] }]));
   void window.loadURL(counter);
   setInterval(() => { void watchConnection(); }, 10000).unref();
+  setTimeout(() => { void checkForUpdates(true); }, 10000).unref();
   const timer = setInterval(() => { void sync(); }, 30000);
   timer.unref();
 }).catch(error => { dialog.showErrorBox('1904 Desktop', error.message); app.quit(); });

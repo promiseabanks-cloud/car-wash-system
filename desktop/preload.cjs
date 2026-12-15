@@ -51,6 +51,7 @@ if (location.href === online) {
     online: () => ipcRenderer.invoke('counter:online'),
     printers: () => ipcRenderer.invoke('counter:printers'),
     setPrinter: name => ipcRenderer.invoke('counter:set-printer', name),
+    checkUpdate: () => ipcRenderer.invoke('counter:check-update'),
     printInvoice: data => ipcRenderer.invoke('counter:print-invoice', data),
     extras: () => ipcRenderer.invoke('counter:extras'),
     queueAdd: (kind, payload) => ipcRenderer.invoke('counter:queue-add', kind, payload),
