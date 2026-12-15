@@ -118,10 +118,10 @@ async function print(order) {
   }
 }
 // An online page that loses the internet leaves every click waiting on the network, so the
-// window looks frozen. Probe the site and move to the local Counter as soon as it is unreachable.
+// window looks frozen. Probe a static file (never PHP, so it puts no load on the database)  and move to the local Counter as soon as it is unreachable.
 async function probe() {
   try {
-    await net.fetch(origin + '/?ping=1', { method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+    await net.fetch(origin + '/wp-includes/images/blank.gif', { method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
     return true;
   } catch { return false; }
 }
@@ -219,7 +219,7 @@ app.whenReady().then(() => {
     { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },
   ] }]));
   void window.loadURL(counter);
-  setInterval(() => { void watchConnection(); }, 5000).unref();
+  setInterval(() => { void watchConnection(); }, 10000).unref();
   const timer = setInterval(() => { void sync(); }, 30000);
   timer.unref();
 }).catch(error => { dialog.showErrorBox('1904 Desktop', error.message); app.quit(); });
