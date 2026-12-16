@@ -75,6 +75,9 @@ function c1904_hub_groups() {
 		$keys  = function_exists( 'c1904_cd_key' ) && '' !== c1904_cd_key() && '' !== c1904_cd_ref();
 		$pay[] = array( 'Chowdeck', 'Key, webhook, pastry stock', $l( 'cafe_pay', array( 'view' => 'chowdeck' ) ), 'bolt', $chip( $keys, 'Connected', 'Not set up' ) );
 	}
+	if ( function_exists( 'c1904_cds_can_view' ) && c1904_cds_can_view() ) {
+		$pay[] = array( 'Chowdeck sales', 'Orders, gross, 20% cut, net received', $l( 'cafe_pay', array( 'view' => 'chowdeck_sales' ) ), 'bolt', '' );
+	}
 	if ( $pay ) {
 		$g['Payments and sales channels'] = $pay;
 	}

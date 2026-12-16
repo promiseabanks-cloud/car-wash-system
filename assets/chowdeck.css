@@ -16,3 +16,30 @@
 .cd-ev em{font-style:normal;color:var(--muted);margin-right:6px}
 .cd-ev--error summary,.cd-ev--rejected summary{color:#A12828}
 .cd-ev pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--soft);padding:10px;border-radius:10px;max-height:240px;overflow:auto}
+
+.cds-range{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.cds-range a{padding:8px 14px;border-radius:999px;background:var(--soft);color:var(--ink);font-weight:700;font-size:13.5px;text-decoration:none}
+.cds-range a.is-on{background:var(--ink);color:var(--card)}
+.cds-custom{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.cds-custom input{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.cds-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.cds-tile{padding:14px;border-radius:16px;background:var(--soft);display:grid;gap:4px}
+.cds-tile span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.cds-tile b{font-size:24px}
+.cds-tile small{color:var(--muted);font-size:12.5px}
+.cds-note{border-color:#E8D49A;background:#FFF8E1;margin:10px 0}
+.cds-chart{width:100%;height:auto;display:block}
+.cds-chart text{font-size:11px;fill:var(--muted)}
+.cds-g{fill:#B9C4D6;background:#B9C4D6}
+.cds-n{fill:var(--ink)}
+.cds-legend{display:flex;gap:14px;align-items:center;font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.cds-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.cds-legend i.cds-n{background:var(--ink)}
+.cds-list{display:grid;gap:8px}
+.cds-row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.cds-row summary{display:flex;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}
+.cds-row summary small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
+.cds-amt{text-align:right;font-weight:700}
+.cds-st-rejected{opacity:.6}
+.cds-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:8px}
+.cds-edit select,.cds-edit input{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}

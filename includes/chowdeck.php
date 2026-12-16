@@ -231,6 +231,7 @@ function c1904_cd_webhook( WP_REST_Request $r ) {
 	$e   = json_decode( $body, true );
 	$cat = is_array( $e ) ? sanitize_text_field( (string) ( $e['category'] ?? '' ) ) : '';
 	c1904_cd_log( 'event', ( $cat ? $cat : 'Unknown event' ) . ' received', $body );
+	do_action( 'c1904_cd_event', is_array( $e ) ? $e : array(), $body ); // Sales ledger (chowdeck-sales.php).
 	return new WP_REST_Response( array( 'ok' => true ), 200 );
 }
 
@@ -367,7 +368,7 @@ function c1904_cd_dashboard() {
 	$track  = c1904_ps_items();
 	$batchable = function_exists( 'k1904_pastries' ) ? array_keys( k1904_pastries() ) : null;
 	$pastry    = array_filter( c1904_cafe_items(), fn( $i ) => 9 === (int) $i->category_id && (int) $i->active );
-	echo '<div class="cd-dash"><div class="cx-top"><div><span class="cx-eyebrow">Cafe sales channels</span><h2>Chowdeck</h2></div><span class="cd-pill ' . ( $keyok ? 'is-on' : '' ) . '">' . ( $keyok ? 'Keys saved' : 'Not set up' ) . '</span></div>'; // phpcs:ignore
+	echo '<div class="cd-dash"><div class="cx-top"><div><span class="cx-eyebrow">Cafe sales channels</span><h2>Chowdeck</h2><a href="' . esc_url( c1904_staff_link( 'cafe_pay', array( 'view' => 'chowdeck_sales' ) ) ) . '">Open the sales dashboard</a></div><span class="cd-pill ' . ( $keyok ? 'is-on' : '' ) . '">' . ( $keyok ? 'Keys saved' : 'Not set up' ) . '</span></div>'; // phpcs:ignore
 
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>1. Connect</h3></div><div class="ui-card">' . c1904_cd_form_open( 'save' ); // phpcs:ignore
 	echo '<p class="ui-fine">Find these in the Chowdeck dashboard under Developers. They are saved privately on the server and never shown again. Leave a box empty to keep what is saved.</p>';

@@ -233,6 +233,10 @@ function c1904_staff_screen_cafe_pay() {
 		c1904_cd_dashboard(); // Chowdeck link (chowdeck.php).
 		return;
 	}
+	if ( 'chowdeck_sales' === ( $_GET['view'] ?? '' ) && function_exists( 'c1904_cds_dashboard' ) ) { // phpcs:ignore
+		c1904_cds_dashboard(); // Chowdeck sales (chowdeck-sales.php).
+		return;
+	}
 	if ( 'gokada' === ( $_GET['view'] ?? '' ) && function_exists( 'c1904_gk_dashboard' ) ) { // phpcs:ignore
 		c1904_gk_dashboard(); // Gokada delivery dashboard (cafe-gokada-dash.php).
 		return;
