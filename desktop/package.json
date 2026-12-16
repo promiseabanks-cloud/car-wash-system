@@ -1,0 +1,33 @@
+{
+  "name": "1904-desktop",
+  "version": "0.1.1",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis",
+    "prepare": "node prepare.mjs",
+    "smoke": "electron smoke.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.1904solutions.desktop",
+    "productName": "1904 Desktop",
+    "files": [
+      "*.cjs",
+      "ui/**/*",
+      "!smoke.cjs"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false
+    }
+  }
+}

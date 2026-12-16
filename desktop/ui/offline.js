@@ -1,0 +1,89 @@
+const mount = document.getElementById('counter');
+const state = document.getElementById('state');
+const retryPrint = document.getElementById('print');
+let catalog, intent = crypto.randomUUID(), last;
+
+function sanitizeForm(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const form = doc.querySelector('form[data-cafe]');
+  if (!form) throw Error('The offline Counter template is unavailable.');
+  const tags = new Set(['form','input','span','div','p','a','b','strong','small','label','button','section','h3','em','svg','path','circle','line','rect','polyline']);
+  const attributes = new Set(['id','class','hidden','role','type','name','placeholder','value','inputmode','min','max','step','maxlength','checked','disabled','required','autocomplete','viewbox','d','fill','stroke','stroke-width','x','y','width','height','cx','cy','r','points','x1','x2','y1','y2']);
+  for (const node of [form, ...form.querySelectorAll('*')]) {
+    if (!tags.has(node.localName)) { node.remove(); continue; }
+    for (const { name } of [...node.attributes]) {
+      if (!(attributes.has(name.toLowerCase()) || name.startsWith('aria-') || name.startsWith('data-'))) node.removeAttribute(name);
+    }
+  }
+  for (const tile of form.querySelectorAll('[data-cafe-item]')) {
+    const id = tile.dataset.cafeItem;
+    const item = catalog.menu[id];
+    if (!item) { tile.disabled = true; continue; }
+    tile.dataset.name = item[0];
+    tile.dataset.price = String(item[1]);
+    const price = tile.querySelector('.cafe-tile__price');
+    if (price) price.textContent = '₦' + item[1].toLocaleString('en-NG');
+    const data = catalog.photos[id]?.data;
+    const thumbnail = tile.querySelector('.cafe-thumb');
+    if (thumbnail && /^data:image\/(webp|png|jpeg);base64,/.test(data ?? '')) {
+      const image = document.createElement('img');
+      image.alt = ''; image.src = data;
+      thumbnail.replaceChildren(image);
+    }
+  }
+  form.querySelector('[data-cafe-screen-chip]')?.remove();
+  form.querySelector('[name=note]')?.closest('label')?.remove();
+  for (const control of form.querySelectorAll('[name=payment_method]')) {
+    if (control.value !== 'CASH') control.closest('label').hidden = control.disabled = true;
+  }
+  const status = form.querySelector('.cafe-mine');
+  if (status) status.textContent = catalog.name + ' · Offline cash sales';
+  return document.importNode(form, true);
+}
+
+function quote(cart) {
+  let subtotal = 0, base = 0;
+  for (const [id, quantity] of Object.entries(cart)) {
+    const [name, price] = catalog.menu[id];
+    subtotal += price * quantity;
+    if (![12,64].includes(Number(id)) && !/^\s*bottled\s+water\b/i.test(name)) base += price * quantity;
+  }
+  return subtotal + Math.round(catalog.rates.reduce((m,r) => m + Math.round(base * r / 10), 0) / 100);
+}
+
+async function printReceipt() {
+  if (!last) return;
+  retryPrint.disabled = true;
+  try {
+    await window.CounterLocal.print(last.key);
+    state.textContent = 'Sale saved on this PC. Both copies sent to Windows printing.';
+  } catch (error) { state.textContent = 'Sale saved. Printer: ' + error.message; }
+  finally { retryPrint.disabled = false; }
+}
+
+window.desktopTotal = quote;
+window.C1904UI = { dialog: async data => window.confirm(data.text) };
+window.desktopCommit = async (cart, name, total) => {
+  try {
+    last = await window.CounterLocal.save({ intent, cart, name, quote: total });
+  } catch (error) { state.textContent = error.message; return false; }
+  intent = crypto.randomUUID();
+  retryPrint.hidden = false;
+  state.textContent = 'Sale saved on this PC. Waiting to sync.';
+  await printReceipt();
+  return true;
+};
+
+retryPrint.onclick = printReceipt;
+document.getElementById('online').onclick = () => window.CounterLocal.online();
+window.CounterLocal.catalog().then(data => {
+  catalog = data;
+  last = data.last;
+  retryPrint.hidden = !last;
+  mount.append(sanitizeForm(data.form));
+  const script = document.createElement('script');
+  script.src = 'generated/counter.js';
+  script.onerror = () => { state.textContent = 'Counter assets missing. Rebuild the app from 1904 Core.'; };
+  document.body.append(script);
+  state.textContent = 'Offline · Cash only · ' + data.pending + ' pending' + (data.review ? ' · ' + data.review + ' need review' : '');
+}).catch(error => { state.textContent = error.message; });

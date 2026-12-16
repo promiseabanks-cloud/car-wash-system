@@ -1,0 +1,183 @@
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session } = require('electron');
+const path = require('node:path');
+const { readFileSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
+
+const origin = 'https://admin.1904solutions.com';
+const counter = origin + '/?tab=cafe';
+const local = path.join(__dirname, 'ui', 'counter.html');
+const localUrl = pathToFileURL(local).href;
+const printUrl = pathToFileURL(path.join(__dirname, 'ui', 'receipt.html')).href;
+const partition = 'persist:1904-counter';
+let window, ledger, authorization, syncJob, printer = '', timing, cache, photoJob;
+const desktopCSS = readFileSync(path.join(__dirname, 'ui', 'desktop.css'), 'utf8');
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => window?.focus());
+
+function owner(event, expected) {
+  if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== expected) throw Error('This action is restricted to the Counter.');
+}
+function money(n) { return '₦' + n.toLocaleString('en-NG', { maximumFractionDigits: 2 }); }
+
+async function request(mode, nonce, packet) {
+  const response = await session.fromPartition(partition).fetch(origin + '/?oc19=' + mode, {
+    method: 'POST', credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(12000),
+    headers: { 'X-OC19': nonce, 'Content-Type': 'application/json' }, body: JSON.stringify(packet ?? {}),
+  });
+  return { status: response.status, ...(response.ok ? await response.json() : {}) };
+}
+
+async function capture(event, data) {
+  owner(event, counter);
+  if (!data || !Number.isSafeInteger(data.uid) || data.uid < 1 || !Number.isSafeInteger(data.end) ||
+      data.end <= Date.now() || !/^[a-z0-9]{8,20}$/i.test(data.nonce) ||
+      !Array.isArray(data.rates) || data.rates.length !== 2 || ![0,75].includes(data.rates[0]) || ![0,50].includes(data.rates[1]) ||
+      typeof data.form !== 'string' || data.form.length > 600000) throw Error('Open the staff Counter to set up offline mode.');
+  const remote = await request('load', data.nonce);
+  if (remote.status !== 200 || !remote.menu || typeof remote.name !== 'string') throw Error('Sign in to the online Counter.');
+  const clean = {};
+  for (const [id, item] of Object.entries(remote.menu)) {
+    if (/^[1-9]\d*$/.test(id) && Array.isArray(item) && typeof item[0] === 'string' &&
+        Number.isSafeInteger(item[1]) && item[1] > 0) clean[id] = item.slice(0, 2);
+  }
+  if (!Object.keys(clean).length) throw Error('No priced items are available for offline sales.');
+  owner(event, counter);
+  const issued = Date.now();
+  const catalog = { uid: data.uid, name: remote.name, menu: clean, rates: data.rates,
+    issued, expires: Math.min(data.end, issued + 12 * 3600000), form: data.form, photos: {} };
+  const photoUrls = Object.entries(data.photos ?? {}).slice(0, 150);
+  const cached = cache;
+  if (cached?.uid === data.uid) catalog.photos = cached.photos ?? {};
+  cache = catalog;
+  ledger.saveCatalog(catalog);
+  authorization = { uid: data.uid, nonce: data.nonce, expires: data.end };
+  void sync();
+  if (!photoJob) {
+    photoJob = hydratePhotos(catalog, photoUrls).finally(() => { photoJob = null; });
+  }
+  return { saved: true, expires: catalog.expires };
+}
+
+async function hydratePhotos(catalog, photoUrls) {
+  const missing = photoUrls.filter(([id,url]) => catalog.menu[id] && catalog.photos[id]?.url !== url);
+  const download = async ([id, url]) => {
+    const src = new URL(url);
+    if (src.origin !== 'https://1904solutions.com' || !src.pathname.startsWith('/wp-content/uploads/')) return;
+    const r = await fetch(src, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+    const type = r.headers.get('content-type');
+    if (!r.ok || !['image/webp', 'image/png', 'image/jpeg'].includes(type)) return;
+    const body = Buffer.from(await r.arrayBuffer());
+    if (body.length <= 3000000) catalog.photos[id] = { url, data: 'data:' + type + ';base64,' + body.toString('base64') };
+  };
+  for (let offset = 0; offset < missing.length && cache === catalog; offset += 3) {
+    await Promise.allSettled(missing.slice(offset, offset + 3).map(download));
+  }
+  if (cache === catalog && missing.length) ledger.saveCatalog(catalog);
+}
+
+async function sync() {
+  if (syncJob || !authorization || authorization.expires <= Date.now()) return;
+  const a = authorization;
+  syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 });
+  try { return await syncJob; } finally { syncJob = null; }
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+async function print(order) {
+  const deviceName = printer || (await window.webContents.getPrintersAsync()).find(p => /xp[- ]?80|xprinter/i.test(p.name))?.name;
+  if (!deviceName) throw Error('Select a receipt printer in the Windows app menu.');
+  for (const label of ['Customer copy', 'Cashier copy']) {
+    const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    try {
+      await printing.loadURL(printUrl);
+      const date = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(order.packet.at * 1000);
+      const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
+      const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name, money(x.price * x.quantity)]),
+        ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
+      const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
+        '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + '</p><hr>' +
+        rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
+        '<hr><b>Cash · ' + money(order.money.total) + '</b>';
+      await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
+      await new Promise((resolve, reject) => printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
+        (ok, reason) => ok ? resolve() : reject(Error(reason || 'Windows could not queue this copy.'))));
+    } finally { if (!printing.isDestroyed()) printing.close(); }
+  }
+}
+function catalogForOffline() {
+  const c = cache;
+  if (!c || Date.now() < c.issued || Date.now() >= c.expires) throw Error('Open the online Counter to renew offline access.');
+  return c;
+}
+app.whenReady().then(() => {
+  if (!safeStorage.isEncryptionAvailable()) throw Error('Windows credential protection is unavailable.');
+  ledger = new Ledger(path.join(app.getPath('userData'), 'counter.sqlite'), {
+    seal: value => safeStorage.encryptString(JSON.stringify(value)),
+    open: value => JSON.parse(safeStorage.decryptString(Buffer.from(value))),
+  });
+  cache = ledger.catalog();
+  ipcMain.handle('counter:capture', capture);
+  ipcMain.handle('counter:refresh-needed', (event, uid, nonce) => {
+    owner(event, counter);
+    return !authorization || authorization.uid !== uid || authorization.nonce !== nonce ||
+      cache?.uid !== uid || Date.now() - cache.issued > 10 * 60 * 1000;
+  });
+  ipcMain.on('counter:timing', (event, entry) => {
+    if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame ||
+        !event.senderFrame.url.startsWith(origin + '/')) return;
+    if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
+  });
+  ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
+  ipcMain.handle('counter:save', (event, { intent, cart, name, quote }) => {
+    owner(event, localUrl); const c = catalogForOffline();
+    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name), quote);
+  });
+  ipcMain.handle('counter:print', async (event, key) => {
+    owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
+    if (!order) throw Error('Receipt unavailable.');
+    await print(order);
+  });
+  ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
+  const staffSession = session.fromPartition(partition);
+  staffSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
+  staffSession.setPermissionCheckHandler(() => false);
+  window = new BrowserWindow({ width: 1320, height: 900, minWidth: 850, title: '1904 Desktop',
+    webPreferences: { partition, preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  window.maximize();
+  window.webContents.on('dom-ready', () => {
+    if (window.webContents.getURL().startsWith(origin + '/')) void window.webContents.insertCSS(desktopCSS, { cssOrigin: 'user' }).catch(() => {});
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
+  window.webContents.on('will-redirect', (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
+  window.webContents.on('did-fail-load', (_e, code, _description, url, isMainFrame) => {
+    if (isMainFrame && code !== -3 && url.startsWith(origin + '/')) void window.loadFile(local);
+  });
+  window.webContents.on('did-navigate', (_e, url) => {
+    if (/\/wp-login\.php/.test(url)) { authorization = null; cache = null; ledger.clearCatalog(); }
+  });
+  const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { printer = ''; } }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Counter', submenu: [
+    { label: 'Full screen', accelerator: 'F11', click: () => window.setFullScreen(!window.isFullScreen()) },
+    { label: 'Load timing', click: () => dialog.showMessageBox(window, { title: '1904 Desktop load timing',
+      message: timing ? `Time to first response: ${Math.round(timing.server)} ms · Page ready: ${Math.round(timing.ready)} ms` : 'Open a 1904 screen online to measure load time.',
+      detail: 'The first number includes the network and server. Page ready also includes browser rendering and scripts.' }) },
+    { label: 'Online Counter', click: () => window.loadURL(counter) },
+    { label: 'Open offline cash Counter', click: () => window.loadFile(local) },
+    { label: 'Sync pending cash sales', click: () => window.loadURL(counter) },
+    { label: 'Select receipt printer', click: async () => {
+      const printers = await window.webContents.getPrintersAsync();
+      const menu = Menu.buildFromTemplate([ ...printerMenu.submenu, ...printers.map(p => ({ label: p.displayName || p.name, click() { printer = p.name; } })) ]);
+      menu.popup({ window });
+    } },
+    { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },
+  ] }]));
+  void window.loadURL(counter);
+  const timer = setInterval(() => { void sync(); }, 30000);
+  timer.unref();
+}).catch(error => { dialog.showErrorBox('1904 Desktop', error.message); app.quit(); });
+app.on('window-all-closed', () => app.quit());

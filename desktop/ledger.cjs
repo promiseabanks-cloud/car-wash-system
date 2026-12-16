@@ -1,0 +1,117 @@
+const { DatabaseSync } = require('node:sqlite');
+const { createHash, randomUUID } = require('node:crypto');
+
+function totals(items, rates) {
+  let subtotal = 0;
+  let base = 0;
+  for (const item of items) {
+    const line = item.price * item.quantity;
+    subtotal += line;
+    if (![12, 64].includes(item.id) && !/^\s*bottled\s+water\b/i.test(item.name)) base += line;
+  }
+  const [vat, consumption] = rates.map(rate => Math.round(base * rate / 10));
+  const tax = Math.round((vat + consumption) / 100);
+  return { subtotal, vat, consumption, rounding: tax * 100 - vat - consumption, total: subtotal + tax };
+}
+
+function orderFromCatalog(catalog, cart, guest, now = Date.now()) {
+  if (!catalog || now < catalog.issued || now >= catalog.expires) throw Error('Open the online Counter to renew offline access.');
+  if (!cart || Array.isArray(cart) || typeof cart !== 'object') throw Error('Choose items first.');
+  const entries = Object.entries(cart);
+  if (!entries.length || entries.length > 120) throw Error('Choose items first.');
+  const lines = entries.map(([id, quantity]) => {
+    const item = catalog.menu[id];
+    if (!/^\d+$/.test(id) || !item || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw Error('An item or quantity is unavailable.');
+    return { id: Number(id), name: item[0], price: item[1], quantity };
+  });
+  const money = totals(lines, catalog.rates);
+  if (!Number.isSafeInteger(money.total) || money.total <= 0) throw Error('Invalid total.');
+  const key = 'Q' + randomUUID().replaceAll('-', '');
+  const name = String(guest ?? '').trim().slice(0, 28);
+  return {
+    key, lines, money, name, by: catalog.name, rates: catalog.rates,
+    packet: { key, uid: catalog.uid, name, at: Math.floor(now / 1000), cart,
+      items: Object.fromEntries(lines.map(i => [i.id, [i.name, i.price]])),
+      take: {}, waiter: '', served: '', total: money.total,
+      tax14: catalog.rates.some(Boolean), rates16: catalog.rates },
+  };
+}
+
+class Ledger {
+  constructor(path, codec) {
+    this.codec = codec;
+    this.db = new DatabaseSync(path);
+    this.db.exec(`
+      PRAGMA journal_mode=WAL;
+      PRAGMA synchronous=FULL;
+      CREATE TABLE IF NOT EXISTS catalog (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS sales (
+        intent TEXT PRIMARY KEY, sale_key TEXT UNIQUE NOT NULL, uid INTEGER NOT NULL,
+        payload BLOB NOT NULL, request_hash TEXT NOT NULL, remote_id INTEGER, review TEXT
+      );
+    `);
+  }
+  saveCatalog(value) {
+    this.db.prepare('INSERT INTO catalog VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(this.codec.seal(value));
+  }
+  catalog() {
+    const row = this.db.prepare('SELECT payload FROM catalog WHERE id=1').get();
+    return row ? this.codec.open(row.payload) : null;
+  }
+  clearCatalog() {
+    this.db.exec('DELETE FROM catalog');
+  }
+  saveSale(intent, uid, order, quoted) {
+    if (!/^[a-f\d-]{36}$/i.test(intent)) throw Error('Invalid payment attempt.');
+    const hash = createHash('sha256').update(JSON.stringify([order.packet.cart, order.name, quoted])).digest('hex');
+    const prior = this.db.prepare('SELECT uid,payload,request_hash FROM sales WHERE intent=?').get(intent);
+    if (prior) {
+      if (prior.uid !== uid || prior.request_hash !== hash) throw Error('Payment attempt already used.');
+      return this.codec.open(prior.payload);
+    }
+    if (order.money.total !== quoted) throw Error('Total changed. Review the order before receiving payment.');
+    this.db.prepare('INSERT INTO sales(intent,sale_key,uid,payload,request_hash) VALUES(?,?,?,?,?)')
+      .run(intent, order.key, uid, this.codec.seal(order), hash);
+    return order;
+  }
+  pending(uid) {
+    return this.db.prepare('SELECT payload FROM sales WHERE uid=? AND remote_id IS NULL AND review IS NULL ORDER BY rowid')
+      .all(uid).map(row => this.codec.open(row.payload));
+  }
+  summary(uid) {
+    return this.db.prepare(`SELECT COUNT(CASE WHEN remote_id IS NULL AND review IS NULL THEN 1 END) AS pending,
+      COUNT(CASE WHEN review IS NOT NULL THEN 1 END) AS review FROM sales WHERE uid=?`).get(uid);
+  }
+  receipt(uid, key) {
+    const row = this.db.prepare('SELECT payload FROM sales WHERE uid=? AND sale_key=?').get(uid, key);
+    return row ? this.codec.open(row.payload) : null;
+  }
+  latest(uid) {
+    const row = this.db.prepare('SELECT payload FROM sales WHERE uid=? ORDER BY rowid DESC LIMIT 1').get(uid);
+    return row ? this.codec.open(row.payload) : null;
+  }
+  complete(key, remoteId) {
+    if (!Number.isSafeInteger(remoteId) || remoteId < 1) throw Error('Invalid server receipt.');
+    this.db.prepare('UPDATE sales SET remote_id=?, review=NULL WHERE sale_key=? AND remote_id IS NULL').run(remoteId, key);
+  }
+  review(key) {
+    this.db.prepare("UPDATE sales SET review='Server rejected the catalog or transaction' WHERE sale_key=? AND remote_id IS NULL").run(key);
+  }
+  close() { this.db.close(); }
+}
+
+async function reconcile(ledger, uid, submit) {
+  for (const order of ledger.pending(uid)) {
+    let response;
+    try { response = await submit(order.packet); } catch { break; }
+    if (response.status === 409) {
+      ledger.review(order.key);
+      continue;
+    }
+    if (response.status !== 200 || !Number.isSafeInteger(response.id) || response.id < 1) break;
+    ledger.complete(order.key, response.id);
+  }
+  return ledger.summary(uid);
+}
+
+module.exports = { Ledger, orderFromCatalog, totals, reconcile };
