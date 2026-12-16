@@ -26,6 +26,7 @@ function c1904_cafe_nav() {
 		'cafe_dash'   => array( 'Stats', 'spark', true ),
 		'cafe'        => array( 'Counter', 'cup', false ),
 		'cafe_orders' => array( 'Orders', 'receipt', false ),
+		'cafe_chowdeck' => array( 'Chowdeck', 'bolt', false ),
 		'cafe_menu'   => array( 'Menu', 'tag', true ),
 		'cafe_sales'  => array( 'Sales', 'chart', true ),
 		'cafe_screen' => array( 'Screen', 'monitor', false ),

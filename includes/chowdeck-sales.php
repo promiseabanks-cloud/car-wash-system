@@ -566,3 +566,73 @@ function c1904_cds_dashboard() {
 	}
 	echo '</div>';
 }
+
+/* ---------- Counter screen: Chowdeck orders, next to Orders in the cafe app ---------- */
+
+/** Orders Chowdeck has sent that nobody has moved past "received" yet. This drives the bubble. */
+function c1904_cds_new_count() {
+	global $wpdb;
+	$t = c1904_table( 'chowdeck_orders' );
+	if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) ) { // phpcs:ignore
+		return 0;
+	}
+	return (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t WHERE status = 'received' AND placed_at > DATE_SUB(NOW(), INTERVAL 2 DAY)" ); // phpcs:ignore
+}
+
+/** Tiny JSON answer for the bubble: ?c1904_cds_count=1 on the staff site, logged-in staff only. */
+add_action(
+	'init',
+	function () {
+		if ( empty( $_GET['c1904_cds_count'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_is_staff' ) || ! c1904_is_staff() ) { // phpcs:ignore
+			return;
+		}
+		nocache_headers();
+		wp_send_json( array( 'n' => c1904_cds_new_count() ) );
+	},
+	8
+);
+
+function c1904_staff_screen_cafe_chowdeck() {
+	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/chowdeck.css?v=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/chowdeck.css' ) ) . '">'; // phpcs:ignore
+	$today = substr( c1904_now(), 0, 10 );
+	$rows  = c1904_cds_rows( $today, $today );
+	$new   = c1904_cds_new_count();
+	echo '<div class="cd-dash cds"><div class="cx-top"><div><span class="cx-eyebrow">Orders from Chowdeck</span><h2>Today</h2></div><span class="cd-pill ' . ( $new ? 'is-on' : '' ) . '">' . ( $new ? (int) $new . ' new' : 'No new orders' ) . '</span></div>'; // phpcs:ignore
+	if ( c1904_cds_can_view() ) {
+		echo '<p><a class="ui-btn ui-btn--ghost" href="' . esc_url( function_exists( 'c1904_cds_link' ) ? c1904_cds_link() : '#' ) . '">Sales, commission and net</a></p>'; // phpcs:ignore
+	}
+	echo '<div class="ui-card cds-list">';
+	if ( ! $rows ) {
+		echo '<p class="ui-fine">No Chowdeck orders yet today. New ones appear here by themselves, with a bubble on the Chowdeck tab.</p>';
+	}
+	foreach ( $rows as $o ) {
+		echo '<div class="cds-row cds-st-' . esc_attr( $o->status ) . '"><span class="cds-line"><span><b>' . esc_html( $o->ref ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $o->placed_at ) ) . ' · ' . esc_html( c1904_cds_status_label( $o->status ) ) . '</small></span><span class="cds-amt">' . ( null === $o->gross ? '<em>amount pending</em>' : esc_html( c1904_naira( $o->gross ) ) ) . '</span></span>' . ( $o->items ? '<p class="ui-fine">' . esc_html( $o->items ) . '</p>' : '' ) . '</div>'; // phpcs:ignore
+	}
+	echo '</div></div>';
+	echo '<script>setTimeout(function(){location.reload()},45000)</script>';
+}
+
+/** Bubble on the Chowdeck tab of the cafe app, refreshed every 20 seconds. */
+add_action(
+	'wp_footer',
+	function () {
+		if ( ! function_exists( 'c1904_cafe_mode' ) || ! c1904_cafe_mode() || ! is_user_logged_in() ) {
+			return;
+		}
+		$n = c1904_cds_new_count();
+		?>
+<style>.ui-tabbar--n8 .ui-tabbar__item{font-size:9.5px;letter-spacing:-.01em;min-width:0}.ui-tabbar--n8{padding-left:2px;padding-right:2px}.cds-bubble{display:inline-flex;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#D93A2B;color:#fff;font-size:11px;font-weight:800;align-items:center;justify-content:center;position:absolute;top:2px;margin-left:14px;line-height:1}.cds-bubble[hidden]{display:none}.ui-tabbar__item{position:relative}.cds-line{display:flex;justify-content:space-between;gap:12px}.cds-line small{display:block;color:var(--muted);font-size:12.5px}</style>
+<script>
+(function(){
+var a=document.querySelector('.ui-tabbar a[href*="tab=cafe_chowdeck"]');if(!a)return;
+var b=document.createElement('i');b.className='cds-bubble';b.hidden=true;a.appendChild(b);
+function set(n){n=+n||0;b.textContent=n>99?'99+':n;b.hidden=!n;}
+set(<?php echo (int) $n; ?>);
+function poll(){fetch('<?php echo esc_url_raw( home_url( '/?c1904_cds_count=1' ) ); ?>',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(j){set(j.n)}).catch(function(){});}
+setInterval(poll,20000);
+})();
+</script>
+		<?php
+	},
+	99
+);

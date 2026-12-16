@@ -206,6 +206,7 @@ function c1904_shell() {
 			'cafe_item'    => 'Menu item',
 			'cafe_sales'   => 'Cafe sales',
 			'cafe_orders'  => 'Orders today',
+			'cafe_chowdeck' => 'Chowdeck orders',
 			'cafe_screen'  => 'Customer screen',
 			'fin_today'    => 'Finance desk',
 			'fin_pnl'      => 'Profit and loss',
