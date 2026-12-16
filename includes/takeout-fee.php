@@ -80,6 +80,22 @@ function c1904_takeout_script() {
 	?>
 <script>
 (function(){
+ /* Do not send the customer screen the same order twice. A takeout choice changes the total here but not the items,
+    so the screen already has it; skipping the repeat saves a slow server call. Repeats inside 20 s only. */
+ var of=window.fetch,lastBody='',lastJson='';
+ if(of&&window.Response){
+  var lastAt=0;
+  window.fetch=function(u,o){
+   var url=typeof u==='string'?u:(u&&u.url)||'';
+   if(url.indexOf('cafe-screen/push')===-1||!o||typeof o.body!=='string')return of.apply(this,arguments);
+   if(o.body===lastBody&&lastJson&&Date.now()-lastAt<20000)return Promise.resolve(new Response(lastJson,{status:200,headers:{'Content-Type':'application/json'}}));
+   var body=o.body;
+   return of.apply(this,arguments).then(function(r){
+    if(r.ok){r.clone().text().then(function(t){lastBody=body;lastJson=t;lastAt=Date.now();});}else{lastBody='';}
+    return r;
+   });
+  };
+ }
  var FEE=<?php echo (int) $fee; ?>;
  function calc(form){var on=false;form.querySelectorAll('select[data-dine]').forEach(function(s){if(Number(s.value)>0)on=true;});return on?FEE:0;}
  window.c1904TakeoutFee=function(form){
