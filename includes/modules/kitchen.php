@@ -42,9 +42,52 @@ function k1904_pastries(){
 function k1904_batches($day){
     global $wpdb;
     $prefix='k1904_batch_'.$day.'_';
-    $rows=array_map('maybe_unserialize',$wpdb->get_col($wpdb->prepare("SELECT option_value FROM $wpdb->options WHERE option_name LIKE %s",$wpdb->esc_like($prefix).'%')));
+    $rows=[];
+    foreach((array)$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM $wpdb->options WHERE option_name LIKE %s",$wpdb->esc_like($prefix).'%')) as $r){
+        $v=maybe_unserialize($r->option_value);
+        if(is_array($v)){$v['key']=substr($r->option_name,strlen($prefix));$rows[]=$v;}
+    }
     usort($rows,fn($a,$b)=>strcmp($b['time'],$a['time']));
     return $rows;
+}
+function k1904_can_edit_batch(){
+    return is_super_admin()||cafe1904_service_role()==='c1904_chef';
+}
+function k1904_edit_batch($day,$p){
+    $key=$p['key']??'';
+    if(!wp_is_uuid($key))return 'Batch not found.';
+    $name='k1904_batch_'.$day.'_'.$key;
+    $row=get_option($name);
+    if(!is_array($row))return 'Batch not found. It may already be deleted.';
+    $id=(int)$row['id'];$oldNo=(int)($row['no']??0);
+    $oldLock='k1904_batchno_'.$day.'_'.$id.'_'.$oldNo;
+    $me=wp_get_current_user()->display_name;
+    if(($p['act']??'')==='delete'){
+        add_option('k1904_batchdel_'.wp_generate_uuid4(),$row+['day'=>$day,'deleted_by'=>$me,'deleted'=>current_time('mysql')],'',false);
+        delete_option($name);
+        if($oldNo)delete_option($oldLock);
+        return true;
+    }
+    $qty=filter_var($p['made']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>9999]]);
+    $time=$p['batch_time']??'';
+    $no=absint($p['batch_no']??0);
+    if(!$qty)return 'Enter how many were made.';
+    if(!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$time)||$day.' '.$time>current_time('Y-m-d H:i'))return 'Check the time. It cannot be in the future.';
+    if(($no<1||$no>8)&&!($no===0&&!$oldNo))return 'Choose which batch this is.';
+    $lock=$oldLock;
+    if($no!==$oldNo&&$no){
+        $new='k1904_batchno_'.$day.'_'.$id.'_'.$no;
+        if(!add_option($new,['by'=>$row['by']??'','time'=>$time,'qty'=>$qty],'',false)){
+            $o=get_option($new);
+            return 'Batch '.$no.' of '.($row['name']??'this pastry').' is already recorded'.(is_array($o)?' by '.$o['by'].' at '.$o['time'].' ('.(int)$o['qty'].' made)':'').'.';
+        }
+        if($oldNo)delete_option($oldLock);
+        $lock=$new;
+    }
+    if($no)update_option($lock,['by'=>$row['by']??'','time'=>$time,'qty'=>$qty],false);
+    $row['qty']=$qty;$row['time']=$time;$row['no']=$no;$row['edited_by']=$me;$row['edited']=current_time('mysql');
+    update_option($name,$row,false);
+    return true;
 }
 function k1904_record_batch($post){
     $day=tx1904_day($post['batch_day']??'');
@@ -79,6 +122,7 @@ function k1904_batch_form($day){
     <label>Made at · Lagos<input name="batch_time" type="time" required></label>
     <button class="gold">Save batch</button></form><div role="status" id="saved"></div>
     <p>Record one batch for <?=esc_html($day)?>. Sales come directly from paid orders.</p></details>
+    <?php if(k1904_can_edit_batch()): ?><details id="batchedit"><summary class="btn">Edit or delete a batch</summary><div id="editlist" style="padding:10px 0"></div></details><?php endif; ?>
     <?php
 }
 function kq19_ticket($o,$items){
@@ -180,6 +224,7 @@ function k1904_data($day,$chef=false){
         if(!$lines)continue;$out[$src]++;
         $out['orders'][]=['id'=>(int)$o->id,'ref'=>c1904_cafe_receipt_no($o),'at'=>substr($o->created_at,11,5),'time'=>mysql2date('g:i a',$o->created_at),'name'=>explode(' ',trim($o->customer_name??''))[0]?:'Walk-in','via'=>$src,'server'=>$profile['name']??'','stage'=>$o->stage?:'Paid','lines'=>$lines];
     }
+    $out['editNonce']=(!$bar&&k1904_can_edit_batch())?wp_create_nonce('k1904_batch_edit'):'';
     kq19_decorate($out,$items,$day);if($bar)foreach(['staff','pastries','batches','counts','stock','opening'] as $k)$out[$k]=[];
     return $out;
 }
@@ -197,10 +242,19 @@ add_action('template_redirect',function(){
         ob_start(fn($h)=>str_replace('<h3>Clock-in list</h3></div>','<h3>Clock-in list</h3></div>'.$form,$h));
     }
     $role=cafe1904_service_role();
+    if(!$role&&is_super_admin()&&isset($_GET['kitchen']))$role='c1904_chef';
     if($tab==='reset'||!in_array($role,['c1904_chef','c1904_linechef','c1904_assistant','c1904_kitchen','c1904_barista'],true))return;
     $bar=kb19_bar();$chef=$role!=='c1904_kitchen';
     if($bar&&isset($_POST['batch_key']))wp_die('Kitchen access required.','',['response'=>403]);
     if(isset($_POST['kq19']))kq19_action($chef);
+    if(isset($_POST['batch_edit'])){
+        if($bar||!k1904_can_edit_batch())wp_send_json(['ok'=>false,'error'=>'Only the head chef or a super admin can edit batches.'],403);
+        if(!wp_verify_nonce(sanitize_text_field($_POST['nonce']??''),'k1904_batch_edit'))wp_send_json(['ok'=>false,'error'=>'This page has expired. Reload it and try again.'],403);
+        $d=tx1904_day(wp_unslash($_POST['batch_day']??''))?:c1904_today();
+        $res=k1904_edit_batch($d,wp_unslash($_POST));
+        if($res===true){update_option('kq19_revision',wp_generate_uuid4(),false);if(function_exists('c1904_ps_sync')){try{c1904_ps_sync();}catch(\Throwable $e){}}}
+        wp_send_json(['ok'=>$res===true,'error'=>$res===true?'':$res,'batches'=>k1904_batches($d)]);
+    }
     if(isset($_POST['batch_key'])){
         check_admin_referer('k1904_batch_'.sanitize_text_field($_POST['batch_key']),'k_batch_token');
         $posted=wp_unslash($_POST);
@@ -664,6 +718,42 @@ async function poll(){if(location.protocol==='about:'){el('status').textContent=
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 render();if(location.protocol==='about:')el('status').textContent='Preview';else timer=setTimeout(poll,5000);
+(function(){
+ const box=document.getElementById('editlist');if(!box)return;
+ function draw(){
+  box.textContent='';
+  const msg=node('p','','fine');msg.id='editmsg';
+  if(!data.batches.length){box.append(node('p','No batches recorded for this day.'));return}
+  for(const b of data.batches){
+   const f=document.createElement('div');f.className='row';f.style.cssText='padding:8px 0;border-bottom:1px solid #eee';
+   const t=node('strong',b.name+' · '+b.by);t.style.minWidth='170px';
+   const no=document.createElement('select');
+   no.append(new Option(b.no?'Batch':'No batch no.', b.no?String(b.no):'0'));no.innerHTML='';
+   if(!b.no)no.append(new Option('No batch no.','0'));
+   for(let i=1;i<=8;i++)no.append(new Option('Batch '+i,String(i)));
+   no.value=String(b.no||0);
+   const q=document.createElement('input');q.type='number';q.min=1;q.max=9999;q.step=1;q.value=b.qty;q.style.width='80px';
+   const tm=document.createElement('input');tm.type='time';tm.value=b.time;
+   const sv=node('button','Save change');sv.type='button';sv.className='gold';
+   const del=node('button','Delete');del.type='button';
+   async function send(act){
+    msg.textContent='Saving…';
+    try{
+     const r=await fetch(location.href,{method:'POST',headers:{'X-Kitchen-Batch':'1'},body:new URLSearchParams({batch_edit:'1',nonce:data.editNonce,batch_day:data.day,key:b.key,act,made:q.value,batch_time:tm.value,batch_no:no.value})});
+     const res=await r.json();
+     if(res.batches){data.batches=res.batches;syncAt=0;render()}
+     document.getElementById('editmsg').textContent=res.ok?(act==='delete'?'Batch deleted.':'Batch updated.'):(res.error||'Not saved.');
+    }catch{msg.textContent='Not confirmed. Reload and check the list.'}
+   }
+   sv.onclick=()=>send('save');
+   del.onclick=()=>{if(confirm('Delete this batch of '+b.name+'? Its quantity is removed from stock.'))send('delete')};
+   f.append(t,no,q,tm,sv,del);box.append(f);
+  }
+  box.append(msg);
+ }
+ const r0=render;render=function(){r0.apply(this,arguments);draw()};
+ draw();
+})();
 </script></body></html>
 <?php exit;
 },-210);
