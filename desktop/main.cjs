@@ -375,6 +375,16 @@ app.whenReady().then(() => {
     catch (error) { try { appendFileSync(path.join(app.getPath('userData'), 'print.log'), new Date().toISOString() + ' ' + error.message + '\n'); } catch {} throw error; }
   });
   ipcMain.handle('counter:print-invoice', async (event, data) => { owner(event, localUrl); await printInvoice(data); });
+  const fromSite = event => {
+    if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(origin + '/')) throw Error('This action is restricted to the Counter.');
+  };
+  ipcMain.handle('online:print-invoice', async (event, data) => { fromSite(event); await printInvoice(data); });
+  ipcMain.handle('online:print-receipt', async (event, payload) => {
+    fromSite(event);
+    const css = String(payload?.css ?? '').slice(0, 20000).replace(/<\/style/gi, ''), html = String(payload?.html ?? '').slice(0, 200000);
+    if (!html) throw Error('Nothing to print.');
+    await printHtml('<style>' + css + '</style>' + html, await pickPrinter());
+  });
   ipcMain.handle('counter:printers', async event => {
     owner(event, localUrl);
     return { current: printer, list: (await window.webContents.getPrintersAsync()).map(p => p.name) };

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 
 // ---- Customer screen feed: reads the Counter on this page and tells the app what the customer should see ----
@@ -144,6 +144,26 @@ if (location.origin === new URL(online).origin) {
     const nav = performance.getEntriesByType('navigation')[0];
     if (nav) ipcRenderer.send('counter:timing', { server: nav.responseStart, ready: nav.domContentLoadedEventEnd });
   }, { once: true });
+}
+if (location.origin === new URL(online).origin) {
+  // Receipts and invoices printed from the website pages go straight to the receipt printer, not the Windows print dialog.
+  contextBridge.exposeInMainWorld('desktopInvoice', data => ipcRenderer.invoke('online:print-invoice', data));
+  contextBridge.exposeInMainWorld('desktopPrintReceipt', payload => ipcRenderer.invoke('online:print-receipt', payload));
+  webFrame.executeJavaScript(`(() => {
+    const get = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get() {
+      const w = get.call(this);
+      if (w && this.id === 'cafe-print-frame' && !w.__desktopPrint) {
+        w.__desktopPrint = true;
+        w.print = () => {
+          const d = this.contentDocument;
+          window.desktopPrintReceipt({ css: [...d.querySelectorAll('style')].map(x => x.textContent).join('\\n'), html: d.body.innerHTML })
+            .catch(e => alert('Receipt did not print: ' + String(e.message || e).replace(/^Error invoking remote method [^:]+: (Error: )?/, '')));
+        };
+      }
+      return w;
+    } });
+  })()`);
 }
 if (location.href === online) {
   window.addEventListener('DOMContentLoaded', () => { startMirror(true); startIncoming(); }, { once: true });
