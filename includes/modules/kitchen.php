@@ -54,7 +54,17 @@ function k1904_record_batch($post){
     $key=$post['batch_key']??'';
     $items=k1904_pastries();
     if(!$day || !wp_is_uuid($key) || !isset($items[$id]) || !$qty || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$time) || $day.' '.$time>current_time('Y-m-d H:i'))return false;
-    return add_option('k1904_batch_'.$day.'_'.$key,['id'=>$id,'name'=>$items[$id],'time'=>$time,'qty'=>$qty,'actor'=>get_current_user_id(),'by'=>wp_get_current_user()->display_name,'recorded'=>current_time('mysql')],'',false);
+    $no=absint($post['batch_no']??0);
+    if($no<1||$no>8){$GLOBALS['k1904_batch_err']='Choose which batch this is: first, second, third and so on.';return false;}
+    $lock='k1904_batchno_'.$day.'_'.$id.'_'.$no;
+    if(!add_option($lock,['by'=>wp_get_current_user()->display_name,'time'=>$time,'qty'=>$qty],'',false)){
+        $old=get_option($lock);
+        $GLOBALS['k1904_batch_err']='Batch '.$no.' of '.$items[$id].' is already recorded'.(is_array($old)?' by '.$old['by'].' at '.$old['time'].' ('.(int)$old['qty'].' made)':'').'. Nothing was added.';
+        return false;
+    }
+    $ok=add_option('k1904_batch_'.$day.'_'.$key,['id'=>$id,'name'=>$items[$id],'no'=>$no,'time'=>$time,'qty'=>$qty,'actor'=>get_current_user_id(),'by'=>wp_get_current_user()->display_name,'recorded'=>current_time('mysql')],'',false);
+    if(!$ok)delete_option($lock);
+    return $ok;
 }
 function k1904_batch_form($day){
     $key=wp_generate_uuid4(); ?>
@@ -64,6 +74,7 @@ function k1904_batch_form($day){
     <input type="hidden" name="batch_key" value="<?=esc_attr($key)?>">
     <input type="hidden" name="batch_day" value="<?=esc_attr($day)?>">
     <label>Pastry<select name="pastry" required><option value="">Choose pastry</option><?php foreach(k1904_pastries() as $id=>$name)echo '<option value="'.$id.'">'.esc_html($name).'</option>'; ?></select></label>
+    <label>Which batch<select name="batch_no" required><option value="">Choose batch</option><?php foreach(['First','Second','Third','Fourth','Fifth','Sixth','Seventh','Eighth'] as $i=>$n)echo '<option value="'.($i+1).'">'.$n.' batch</option>'; ?></select></label>
     <label>Quantity made<input name="made" type="number" step="1" min="1" max="9999" required></label>
     <label>Made at · Lagos<input name="batch_time" type="time" required></label>
     <button class="gold">Save batch</button></form><div role="status" id="saved"></div>
@@ -195,7 +206,7 @@ add_action('template_redirect',function(){
         if(($_SERVER['HTTP_X_KITCHEN_BATCH']??'')==='1'){
             $d=tx1904_day($posted['batch_day']??'')?:c1904_today();
             $newKey=wp_generate_uuid4();
-            wp_send_json(['ok'=>$ok,'batches'=>k1904_batches($d),'key'=>$newKey,'nonce'=>wp_create_nonce('k1904_batch_'.$newKey)]);
+            wp_send_json(['ok'=>$ok,'error'=>$ok?'':($GLOBALS['k1904_batch_err']??''),'batches'=>k1904_batches($d),'key'=>$newKey,'nonce'=>wp_create_nonce('k1904_batch_'.$newKey)]);
         }
         wp_safe_redirect(add_query_arg(['day'=>tx1904_day($posted['batch_day']??'')?:c1904_today(),'batch'=>$ok?'saved':'check'],home_url('/')));exit;
     }
@@ -356,7 +367,7 @@ function performanceTable(body){
         const item=entry(b.id,b.name);
         if(b.time<start||b.time>end)continue;
         item.made+=b.qty;
-        events.push([b.time,b.name,'Made '+b.qty+' · '+b.by]);
+        events.push([b.time,b.name,'Made '+b.qty+(b.no?' · batch '+b.no:'')+' · '+b.by]);
     }
     for(const o of data.orders){
         if(o.at<start||o.at>end)continue;
@@ -540,8 +551,8 @@ el('record').onsubmit=async e=>{
         const result=await r.json();
         data.batches=result.batches;syncAt=0;
         f.elements.batch_key.value=result.key;f.elements.k_batch_token.value=result.nonce;
-        if(result.ok){f.elements.made.value='';f.elements.batch_time.value=''}
-        el('saved').textContent=result.ok?'Batch recorded.':'Batch not added. Check the time, quantity and existing entries.';
+        if(result.ok){f.elements.made.value='';f.elements.batch_time.value='';f.elements.batch_no.value=''}
+        el('saved').textContent=result.ok?'Batch recorded.':(result.error||'Batch not added. Check the time, quantity and existing entries.');
         render();
     }catch{el('saved').textContent='Save not confirmed. Check the log before retrying.'}
     finally{b.disabled=false;poll()}
