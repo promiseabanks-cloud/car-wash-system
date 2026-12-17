@@ -97,20 +97,39 @@ function c1904_takeout_script() {
   };
  }
  var FEE=<?php echo (int) $fee; ?>;
- function calc(form){var on=false;form.querySelectorAll('select[data-dine]').forEach(function(s){if(Number(s.value)>0)on=true;});return on?FEE:0;}
+ /* Returns the takeout state of the order, or null while the dining selects are being rebuilt (cart lines are redrawn
+    first, the selects are added a moment later). Reacting to that half-built state caused a redraw loop that froze
+    the counter when a line was switched to Takeout. */
+ function calc(form){
+  var rows=form.querySelectorAll('.cafe-line[data-id]'),sels=form.querySelectorAll('select[data-dine]');
+  if(rows.length!==sels.length)return null;
+  var on=false;sels.forEach(function(s){if(Number(s.value)>0)on=true;});return on?FEE:0;
+ }
  window.c1904TakeoutFee=function(form){
   if(!FEE||!form)return 0;
-  var fee=calc(form);form.__tf=fee;
+  var fee=calc(form);if(fee===null)fee=form.__tf||0;
+  form.__tf=fee;
   var q=form.querySelector('[data-cafe-total2]'),note=form.querySelector('[data-takeout-note]');
   if(q&&!note){note=document.createElement('small');note.setAttribute('data-takeout-note','1');note.style.cssText='display:block;opacity:.75;margin-top:2px';q.parentNode.after(note);}
   if(note)note.textContent=fee?('Includes \u20a6'+fee.toLocaleString('en-NG')+' takeout pack fee (once per order)'):'';
   return fee;
  };
- function poke(form){if(form&&calc(form)!==(form.__tf||0))form.dispatchEvent(new Event('c1904-takeout'));}
+ var timer=0,burst=0,burstAt=0;
+ function poke(form){
+  if(!form||timer)return;
+  timer=setTimeout(function(){
+   timer=0;
+   var now=Date.now();if(now-burstAt>1000){burstAt=now;burst=0;}
+   var c=calc(form);
+   if(c===null||c===(form.__tf||0))return;
+   if(++burst>4)return; /* hard stop: never redraw more than 4 times a second from here */
+   form.dispatchEvent(new Event('c1904-takeout'));
+  },30);
+ }
  document.addEventListener('change',function(e){var t=e.target;if(t&&t.matches&&t.matches('select[data-dine]'))poke(t.closest('form'));});
  document.addEventListener('DOMContentLoaded',function(){
   var form=document.querySelector('form[data-cafe]'),lines=form&&form.querySelector('[data-cafe-lines]');
-  if(form&&lines&&FEE)new MutationObserver(function(){poke(form);}).observe(lines,{childList:true});
+  if(form&&lines&&FEE)new MutationObserver(function(){poke(form);}).observe(lines,{childList:true,subtree:true});
  });
 })();
 </script>
