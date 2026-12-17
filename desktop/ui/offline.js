@@ -110,6 +110,7 @@ window.desktopInvoice = async data => {
   catch (error) { say('Invoice did not print: ' + error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
 };
 window.offlineTake = {};
+window.desktopTakeoutFee = () => Object.values(window.offlineTake).some(n => n > 0) ? (Number.isSafeInteger(catalog.fee) ? catalog.fee : 700) : 0;
 window.desktopCommit = async (cart, name, total, method) => {
   try {
     last = await window.CounterLocal.save({ intent, cart, name, quote: total, method, take: { ...window.offlineTake }, waiter: document.getElementById('waiter')?.value ?? '' });

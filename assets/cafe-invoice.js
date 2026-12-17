@@ -12,13 +12,20 @@
         name: (row.querySelector('.cafe-line__name b') || {}).textContent || '',
         qty: Number((row.querySelector('.cafe-qty b') || {}).textContent) || 1,
         sum: (row.querySelector('.cafe-line__sum') || {}).textContent || '',
-        out: take && /^\d+ takeout/.test(take.textContent) ? parseInt(take.textContent, 10) : 0
+        out: take && /^\d+ takeout/.test(take.textContent) ? parseInt(take.textContent, 10) : (function () { var s = row.querySelector('select[data-dine]'); return s ? Number(s.value) || 0 : 0; })()
       };
     });
+    // One flat takeout pack fee per order: shown as its own row so the customer sees where it comes from.
+    var fee = 0;
+    if (lines.some(function (l) { return l.out > 0; })) {
+      var note = form.querySelector('[data-takeout-note]');
+      fee = typeof window.desktopTakeoutFee === 'function' ? Number(window.desktopTakeoutFee()) || 0 : (note ? parseInt(note.textContent.replace(/[^\d]/g, ''), 10) || 0 : 0);
+    }
     var guest = form.querySelector('input[placeholder*="name" i]');
     var d = new Date();
     return {
       lines: lines,
+      fee: fee,
       total: ((form.querySelector('[data-cafe-total2]') || {}).textContent || '').trim(),
       name: guest ? guest.value.trim().slice(0, 28) : '',
       ref: 'INV-' + pad(d.getDate()) + pad(d.getMonth() + 1) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()),
@@ -28,7 +35,7 @@
   function webPrint(data) {
     var rows = data.lines.map(function (l) {
       return '<div><span>' + l.qty + ' × ' + esc(l.name) + (l.out ? ' (' + l.out + ' takeout)' : '') + '</span><span>' + esc(l.sum) + '</span></div>';
-    }).join('');
+    }).join('') + (data.fee ? '<div><span>Takeout pack fee</span><span>\u20a6' + Number(data.fee).toLocaleString('en-NG') + '</span></div>' : '');
     var html = '<!doctype html><title>Invoice</title><style>@page{margin:0}body{width:72mm;margin:0;padding:2mm;font:12px/1.4 monospace;color:#000}h2,p{margin:0 0 2mm;text-align:center}div{display:flex;justify-content:space-between;gap:4px}hr{border:0;border-top:1px dashed #000}</style>' +
       '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(data.ref) + '<br>' + esc(data.at) + (data.name ? '<br>' + esc(data.name) : '') + '</p><hr>' +
       rows + '<hr><div><b>Total due</b><b>' + esc(data.total) + '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';

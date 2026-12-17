@@ -246,7 +246,8 @@ async function printInvoice(data) {
   const text = (v, n) => String(v ?? '').slice(0, n);
   if (!data || !Array.isArray(data.lines) || !data.lines.length || data.lines.length > 120) throw Error('Nothing to print.');
   const rows = data.lines.map(l => [Number.isInteger(l.qty) ? l.qty : 1, text(l.name, 80), text(l.sum, 20), Number.isInteger(l.out) ? l.out : 0])
-    .map(([q, n, s, o]) => '<div><span>' + q + ' × ' + esc(n) + (o ? ' (' + o + ' takeout)' : '') + '</span><span>' + esc(s) + '</span></div>').join('');
+    .map(([q, n, s, o]) => '<div><span>' + q + ' × ' + esc(n) + (o ? ' (' + o + ' takeout)' : '') + '</span><span>' + esc(s) + '</span></div>').join('') +
+    (Number.isSafeInteger(data.fee) && data.fee > 0 && data.fee <= 100000 ? '<div><span>Takeout pack fee</span><span>' + money(data.fee) + '</span></div>' : '');
   const html = '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(text(data.ref, 30)) + '<br>' + fmtDate(Date.now()) +
     (data.name ? '<br>' + esc(text(data.name, 28)) : '') + '</p><hr>' + rows + '<hr><div><b>Total due</b><b>' + esc(text(data.total, 20)) +
     '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';
