@@ -2,65 +2,122 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Print</title><style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui,Segoe UI,sans-serif;background:#1f1f1f;color:#f2f2f2;display:grid;grid-template-columns:300px 1fr;height:100vh}
-aside{padding:18px;display:flex;flex-direction:column;gap:12px;border-right:1px solid #3a3a3a;overflow:auto}
-h1{font-size:16px;margin:0}label{display:block;font-size:12px;color:#bdbdbd;margin-bottom:4px}
-select{width:100%;padding:9px;border-radius:8px;border:1px solid #555;background:#2b2b2b;color:inherit;font:inherit}
-.copy{display:flex;gap:8px;align-items:center;color:#f2f2f2;font-size:14px;margin:0}
+aside{display:flex;flex-direction:column;border-right:1px solid #3a3a3a;min-height:0}
+.panel{padding:16px 18px;overflow:auto;flex:1}
+h1{font-size:20px;margin:0}.total{font-size:13px;color:#bdbdbd;margin:4px 0 14px}
+h3{font-size:14px;margin:14px 0 6px}label.f{display:block;font-size:12px;color:#bdbdbd;margin-bottom:4px}
+select,input[type=number],input[type=text]{width:100%;padding:9px;border-radius:8px;border:1px solid #555;background:#2b2b2b;color:inherit;font:inherit}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}.row input{margin:0}
 button{padding:11px;border-radius:8px;border:0;font:inherit;cursor:pointer}.go{background:#fff;color:#000;font-weight:600}.alt{background:#333;color:#fff}.alt:hover{background:#444}
-.sp{flex:1}#msg{color:#ff9d9d;font-size:13px;min-height:16px}
-main{padding:18px;overflow:auto;display:flex;gap:16px;flex-wrap:wrap;align-content:flex-start;background:#2a2a2a}
-.sheet{background:#fff;border-radius:4px;padding:0}.sheet iframe{border:0;display:block;width:300px;min-height:200px;background:#fff}
-.cap{width:100%;font-size:12px;color:#bdbdbd}
+.foot{display:flex;gap:8px;padding:14px 18px;border-top:1px solid #3a3a3a}.foot button{flex:1}
+.link{background:none;border:0;color:#8ab4f8;padding:6px 0;text-align:left;cursor:pointer;font:inherit}
+#msg{color:#ff9d9d;font-size:13px;min-height:16px;padding:0 18px}
+#more{display:none}#more.open{display:block}
+main{overflow:auto;background:#323232;padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.sheet{background:#fff;box-shadow:0 2px 10px #0008;flex:none;position:relative;overflow:hidden}
+.sheet iframe{border:0;display:block;background:#fff;transform-origin:0 0}
+.cap{font-size:12px;color:#bdbdbd}
 </style></head><body>
 <aside>
-<h1 id="title">Print</h1>
-<div><label for="printer">Printer</label><select id="printer"></select></div>
-<div id="copies"></div>
+<div class="panel">
+<h1 id="title">Print</h1><div class="total" id="total"></div>
+<h3>Printer</h3><select id="printer"></select>
+<h3>Copies</h3><input type="number" id="copies" min="1" max="20" value="1">
+<h3>Layout</h3>
+<div class="row"><input type="radio" name="lay" id="portrait" checked><label for="portrait">Portrait</label></div>
+<div class="row"><input type="radio" name="lay" id="landscape"><label for="landscape">Landscape</label></div>
+<h3>Pages</h3>
+<div class="row"><input type="radio" name="pg" id="pall" checked><label for="pall">All</label></div>
+<div class="row"><input type="radio" name="pg" id="prange"><input type="text" id="range" placeholder="e.g. 1-2"></div>
+<h3>Colour</h3><select id="colour"><option value="color">Colour</option><option value="bw">Black and white</option></select>
+<h3>Receipts and invoices to include</h3><div id="parts"></div>
+<button class="link" id="moreBtn">More settings ▾</button>
+<div id="more">
+<label class="f" for="paper">Paper size</label>
+<select id="paper"><option value="auto">Printer default (receipt roll)</option><option value="r80">Receipt roll 80 mm</option><option value="r58">Receipt roll 58 mm</option><option value="A4">A4</option><option value="A5">A5</option></select>
+<label class="f" for="margins" style="margin-top:10px">Margins</label>
+<select id="margins"><option value="none">None</option><option value="default">Default</option></select>
+<label class="f" for="scale" style="margin-top:10px">Scale (%)</label><input type="number" id="scale" min="25" max="200" value="100">
+</div>
+<button class="link" id="sys">Print using system dialogue…</button>
+</div>
 <div id="msg" role="alert"></div>
-<div class="sp"></div>
-<button class="go" id="print">Print</button>
-<button class="alt" id="pdf">Save as PDF…</button>
-<button class="alt" id="cancel">Cancel</button>
+<div class="foot"><button class="go" id="print">Print</button><button class="alt" id="pdf">Save PDF…</button><button class="alt" id="cancel">Cancel</button></div>
 </aside>
-<main id="preview"><div class="cap">Print preview</div></main>
+<main id="preview"></main>
 <script>
-const $ = id => document.getElementById(id), css = '@page{margin:0}body{box-sizing:border-box;width:72mm;margin:0;padding:2mm;font:12px/1.4 monospace;color:#000}h2,p{margin:0 0 2mm}h2{text-align:center}div{display:flex;justify-content:space-between;gap:4px}div span:last-child{flex:none}';
+const $ = id => document.getElementById(id), MM = 3.7795;
+const css = '@page{margin:0}body{box-sizing:border-box;width:72mm;margin:0;padding:2mm;font:12px/1.4 monospace;color:#000}h2,p{margin:0 0 2mm}h2{text-align:center}div{display:flex;justify-content:space-between;gap:4px}div span:last-child{flex:none}';
 let data;
-function checked() { return [...document.querySelectorAll('#copies input')].filter(i => i.checked).map(i => Number(i.value)); }
-function sheet(c) {
+const picks = () => [...document.querySelectorAll('#parts input')].filter(i => i.checked).map(i => Number(i.value));
+function paperMM() { const p = $('paper').value; return p === 'A4' ? [210, 297] : p === 'A5' ? [148, 210] : p === 'r58' ? [58, null] : [80, null]; }
+function sheets() {
+  const wanted = picks(), copies = Math.max(1, Math.min(20, Number($('copies').value) || 1)), list = [];
+  for (let c = 0; c < copies; c++) for (const i of wanted) list.push(i);
+  return list;
+}
+function sheet(index) {
+  const part = data.copies[index];
+  let [w, h] = paperMM(); const land = $('landscape').checked;
+  if (land && h) [w, h] = [h, w];
+  const scale = Math.max(25, Math.min(200, Number($('scale').value) || 100)) / 100;
+  const margin = $('margins').value === 'default' ? '10mm' : '0';
   const box = document.createElement('div'); box.className = 'sheet';
-  const f = document.createElement('iframe'); f.setAttribute('sandbox', '');
-  f.srcdoc = '<!doctype html><meta charset="utf-8"><style>' + css + (c.css ? c.css.replace(/<\/style/gi, '') : '') + '</style><body>' + c.html;
-  f.onload = () => { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 'px'; } catch {} };
+  const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-same-origin');
+  const width = Math.round(w * MM);
+  f.style.width = Math.round(width / scale) + 'px';
+  f.style.transform = 'scale(' + scale + ')';
+  f.srcdoc = '<!doctype html><meta charset="utf-8"><style>' + css + (part.css || '').replace(/<\/style/gi, '') + 'html{padding:' + margin + '}</style><body>' + part.html;
+  box.style.width = width + 'px';
+  box.style.height = h ? Math.round(h * MM) + 'px' : '200px';
+  f.style.height = h ? Math.round(h * MM / scale) + 'px' : '200px';
+  f.onload = () => { try { const ch = f.contentDocument.documentElement.scrollHeight; if (!h) { box.style.height = Math.round(ch * scale + 8) + 'px'; f.style.height = ch + 'px'; } } catch {} };
   box.append(f); return box;
+}
+function draw() {
+  const list = sheets(); $('total').textContent = 'Total: ' + list.length + (list.length === 1 ? ' sheet of paper' : ' sheets of paper');
+  const box = $('preview'); box.replaceChildren();
+  list.forEach((i, n) => { const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = data.copies[i].label + (list.length > 1 ? ' · sheet ' + (n + 1) : ''); box.append(cap, sheet(i)); });
+}
+function request(action) {
+  const sh = sheets();
+  if (!sh.length) { $('msg').textContent = 'Tick at least one receipt or invoice to include.'; return null; }
+  if (action === 'print' && !$('printer').value) { $('msg').textContent = 'Choose a printer.'; return null; }
+  let ranges = null;
+  if ($('prange').checked) {
+    ranges = [];
+    for (const part of $('range').value.split(',')) {
+      const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!m) { $('msg').textContent = 'Pages: use a format like 1-2 or 1,3.'; return null; }
+      ranges.push([Number(m[1]), Number(m[2] || m[1])]);
+    }
+  }
+  return { action, device: $('printer').value, sheets: sh, copies: 1, landscape: $('landscape').checked, color: $('colour').value === 'color',
+    paper: $('paper').value, margins: $('margins').value, scale: Number($('scale').value) || 100, ranges };
+}
+function go(action) {
+  const r = request(action); if (!r) return;
+  $('msg').textContent = ''; for (const b of document.querySelectorAll('button')) b.disabled = true;
+  window.printDlg.submit(r).then(res => { if (res && res.error) { $('msg').textContent = res.error; for (const b of document.querySelectorAll('button')) b.disabled = false; } });
 }
 async function start() {
   data = await window.printDlg.init();
   $('title').textContent = data.title;
   const sel = $('printer');
-  if (!data.printers.length) { sel.append(new Option('No printers found. Add one in Windows, then try again.', '')); $('print').disabled = true; }
+  if (!data.printers.length) { sel.append(new Option('No printers found. Add one in Windows.', '')); }
   for (const p of data.printers) sel.append(new Option(p.name + (p.isDefault ? ' (Windows default)' : ''), p.name));
   if (data.selected) sel.value = data.selected;
   data.copies.forEach((c, i) => {
-    const l = document.createElement('label'); l.className = 'copy';
-    const k = document.createElement('input'); k.type = 'checkbox'; k.checked = true; k.value = i;
-    k.onchange = draw; l.append(k, document.createTextNode(' ' + c.label)); $('copies').append(l);
+    const l = document.createElement('div'); l.className = 'row';
+    const k = document.createElement('input'); k.type = 'checkbox'; k.checked = true; k.value = i; k.id = 'part' + i; k.onchange = draw;
+    const t = document.createElement('label'); t.htmlFor = k.id; t.textContent = c.label; l.append(k, t); $('parts').append(l);
   });
+  for (const id of ['copies', 'portrait', 'landscape', 'paper', 'margins', 'scale']) $(id).oninput = $(id).onchange = draw;
+  $('moreBtn').onclick = () => { $('more').classList.toggle('open'); $('moreBtn').textContent = $('more').classList.contains('open') ? 'More settings ▴' : 'More settings ▾'; };
+  $('print').onclick = () => go('print'); $('pdf').onclick = () => go('pdf'); $('sys').onclick = () => go('system');
+  $('cancel').onclick = () => window.printDlg.cancel();
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') window.printDlg.cancel(); });
   draw();
 }
-function draw() {
-  const box = $('preview'); box.replaceChildren();
-  const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = 'Print preview'; box.append(cap);
-  for (const i of checked()) box.append(sheet(data.copies[i]));
-}
-function go(action) {
-  const picks = checked();
-  if (!picks.length) { $('msg').textContent = 'Tick at least one copy to print.'; return; }
-  if (action === 'print' && !$('printer').value) { $('msg').textContent = 'Choose a printer.'; return; }
-  $('msg').textContent = ''; for (const b of document.querySelectorAll('button')) b.disabled = true;
-  window.printDlg.submit({ action, device: $('printer').value, copies: picks }).then(r => { if (r && r.error) { $('msg').textContent = r.error; for (const b of document.querySelectorAll('button')) b.disabled = false; } });
-}
-$('print').onclick = () => go('print'); $('pdf').onclick = () => go('pdf'); $('cancel').onclick = () => window.printDlg.cancel();
-document.addEventListener('keydown', e => { if (e.key === 'Escape') window.printDlg.cancel(); });
 start();
 </script></body></html>

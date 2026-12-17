@@ -214,15 +214,25 @@ async function pickPrinter() {
   if (!deviceName) throw Error('Windows has no printer installed. Install the receipt printer driver, then try again.');
   return deviceName;
 }
-async function printHtml(html, deviceName) {
+// Options from the print window, checked here because they come from a web page.
+function printOptions(req) {
+  const o = { landscape: !!req.landscape, color: req.color !== false, margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
+  const scale = Number(req.scale);
+  if (Number.isFinite(scale) && scale >= 25 && scale <= 200 && scale !== 100) o.scaleFactor = Math.round(scale);
+  if (req.paper === 'A4' || req.paper === 'A5') o.pageSize = req.paper;
+  else if (req.paper === 'r80') o.pageSize = { width: 80000, height: 297000 };
+  else if (req.paper === 'r58') o.pageSize = { width: 58000, height: 297000 };
+  return o;
+}
+async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
   const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
   try {
     await printing.loadURL(printUrl);
     await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
     await new Promise(r => setTimeout(r, 300));
     await new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
-      printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
+      const t = dialogMode ? 0 : setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
+      printing.webContents.print({ printBackground: false, margins: { marginType: 'none' }, ...opts, silent: !dialogMode, deviceName },
         (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
     });
   } finally { if (!printing.isDestroyed()) printing.close(); }
@@ -251,8 +261,15 @@ async function chooseAndPrint(title, copies) {
     ipcMain.handle('printdlg:cancel', event => { if (mine(event)) finish(Error('Printing cancelled.')); });
     ipcMain.handle('printdlg:submit', async (event, req) => {
       if (!mine(event)) throw Error('Restricted.');
-      const picks = Array.isArray(req?.copies) ? [...new Set(req.copies.filter(i => Number.isInteger(i) && copies[i]))] : [];
-      if (!picks.length) return { error: 'Tick at least one copy to print.' };
+      let sheets = Array.isArray(req?.sheets) ? req.sheets.filter(i => Number.isInteger(i) && copies[i]).slice(0, 60) : [];
+      if (Array.isArray(req?.ranges)) {
+        const keep = new Set();
+        for (const r of req.ranges.slice(0, 20)) for (let n = Number(r[0]); n <= Number(r[1]) && n <= 60; n++) if (n >= 1) keep.add(n - 1);
+        sheets = sheets.filter((_, n) => keep.has(n));
+      }
+      if (!sheets.length) return { error: 'Nothing to print. Check the pages and the ticked items.' };
+      const part = i => '<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html;
+      const opts = printOptions(req);
       try {
         if (req.action === 'pdf') {
           const save = await dialog.showSaveDialog(win, { title: 'Save as PDF', defaultPath: path.join(app.getPath('documents'), '1904-' + new Date().toISOString().slice(0, 10) + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -260,17 +277,19 @@ async function chooseAndPrint(title, copies) {
           const holder = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
           try {
             await holder.loadURL(printUrl);
-            const body = picks.map(i => '<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html).join('<div style="break-after:page;display:block"></div>');
-            await holder.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(body));
-            writeFileSync(save.filePath, await holder.webContents.printToPDF({ pageSize: 'A4', printBackground: false }));
+            await holder.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(sheets.map(part).join('<div style="break-after:page;display:block"></div>')));
+            const pdf = { pageSize: typeof opts.pageSize === 'string' ? opts.pageSize : 'A4', landscape: opts.landscape, printBackground: false, margins: opts.margins.marginType === 'default' ? undefined : { top: 0, bottom: 0, left: 0, right: 0 } };
+            if (opts.scaleFactor) pdf.scale = opts.scaleFactor / 100;
+            writeFileSync(save.filePath, await holder.webContents.printToPDF(pdf));
           } finally { if (!holder.isDestroyed()) holder.close(); }
           return finish(null, { pdf: save.filePath });
         }
         const names = (await window.webContents.getPrintersAsync()).map(p => p.name);
-        if (typeof req.device !== 'string' || !names.includes(req.device)) return { error: 'That printer is not available. Choose another.' };
-        savePrinter(req.device);
-        for (const i of picks) await printHtml('<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html, req.device);
-        return finish(null, { printed: req.device });
+        if (req.action === 'print' && (typeof req.device !== 'string' || !names.includes(req.device))) return { error: 'That printer is not available. Choose another.' };
+        const device = typeof req.device === 'string' && names.includes(req.device) ? req.device : undefined;
+        if (device) savePrinter(device);
+        for (const i of sheets) await printHtml(part(i), device, opts, req.action === 'system');
+        return finish(null, { printed: device || 'system dialog' });
       } catch (error) { return { error: String(error.message || error) }; }
     });
     win.on('closed', () => finish(Error('Printing cancelled.')));
