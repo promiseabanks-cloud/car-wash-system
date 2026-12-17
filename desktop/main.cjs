@@ -216,14 +216,14 @@ async function pickPrinter() {
 }
 // Options from the print window, checked here because they come from a web page.
 function printOptions(req) {
-  // Only what the person changed in the print window is passed on. By default Windows and the printer driver decide paper and layout, exactly like the first working version.
+  // Default ("Printer default" paper): the printer's own saved Windows paper size, like Chrome. Only what the person changed in the print window is added.
   const o = { margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
-  o.landscape = !!req.landscape;
-  o.roll = req.paper === 'r58' ? 58 : 80;
+  if (req.landscape) o.landscape = true;
   if (req.color === false) o.color = false;
   const scale = Number(req.scale);
   if (Number.isFinite(scale) && scale >= 25 && scale <= 200 && scale !== 100) o.scaleFactor = Math.round(scale);
   if (req.paper === 'A4' || req.paper === 'A5') o.pageSize = req.paper;
+  else if (req.paper === 'r80' || req.paper === 'r58') o.roll = req.paper === 'r58' ? 58 : 80;
   return o;
 }
 async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
@@ -232,9 +232,12 @@ async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
     await printing.loadURL(printUrl);
     await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
     await new Promise(r => setTimeout(r, 300));
-    const { roll = 80, ...rest } = opts; opts = rest;
-    if (!dialogMode && !opts.pageSize) {
-      // A receipt is a narrow roll: tell Windows the exact width and the real height of this receipt, upright. Otherwise the driver's own default (often sideways) is used.
+    const { roll, ...rest } = opts; opts = rest;
+    if (!dialogMode && !opts.pageSize && !roll) {
+      // Without this Electron prints silently on A4, which came out blank or as a thin sideways strip on the receipt printer.
+      opts.usePrinterDefaultPageSize = true;
+    } else if (!dialogMode && !opts.pageSize) {
+      // A receipt is a narrow roll: tell Windows the exact width and the real height of this receipt, upright. Only used when the person picks a roll size under More settings.
       if (roll === 58) await printing.webContents.executeJavaScript('document.body.style.width="50mm"');
       const px = Number(await printing.webContents.executeJavaScript('document.documentElement.scrollHeight'));
       const height = Math.min(1200000, Math.max(60000, Math.ceil((Number.isFinite(px) ? px : 400) * 264.6) + 12000));
@@ -474,7 +477,10 @@ app.whenReady().then(() => {
     fromSite(event);
     const css = String(payload?.css ?? '').slice(0, 20000).replace(/<\/style/gi, ''), html = String(payload?.html ?? '').slice(0, 200000);
     if (!html) throw Error('Nothing to print.');
-    await chooseAndPrint('Print receipt', [{ label: 'Receipt', html, css }]);
+    // A sale prints twice: one receipt for the customer, one for the cashier, each its own print job so the printer cuts between them.
+    if (/TEST ONLY/.test(html)) return await chooseAndPrint('Print test receipt', [{ label: 'Test receipt', html, css }]);
+    const tag = label => '<p style="text-align:center;font:bold 12px Consolas,monospace;margin:1mm 0">' + label.toUpperCase() + '</p>';
+    await chooseAndPrint('Print receipt', ['Customer copy', 'Cashier copy'].map(label => ({ label, html: tag(label) + html, css })));
   });
   ipcMain.handle('counter:printers', async event => {
     owner(event, localUrl);
