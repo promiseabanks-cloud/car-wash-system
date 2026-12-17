@@ -216,12 +216,13 @@ async function pickPrinter() {
 }
 // Options from the print window, checked here because they come from a web page.
 function printOptions(req) {
-  const o = { landscape: !!req.landscape, color: req.color !== false, margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
+  // Only what the person changed in the print window is passed on. By default Windows and the printer driver decide paper and layout, exactly like the first working version.
+  const o = { margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
+  if (req.landscape) o.landscape = true;
+  if (req.color === false) o.color = false;
   const scale = Number(req.scale);
   if (Number.isFinite(scale) && scale >= 25 && scale <= 200 && scale !== 100) o.scaleFactor = Math.round(scale);
   if (req.paper === 'A4' || req.paper === 'A5') o.pageSize = req.paper;
-  else if (req.paper === 'r80') o.pageSize = { width: 80000, height: 297000 };
-  else if (req.paper === 'r58') o.pageSize = { width: 58000, height: 297000 };
   return o;
 }
 async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
