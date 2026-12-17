@@ -5,7 +5,8 @@
  * Why: the chef records a batch on the kitchen screen, but the counter kept showing the pastry as sold out. The stock
  * sync (chowdeck.php, c1904_ps_sync) already works out made minus sold; it just was not running often enough. This module
  *  - re-runs that sync (at most every 20 seconds) whenever any page on the cafe site is served,
- *  - gives the counter a small live feed (?c1904_ps=1) so tiles show "N left" and flip between sold out and on sale
+ *  - gives the counter a small live feed (?c1904_ps=1, checked every 20s only while a pastry is at 20% or less or
+ *    sold out in the last 30 minutes, otherwise every 3 minutes) so tiles show "N left" and flip between sold out and on sale
  *    without anyone reloading, and pops a short note when a new batch lands or a pastry sells out.
  * Staff only, blog 3 (the cafe site). Does nothing when pastry stock is switched off.
  *
@@ -33,16 +34,20 @@ add_action(
 	60
 );
 
-/** item id => [left, out] for every tracked pastry. */
+/** item id => [left, made, out] for every tracked pastry. Reads today's batches and orders once, not once per pastry. */
 function c1904_psf_state() {
 	$out = array();
 	if ( ! function_exists( 'c1904_ps_items' ) ) {
 		return $out;
 	}
+	$day  = c1904_ps_day();
+	$made = c1904_ps_made( $day );
+	$sold = c1904_ps_sold( $day );
 	foreach ( c1904_ps_items() as $id ) {
 		$it = c1904_cafe_item( (int) $id );
 		if ( $it ) {
-			$out[ (int) $id ] = array( 'left' => max( 0, (int) c1904_ps_left( (int) $id ) ), 'out' => (int) $it->sold_out ? 1 : 0 );
+			$m                = (int) ( $made[ (int) $id ] ?? 0 );
+			$out[ (int) $id ] = array( 'left' => max( 0, $m - (int) ( $sold[ (int) $id ] ?? 0 ) ), 'made' => $m, 'out' => (int) $it->sold_out ? 1 : 0 );
 		}
 	}
 	return $out;
@@ -55,10 +60,19 @@ add_action(
 			return;
 		}
 		nocache_headers();
-		if ( function_exists( 'c1904_ps_on' ) && c1904_ps_on() ) {
+		// Every counter shares one answer for 10 seconds, and the stock sync keeps its 20-second throttle.
+		$cached = get_transient( 'c1904_psf_feed' );
+		if ( is_array( $cached ) ) {
+			wp_send_json( $cached );
+		}
+		$on = function_exists( 'c1904_ps_on' ) && c1904_ps_on();
+		if ( $on && ! get_transient( 'c1904_ps_throttle' ) ) {
+			set_transient( 'c1904_ps_throttle', 1, 20 );
 			c1904_ps_sync();
 		}
-		wp_send_json( array( 'on' => function_exists( 'c1904_ps_on' ) && c1904_ps_on(), 'items' => c1904_psf_state() ) );
+		$feed = array( 'on' => $on, 'items' => c1904_psf_state() );
+		set_transient( 'c1904_psf_feed', $feed, 10 );
+		wp_send_json( $feed );
 	},
 	8
 );
@@ -118,7 +132,20 @@ add_action(
    paint();
   }catch(e){}
  }
- paint();setInterval(tick,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+ // Check often only when it matters: a pastry is down to 20% of what was made today, or sold out in the last 30 minutes
+ // (a new batch is likely). Otherwise every 3 minutes, so a batch for a long-gone pastry still shows within 3 minutes.
+ const outSince={};
+ function watching(){
+  const now=Date.now();
+  return Object.entries(state).some(([id,s])=>{
+   if(!s.out){delete outSince[id];return s.made>0&&s.left<=Math.max(1,Math.ceil(s.made*0.2))}
+   if(!outSince[id])outSince[id]=s.made>0?now:now-1800000;
+   return now-outSince[id]<1800000;
+  });
+ }
+ let timer=0;
+ function plan(){clearTimeout(timer);timer=setTimeout(async()=>{await tick();plan()},watching()?20000:180000)}
+ paint();plan();document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick().then(plan)});
 })();
 </script>
 		<?php
