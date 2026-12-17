@@ -35,6 +35,9 @@ function orderFromCatalog(catalog, cart, guest, now = Date.now(), method = 'CASH
     out[id] = n;
   }
   const money = totals(lines, catalog.rates);
+  // One flat takeout pack fee per order when any item is takeout (same rule as the online Counter).
+  money.fee = Object.keys(out).length ? (Number.isSafeInteger(catalog.fee) ? catalog.fee : 700) : 0;
+  money.total += money.fee;
   if (!Number.isSafeInteger(money.total) || money.total <= 0) throw Error('Invalid total.');
   const key = 'Q' + randomUUID().replaceAll('-', '');
   const name = String(guest ?? '').trim().slice(0, 40);

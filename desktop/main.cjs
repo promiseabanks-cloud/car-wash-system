@@ -68,7 +68,8 @@ async function capture(event, data) {
     }
   } catch { /* old server or offline: keep whatever was cached */ }
   if (!extras && cache?.uid === data.uid) extras = cache.extras ?? null;
-  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, extras, rates: data.rates,
+  const fee = Number.isSafeInteger(remote.fee) && remote.fee >= 0 && remote.fee <= 100000 ? remote.fee : (cache?.uid === data.uid && Number.isSafeInteger(cache.fee) ? cache.fee : 700);
+  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, extras, fee, rates: data.rates,
     issued, expires: Math.min(data.end, issued + 12 * 3600000), form: data.form, photos: {} };
   const photoUrls = Object.entries(data.photos ?? {}).slice(0, 150);
   const cached = cache;
@@ -232,7 +233,8 @@ async function print(order) {
   for (const label of ['Customer copy', 'Cashier copy']) {
     const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
     const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
-      ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
+      ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)]),
+      ...(order.money.fee ? [['Takeout pack fee', money(order.money.fee)]] : [])];
     const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + fmtDate(order.packet.at * 1000) +
       '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
       rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +

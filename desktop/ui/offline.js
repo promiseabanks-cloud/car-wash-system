@@ -69,7 +69,8 @@ function quote(cart) {
     subtotal += price * quantity;
     if (![12,64].includes(Number(id)) && !/^\s*bottled\s+water\b/i.test(name)) base += price * quantity;
   }
-  return subtotal + Math.round(catalog.rates.reduce((m,r) => m + Math.round(base * r / 10), 0) / 100);
+  const fee = Object.keys(cart).some(id => (window.offlineTake?.[id] || 0) > 0) ? (Number.isSafeInteger(catalog.fee) ? catalog.fee : 700) : 0;
+  return subtotal + fee + Math.round(catalog.rates.reduce((m,r) => m + Math.round(base * r / 10), 0) / 100);
 }
 
 const toast = document.getElementById('toast');
@@ -300,6 +301,8 @@ function decorateLines(box) {
       const next = ((window.offlineTake[id] || 0) + 1) % (qty + 1);
       if (next) window.offlineTake[id] = next; else delete window.offlineTake[id];
       b.textContent = next ? next + ' takeout' : 'Eat in';
+      // Recalculate the total (fee) once, after this click. Not from the observer, so it cannot loop.
+      setTimeout(() => window.desktopOrder?.set(window.desktopOrder.get()), 0);
     };
     line.querySelector('.cafe-qty').after(b);
   }
