@@ -227,9 +227,59 @@ async function printHtml(html, deviceName) {
     });
   } finally { if (!printing.isDestroyed()) printing.close(); }
 }
+
+// One print window for every receipt, invoice and website print: pick the printer, see the preview, print or save as PDF.
+let printDialog = null;
+async function chooseAndPrint(title, copies) {
+  if (printDialog && !printDialog.isDestroyed()) { printDialog.focus(); throw Error('A print window is already open.'); }
+  const printers = (await window.webContents.getPrintersAsync()).map(p => ({ name: p.name, isDefault: !!p.isDefault }));
+  const selected = (printer && printers.find(p => p.name === printer)?.name) || printers.find(p => p.isDefault)?.name || '';
+  return await new Promise((resolve, reject) => {
+    const win = new BrowserWindow({ width: 880, height: 700, parent: window, modal: true, title: 'Print', autoHideMenuBar: true, minimizable: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'print-preload.cjs') } });
+    printDialog = win;
+    let done = false;
+    const finish = (error, value) => {
+      if (done) return; done = true;
+      ipcMain.removeHandler('printdlg:init'); ipcMain.removeHandler('printdlg:submit'); ipcMain.removeHandler('printdlg:cancel');
+      if (!win.isDestroyed()) win.destroy();
+      printDialog = null;
+      error ? reject(error) : resolve(value);
+    };
+    const mine = event => event.sender === win.webContents;
+    ipcMain.handle('printdlg:init', event => { if (!mine(event)) throw Error('Restricted.'); return { title, printers, selected, copies: copies.map(c => ({ label: c.label, html: c.html, css: c.css || '' })) }; });
+    ipcMain.handle('printdlg:cancel', event => { if (mine(event)) finish(Error('Printing cancelled.')); });
+    ipcMain.handle('printdlg:submit', async (event, req) => {
+      if (!mine(event)) throw Error('Restricted.');
+      const picks = Array.isArray(req?.copies) ? [...new Set(req.copies.filter(i => Number.isInteger(i) && copies[i]))] : [];
+      if (!picks.length) return { error: 'Tick at least one copy to print.' };
+      try {
+        if (req.action === 'pdf') {
+          const save = await dialog.showSaveDialog(win, { title: 'Save as PDF', defaultPath: path.join(app.getPath('documents'), '1904-' + new Date().toISOString().slice(0, 10) + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+          if (save.canceled || !save.filePath) return { error: 'Not saved.' };
+          const holder = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+          try {
+            await holder.loadURL(printUrl);
+            const body = picks.map(i => '<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html).join('<div style="break-after:page;display:block"></div>');
+            await holder.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(body));
+            writeFileSync(save.filePath, await holder.webContents.printToPDF({ pageSize: 'A4', printBackground: false }));
+          } finally { if (!holder.isDestroyed()) holder.close(); }
+          return finish(null, { pdf: save.filePath });
+        }
+        const names = (await window.webContents.getPrintersAsync()).map(p => p.name);
+        if (typeof req.device !== 'string' || !names.includes(req.device)) return { error: 'That printer is not available. Choose another.' };
+        savePrinter(req.device);
+        for (const i of picks) await printHtml('<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html, req.device);
+        return finish(null, { printed: req.device });
+      } catch (error) { return { error: String(error.message || error) }; }
+    });
+    win.on('closed', () => finish(Error('Printing cancelled.')));
+    void win.loadFile(path.join(__dirname, 'ui', 'print.html'));
+  });
+}
 const fmtDate = at => new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(at);
 async function print(order) {
-  const deviceName = await pickPrinter();
+  const copies = [];
   for (const label of ['Customer copy', 'Cashier copy']) {
     const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
     const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
@@ -239,8 +289,9 @@ async function print(order) {
       '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
       rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
       '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
-    await printHtml(html, deviceName);
+    copies.push({ label, html });
   }
+  await chooseAndPrint('Print receipt', copies);
 }
 async function printInvoice(data) {
   const text = (v, n) => String(v ?? '').slice(0, n);
@@ -251,7 +302,7 @@ async function printInvoice(data) {
   const html = '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(text(data.ref, 30)) + '<br>' + fmtDate(Date.now()) +
     (data.name ? '<br>' + esc(text(data.name, 28)) : '') + '</p><hr>' + rows + '<hr><div><b>Total due</b><b>' + esc(text(data.total, 20)) +
     '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';
-  await printHtml(html, await pickPrinter());
+  await chooseAndPrint('Print invoice', [{ label: 'Invoice', html }]);
 }
 // An online page that loses the internet leaves every click waiting on the network, so the
 // window looks frozen. Probe a static file (never PHP, so it puts no load on the database)  and move to the local Counter as soon as it is unreachable.
@@ -384,7 +435,7 @@ app.whenReady().then(() => {
     fromSite(event);
     const css = String(payload?.css ?? '').slice(0, 20000).replace(/<\/style/gi, ''), html = String(payload?.html ?? '').slice(0, 200000);
     if (!html) throw Error('Nothing to print.');
-    await printHtml('<style>' + css + '</style>' + html, await pickPrinter());
+    await chooseAndPrint('Print receipt', [{ label: 'Receipt', html, css }]);
   });
   ipcMain.handle('counter:printers', async event => {
     owner(event, localUrl);
