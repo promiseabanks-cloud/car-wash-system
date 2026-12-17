@@ -218,7 +218,8 @@ async function pickPrinter() {
 function printOptions(req) {
   // Only what the person changed in the print window is passed on. By default Windows and the printer driver decide paper and layout, exactly like the first working version.
   const o = { margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
-  if (req.landscape) o.landscape = true;
+  o.landscape = !!req.landscape;
+  o.roll = req.paper === 'r58' ? 58 : 80;
   if (req.color === false) o.color = false;
   const scale = Number(req.scale);
   if (Number.isFinite(scale) && scale >= 25 && scale <= 200 && scale !== 100) o.scaleFactor = Math.round(scale);
@@ -231,6 +232,14 @@ async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
     await printing.loadURL(printUrl);
     await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
     await new Promise(r => setTimeout(r, 300));
+    const { roll = 80, ...rest } = opts; opts = rest;
+    if (!opts.pageSize) {
+      // A receipt is a narrow roll: tell Windows the exact width and the real height of this receipt, upright. Otherwise the driver's own default (often sideways) is used.
+      if (roll === 58) await printing.webContents.executeJavaScript('document.body.style.width="50mm"');
+      const px = Number(await printing.webContents.executeJavaScript('document.documentElement.scrollHeight'));
+      const height = Math.min(1200000, Math.max(60000, Math.ceil((Number.isFinite(px) ? px : 400) * 264.6) + 12000));
+      opts.pageSize = { width: roll * 1000, height };
+    }
     await new Promise((resolve, reject) => {
       const t = dialogMode ? 0 : setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
       printing.webContents.print({ printBackground: false, margins: { marginType: 'none' }, ...opts, silent: !dialogMode, deviceName },
