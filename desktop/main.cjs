@@ -300,7 +300,7 @@ async function chooseAndPrint(title, copies) {
         if (device) savePrinter(device);
         // Print always goes through Windows' own print dialog so the printer's saved Windows settings (paper, orientation) apply, like Chrome.
         win.hide();
-        try { for (const i of sheets) await printHtml(part(i), device, {}, true); } catch (e) { if (!win.isDestroyed()) win.show(); throw e; }
+        try { await printHtml(sheets.map(part).join('<div style="break-after:page;page-break-after:always;height:0;display:block"></div>'), device, {}, true); } catch (e) { if (!win.isDestroyed()) win.show(); throw e; }
         return finish(null, { printed: device || 'system dialog' });
       } catch (error) { return { error: String(error.message || error) }; }
     });
