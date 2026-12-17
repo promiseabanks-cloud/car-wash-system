@@ -233,7 +233,7 @@ async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
     await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
     await new Promise(r => setTimeout(r, 300));
     const { roll = 80, ...rest } = opts; opts = rest;
-    if (!opts.pageSize) {
+    if (!dialogMode && !opts.pageSize) {
       // A receipt is a narrow roll: tell Windows the exact width and the real height of this receipt, upright. Otherwise the driver's own default (often sideways) is used.
       if (roll === 58) await printing.webContents.executeJavaScript('document.body.style.width="50mm"');
       const px = Number(await printing.webContents.executeJavaScript('document.documentElement.scrollHeight'));
@@ -242,7 +242,7 @@ async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
     }
     await new Promise((resolve, reject) => {
       const t = dialogMode ? 0 : setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
-      printing.webContents.print({ printBackground: false, margins: { marginType: 'none' }, ...opts, silent: !dialogMode, deviceName },
+      printing.webContents.print(dialogMode ? { silent: false, printBackground: false } : { printBackground: false, margins: { marginType: 'none' }, ...opts, silent: true, deviceName },
         (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
     });
   } finally { if (!printing.isDestroyed()) printing.close(); }
@@ -298,7 +298,9 @@ async function chooseAndPrint(title, copies) {
         if (req.action === 'print' && (typeof req.device !== 'string' || !names.includes(req.device))) return { error: 'That printer is not available. Choose another.' };
         const device = typeof req.device === 'string' && names.includes(req.device) ? req.device : undefined;
         if (device) savePrinter(device);
-        for (const i of sheets) await printHtml(part(i), device, opts, req.action === 'system');
+        // Print always goes through Windows' own print dialog so the printer's saved Windows settings (paper, orientation) apply, like Chrome.
+        win.hide();
+        try { for (const i of sheets) await printHtml(part(i), device, {}, true); } catch (e) { if (!win.isDestroyed()) win.show(); throw e; }
         return finish(null, { printed: device || 'system dialog' });
       } catch (error) { return { error: String(error.message || error) }; }
     });
