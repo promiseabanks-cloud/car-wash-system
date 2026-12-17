@@ -6,7 +6,7 @@ function oc19_allowed(){
 function oc19_catalog(){
  $menu=[];
  foreach(c1904_cafe_menu() as $cat)foreach($cat['items'] as $i)if(!$i->sold_out&&$i->active)$menu[$i->id]=[$i->name,(int)$i->price,$cat['cat']->name];
- return ['menu'=>$menu,'staff'=>cafe1904_picker(),'at'=>time(),'name'=>wp_get_current_user()->display_name];
+ return ['menu'=>$menu,'staff'=>cafe1904_picker(),'at'=>time(),'name'=>wp_get_current_user()->display_name,'fee'=>function_exists('c1904_takeout_fee')?c1904_takeout_fee():0];
 }
 function oc19_save($s,$t,$options){
  global $wpdb;
