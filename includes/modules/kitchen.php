@@ -107,7 +107,7 @@ function kq19_decorate(&$out,$items,$day){
  $begin=$day===$today?gmdate('Y-m-d',strtotime($day.' -1 day')):$day;
  $end=gmdate('Y-m-d',strtotime($day.' +1 day'));
  $t=c1904_table('cafe_orders');
- $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.items,o.created_at,o.customer_name,o.note,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source='COUNTER' AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
+ $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.order_key,o.items,o.created_at,o.customer_name,o.note,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source='COUNTER' AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
  foreach($rows as $o){
  $done=maybe_unserialize($o->completed);
  if($done){if(substr($done['at'],0,10)===$day)$out['done'][]=$done;continue;}
@@ -119,8 +119,10 @@ function kq19_decorate(&$out,$items,$day){
  $id=(int)$l['id'];$qty=(int)$l['qty'];
  if(($items[$id]??'')==='fresh')$lines[]=['id'=>$id,'name'=>$l['name'],'qty'=>$qty,'service'=>dining1904_label($qty,(int)($take[$id]??0))];
  }
+ $lines=kq19_pre_subtract($lines,$o->order_key??'');if(!$lines)continue;
  $out['queue'][]=['id'=>(int)$o->id,'sig'=>$sig,'ref'=>c1904_cafe_receipt_no($o),'name'=>trim($o->customer_name??'')?:'Walk-in','epoch'=>(new DateTimeImmutable($o->created_at,wp_timezone()))->getTimestamp(),'server'=>get_option('cafe1904_waiter_order_'.$o->id,[])['name']??'','at'=>mysql2date('j M · g:i a',$o->created_at),'note'=>$o->note,'lines'=>$lines];
  }
+ kq19_pre_merge($out,$items,$day,$bar);
 }
 function kq19_finish($ticket,$table,$opts){
  global $wpdb;
@@ -144,7 +146,7 @@ function kq19_action($chef){
  $day=c1904_today();$data=k1904_data($day,$chef);$ok=false;
  if($_POST['kq19']==='finish'){
  $first=$data['queue'][0]??null;
- if($first&&$first['sig']===($_POST['sig']??''))$ok=kq19_finish($first,c1904_table('cafe_orders'),$wpdb->options);
+ if($first&&$first['sig']===($_POST['sig']??''))$ok=!empty($first['pre'])?kq19_pre_finish($first):kq19_finish($first,c1904_table('cafe_orders'),$wpdb->options);
  }elseif($_POST['kq19']==='count'&&!$chef&&$data['stockRev']===($_POST['sig']??'')){
  $qty=[];
  foreach($data['stock'] as $id=>$expected){
@@ -185,7 +187,7 @@ function k1904_live(){
     global $wpdb;
     $today=c1904_today();
     $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.stage,r.option_value AS revision FROM ".c1904_table('cafe_orders')." o LEFT JOIN $wpdb->options r ON r.option_name=CONCAT('oc1904_rev_',o.id) WHERE o.status='OK' AND o.created_at >= %s AND o.created_at < %s ORDER BY o.id DESC",$today.' 00:00:00',gmdate('Y-m-d',strtotime($today.' +1 day')).' 00:00:00'));
-    return ['today'=>$today,'edits'=>array_filter(wp_list_pluck($rows,'revision','id')),'ids'=>array_map('intval',wp_list_pluck($rows,'id')),'version'=>md5(wp_json_encode($rows).get_option('kq19_revision',''))];
+    return ['today'=>$today,'edits'=>array_filter(wp_list_pluck($rows,'revision','id')),'ids'=>array_merge(array_map('intval',wp_list_pluck($rows,'id')),kq19_pre_ids()),'version'=>md5(wp_json_encode($rows).get_option('kq19_revision',''))];
 }
 add_action('template_redirect',function(){
     if(!function_exists('c1904_is_staff_site')||!c1904_is_staff_site())return;

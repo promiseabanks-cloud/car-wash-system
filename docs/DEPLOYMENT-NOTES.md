@@ -20,3 +20,8 @@ One flat fee per counter takeout order (default 700 naira, site option `c1904_ta
 
 ## 2026-12-17 takeout freeze fix (not yet deployed)
 Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-fee.php` watched the cart lines with a MutationObserver and re-painted the counter whenever the dining selects looked different. The re-paint rebuilds the lines (and wipes the selects for a moment), which looked like "takeout turned off", which re-painted again, in an endless loop. Fix: the fee script now ignores the half-built state (rows without selects), debounces, and stops after 4 redraws a second. The fee itself is unchanged: one flat 700 naira (`c1904_takeout_fee`, Settings > Cafe counter) per takeout order, shown in the total with a note. Deploy file: `includes/takeout-fee.php` only. Browser reproduction rig: lines/selects harness with the patched cafe.js, fee script and fulfil script.
+
+## 2026-12-17 Pastry sync, batch numbers, send to kitchen before payment
+- modules/pastry-sync.php: stock re-syncs within 20 s of any change; counter shows "N left" and refreshes.
+- modules/kitchen.php: batch number guard (First..Eighth; a number already recorded for that pastry/day is refused).
+- modules/kitchen-presend.php (new): counter "Send to kitchen" button; ticket option kq19_pre_<uuid>, sent tracker kq19sent_<order_key>; kitchen.php subtracts already-sent quantities when the paid order arrives (same order_key), so nothing is cooked twice. Live kitchen.php md5 48e49e1b, presend 7f5a459b. Backup 1904-backups/takeout-freeze-20261217/kitchen-before-presend.php.
