@@ -186,42 +186,59 @@ add_action(
 		$names = function_exists( 'k1904_pastries' ) ? k1904_pastries() : array();
 		$part  = <<<'LOW26'
 <style>
-#low26{display:none;align-items:center;gap:6px;border:0;border-radius:20px;padding:7px 12px;background:#b42318;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;animation:low26 1.1s ease-in-out infinite}
-#low26.on{display:inline-flex}@keyframes low26{50%{opacity:.35}}
-#lowlist26{margin:12px auto;max-width:760px;background:#fff;border:2px solid #b42318;border-radius:14px;padding:14px 16px}
-#lowlist26 h3{margin:0 0 8px;color:#b42318}#lowlist26 p{display:flex;justify-content:space-between;gap:10px;margin:0;padding:9px 0;border-bottom:1px solid #eee}#lowlist26 p:last-of-type{border:0}
-#lowlist26 em{font-style:normal;font-weight:700;color:#b42318}
-@media (prefers-reduced-motion:reduce){#low26{animation:none}}@media print{#low26,#lowlist26{display:none!important}}
+#low26{display:none;align-items:center;gap:8px;padding:6px 12px 6px 10px;min-height:39px;border-radius:24px;background:#ffffff18;color:#fff;font-size:14px;font-weight:650;box-shadow:inset 0 0 0 1px #ff744e80}
+#low26.on{display:inline-flex}
+#low26 i{width:10px;height:10px;border-radius:50%;background:var(--signal,#ff744e);box-shadow:0 0 0 0 #ff744e99;animation:low26 1.6s ease-out infinite}
+#low26 b{background:var(--signal,#ff744e);color:#fff;border-radius:12px;padding:1px 8px;font-size:13px}
+@keyframes low26{0%{box-shadow:0 0 0 0 #ff744ea0}70%{box-shadow:0 0 0 9px #ff744e00}100%{box-shadow:0 0 0 0 #ff744e00}}
+#lowlist26{margin:12px auto;max-width:760px;padding:18px;background:#fff;border-radius:18px;border:1px solid var(--edge19,#dfe3dc);border-top:5px solid var(--signal,#ff744e)}
+#lowlist26 .pair{margin-bottom:4px}#lowlist26 h3{margin:0;font-size:20px;letter-spacing:-.3px}#lowlist26 .pair button{background:#e5eee9;border-radius:13px;min-height:38px;padding:7px 14px}
+#lowlist26 .lowsub{margin:0 0 6px;color:#54665f;font-size:14px}
+.low26row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:6px 14px;padding:12px 0;border-bottom:1px solid #ebeae1}
+.low26row:last-child{border-bottom:0}.low26row .image19{width:44px;height:44px;border-radius:11px;background:#eef1ec;overflow:hidden;display:block}.low26row .image19 img{width:100%;height:100%;object-fit:cover}
+.low26row strong{font-size:17px}.low26row span.n{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.low26bar{grid-column:2/4;height:6px;border-radius:6px;background:#eef1ec;overflow:hidden}.low26bar i{display:block;height:100%;border-radius:6px;background:var(--signal,#ff744e)}
+.low26row.out span.n{background:#ffe3da;color:#a42b0c;border-radius:12px;padding:3px 10px;font-size:13px}
+#lowgo26{margin-top:14px;width:100%;background:var(--accent,#ffcb57);color:var(--ink,#152f28);border-radius:14px;min-height:48px;font-weight:700}
+@media(prefers-reduced-motion:reduce){#low26 i{animation:none}}@media print{#low26,#lowlist26{display:none!important}}
 </style>
-<section id="lowlist26" hidden aria-labelledby="lowhead26"><div class="pair"><h3 id="lowhead26">Pastries running low</h3><button type="button" id="lowclose26">Close</button></div><div id="lowrows26"></div><small>Low means 20% or less of what was baked today is left. Record a new batch to clear it.</small></section>
+<section id="lowlist26" hidden aria-labelledby="lowhead26"><div class="pair"><h3 id="lowhead26">Pastries running low</h3><button type="button" id="lowclose26">Close</button></div><p class="lowsub">20% or less of today's batches left. Recording a new batch clears the alert.</p><div id="lowrows26"></div><button type="button" id="lowgo26">Record a batch</button></section>
 <script>
 (()=>{
  const bell=document.getElementById('bell26');if(!bell)return;
  let state=__STATE__;
  const names=__NAMES__;
- const pill=document.createElement('button');pill.type='button';pill.id='low26';pill.setAttribute('aria-controls','lowlist26');bell.before(pill);
+ const pill=document.createElement('button');pill.type='button';pill.id='low26';pill.setAttribute('aria-controls','lowlist26');pill.setAttribute('aria-expanded','false');bell.before(pill);
  const box=document.getElementById('lowlist26'),rows=document.getElementById('lowrows26');
  const anchor=document.getElementById('alerts26');if(anchor)anchor.before(box);
- let known=new Set();
- function low(){return Object.entries(state).filter(([,s])=>s.made>0&&(s.out||s.left<=Math.max(1,Math.ceil(s.made*0.2)))).map(([id,s])=>({id,name:names[id]||('Item '+id),...s}))}
+ const pic=id=>{if(typeof photo19==='function')return photo19(id);const s=document.createElement('span');s.className='image19';return s};
+ let known=new Set(),ready=false;
+ function low(){return Object.entries(state).filter(([,s])=>s.made>0&&(s.out||s.left<=Math.max(1,Math.ceil(s.made*0.2)))).map(([id,s])=>({id,name:names[id]||('Item '+id),...s})).sort((a,b)=>a.left/a.made-b.left/b.made)}
  function draw(){
   const list=low();
   pill.classList.toggle('on',list.length>0);
-  pill.textContent='⚠ Pastry low ('+list.length+')';
-  pill.setAttribute('aria-label',list.length+' pastries running low. Show which.');
+  pill.replaceChildren(document.createElement('i'),document.createTextNode('Pastry low'),Object.assign(document.createElement('b'),{textContent:String(list.length)}));
+  pill.setAttribute('aria-label',list.length+(list.length===1?' pastry':' pastries')+' running low. Show which.');
   rows.replaceChildren();
-  for(const p of list){const r=document.createElement('p'),a=document.createElement('span'),b=document.createElement('em');a.textContent=p.name;b.textContent=p.left>0?p.left+' left of '+p.made:'Sold out';r.append(a,b);rows.append(r)}
-  if(!list.length)box.hidden=true;
+  for(const p of list){
+   const r=document.createElement('div');r.className='low26row'+(p.left>0?'':' out');
+   const n=document.createElement('strong');n.textContent=p.name;
+   const c=document.createElement('span');c.className='n';c.textContent=p.left>0?p.left+' of '+p.made+' left':'Sold out';
+   const bar=document.createElement('div');bar.className='low26bar';const f=document.createElement('i');f.style.width=Math.max(4,Math.round(100*p.left/p.made))+'%';bar.append(f);
+   r.append(pic(p.id),n,c);if(p.left>0)r.append(bar);rows.append(r);
+  }
+  if(!list.length){box.hidden=true;pill.setAttribute('aria-expanded','false')}
   const fresh=list.filter(p=>!known.has(p.id));
-  if(fresh.length&&known.size+fresh.length>0&&draw.ready){
+  if(fresh.length&&ready){
    const h=document.getElementById('history');
    for(const p of fresh)if(h)h.prepend(Object.assign(document.createElement('p'),{textContent:'Low stock · '+p.name+' · '+(p.left>0?p.left+' left':'sold out')}));
    try{if(typeof audio!=='undefined'&&audio&&typeof chime==='function')chime()}catch(e){}
   }
-  known=new Set(list.map(p=>p.id));draw.ready=true;
+  known=new Set(list.map(p=>p.id));ready=true;
  }
- pill.onclick=()=>{box.hidden=!box.hidden;if(!box.hidden)box.scrollIntoView({behavior:'smooth',block:'start'})};
- document.getElementById('lowclose26').onclick=()=>{box.hidden=true};
+ pill.onclick=()=>{box.hidden=!box.hidden;pill.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)box.scrollIntoView({behavior:'smooth',block:'start'})};
+ document.getElementById('lowclose26').onclick=()=>{box.hidden=true;pill.setAttribute('aria-expanded','false')};
+ document.getElementById('lowgo26').onclick=()=>{box.hidden=true;try{view='pastries';render();window.scrollTo(0,0)}catch(e){location.href='/'}};
  async function tick(){
   try{const r=await fetch('/?c1904_ps=1',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();if(j&&j.on){state=j.items||{};draw()}}catch(e){}
  }
