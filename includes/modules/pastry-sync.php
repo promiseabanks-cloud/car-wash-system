@@ -200,8 +200,8 @@ add_action(
 .low26bar{grid-column:2/4;height:6px;border-radius:6px;background:#eef1ec;overflow:hidden}.low26bar i{display:block;height:100%;border-radius:6px;background:var(--signal,#ff744e)}
 .low26row.out span.n{background:#ffe3da;color:#a42b0c;border-radius:12px;padding:3px 10px;font-size:13px}
 #lowgo26{margin-top:14px;width:100%;background:var(--accent,#ffcb57);color:var(--ink,#152f28);border-radius:14px;min-height:48px;font-weight:700}
-#tiles .tile{white-space:nowrap;align-items:center;gap:10px}#tiles .tile b{font-weight:800;line-height:1}
-@media(max-width:820px){body #tiles.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#tiles .tile{font-size:14px;padding:12px 14px;min-height:56px}#tiles .tile b{font-size:24px}}
+body #tiles .tile{white-space:nowrap;justify-content:flex-start;align-items:baseline;gap:12px}#tiles .tile b{font-weight:800;line-height:1}
+@media(max-width:820px){body #tiles.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#tiles .tile{font-size:14px;padding:12px 14px}#tiles .tile b{font-size:24px}}
 @media(prefers-reduced-motion:reduce){#low26 i{animation:none}}@media print{#low26,#lowlist26{display:none!important}}
 </style>
 <section id="lowlist26" hidden aria-labelledby="lowhead26"><div class="pair"><h3 id="lowhead26">Pastries running low</h3><button type="button" id="lowclose26">Close</button></div><p class="lowsub">20% or less of today's batches left. Recording a new batch clears the alert.</p><div id="lowrows26"></div><button type="button" id="lowgo26">Record a batch</button></section>
