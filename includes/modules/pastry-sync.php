@@ -5,8 +5,8 @@
  * Why: the chef records a batch on the kitchen screen, but the counter kept showing the pastry as sold out. The stock
  * sync (chowdeck.php, c1904_ps_sync) already works out made minus sold; it just was not running often enough. This module
  *  - re-runs that sync (at most every 20 seconds) whenever any page on the cafe site is served,
- *  - gives the counter a small live feed (?c1904_ps=1, checked every 20s only while a pastry is at 20% or less or
- *    sold out in the last 30 minutes, otherwise every 3 minutes) so tiles show "N left" and flip between sold out and on sale
+ *  - gives the counter a small live feed (?c1904_ps=1, read only when the counter is used: page load, coming back to
+ *    the screen, tapping a pastry; no timer) so tiles show "N left" and flip between sold out and on sale
  *    without anyone reloading, and pops a short note when a new batch lands or a pastry sells out.
  * Staff only, blog 3 (the cafe site). Does nothing when pastry stock is switched off.
  *
@@ -143,20 +143,14 @@ add_action(
    paint();
   }catch(e){}
  }
- // Check often only when it matters: a pastry is down to 20% of what was made today, or sold out in the last 30 minutes
- // (a new batch is likely). Otherwise every 3 minutes, so a batch for a long-gone pastry still shows within 3 minutes.
- const outSince={};
- function watching(){
-  const now=Date.now();
-  return Object.entries(state).some(([id,s])=>{
-   if(!s.out){delete outSince[id];return s.made>0&&s.left<=Math.max(1,Math.ceil(s.made*0.2))}
-   if(!outSince[id])outSince[id]=s.made>0?now:now-1800000;
-   return now-outSince[id]<1800000;
-  });
- }
- let timer=0;
- function plan(){clearTimeout(timer);timer=setTimeout(async()=>{await tick();plan()},watching()?20000:180000)}
- paint();plan();document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick().then(plan)});
+ // No timer, so an idle counter puts no load on the server. The counter checks stock only when something happens:
+ // the page loads (after every sale), the cashier comes back to the screen, or taps a pastry (at most every 20 seconds).
+ let last=Date.now();
+ function soon(){if(Date.now()-last<20000)return;last=Date.now();tick()}
+ paint();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon()});
+ window.addEventListener('focus',soon);
+ form.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-cafe-item]');if(t&&state[t.getAttribute('data-cafe-item')])soon()},true);
 })();
 </script>
 		<?php
@@ -167,7 +161,8 @@ add_action(
 /**
  * Kitchen screen: a blinking "Pastry low" alert beside the order bell. Tapping it lists which pastries need another batch.
  * The kitchen page is printed by kitchen.php and ends with exit, so this adds its part to the page output rather than
- * editing that file. Kitchen screens only (not the barista), today's page only (no ?day=, no live-poll requests).
+ * editing that file. Kitchen screens only (not the barista), today's page only. Stock updates ride on the kitchen's own
+ * live order check (?k_live=1), so the alert adds no requests of its own.
  */
 add_action(
 	'template_redirect',
@@ -179,7 +174,27 @@ add_action(
 		if ( ! $role && is_super_admin() && isset( $_GET['kitchen'] ) ) {
 			$role = 'c1904_chef';
 		}
-		if ( ! in_array( $role, array( 'c1904_chef', 'c1904_linechef', 'c1904_assistant', 'c1904_kitchen' ), true ) || array_diff( array_keys( $_GET ), array( 'kitchen' ) ) || 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		$kitchen = in_array( $role, array( 'c1904_chef', 'c1904_linechef', 'c1904_assistant', 'c1904_kitchen' ), true );
+		if ( $kitchen && isset( $_GET['k_live'] ) ) {
+			// The kitchen already asks for new orders every few seconds. Pastry stock rides along only when that answer
+			// carries fresh kitchen data (a new or changed order, or the once-a-minute sync), so it costs no extra request.
+			ob_start(
+				function ( $out ) {
+					$j = json_decode( $out, true );
+					if ( ! is_array( $j ) || empty( $j['data'] ) ) {
+						return $out;
+					}
+					try {
+						$j['ps'] = (object) c1904_psf_state();
+					} catch ( \Throwable $e ) {
+						return $out;
+					}
+					return wp_json_encode( $j );
+				}
+			);
+			return;
+		}
+		if ( ! $kitchen || array_diff( array_keys( $_GET ), array( 'kitchen' ) ) || 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			return;
 		}
 		$state = c1904_psf_state();
@@ -241,10 +256,10 @@ body #tiles .tile{white-space:nowrap;justify-content:flex-start;align-items:base
  pill.onclick=()=>{box.hidden=!box.hidden;pill.setAttribute('aria-expanded',String(!box.hidden));if(!box.hidden)box.scrollIntoView({behavior:'smooth',block:'start'})};
  document.getElementById('lowclose26').onclick=()=>{box.hidden=true;pill.setAttribute('aria-expanded','false')};
  document.getElementById('lowgo26').onclick=()=>{box.hidden=true;try{view='pastries';render();window.scrollTo(0,0)}catch(e){location.href='/'}};
- async function tick(){
-  try{const r=await fetch('/?c1904_ps=1',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();if(j&&j.on){state=j.items||{};draw()}}catch(e){}
- }
- draw();setInterval(()=>{if(!document.hidden)tick()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+ // No timer of its own: read the stock that rides along with the kitchen's own order check.
+ const own=window.fetch.bind(window);
+ window.fetch=async(...a)=>{const r=await own(...a);try{if(String(a[0]).indexOf('k_live=')>=0)r.clone().json().then(j=>{if(j&&j.ps){state=j.ps;draw()}}).catch(()=>{})}catch(e){}return r};
+ draw();
 })();
 </script>
 LOW26;
