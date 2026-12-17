@@ -155,9 +155,13 @@ if (location.origin === new URL(online).origin) {
       const w = get.call(this);
       if (w && this.id === 'cafe-print-frame' && !w.__desktopPrint) {
         w.__desktopPrint = true;
+        // The website's normal Print queues the cashier copy after the customer copy (afterprint). The app prints both itself, so it only notes that here.
+        let pair = false;
+        const listen = w.addEventListener.bind(w);
+        w.addEventListener = (type, fn, opt) => { if (type === 'afterprint') { pair = true; return; } return listen(type, fn, opt); };
         w.print = () => {
           const d = this.contentDocument;
-          window.desktopPrintReceipt({ css: [...d.querySelectorAll('style')].map(x => x.textContent).join('\\n'), html: d.body.innerHTML })
+          window.desktopPrintReceipt({ css: [...d.querySelectorAll('style')].map(x => x.textContent).join('\\n'), html: d.body.innerHTML, pair })
             .catch(e => alert('Receipt did not print: ' + String(e.message || e).replace(/^Error invoking remote method [^:]+: (Error: )?/, '')));
         };
       }

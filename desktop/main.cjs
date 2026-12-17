@@ -479,6 +479,13 @@ app.whenReady().then(() => {
     if (!html) throw Error('Nothing to print.');
     // A sale prints twice: one receipt for the customer, one for the cashier, each its own print job so the printer cuts between them.
     if (/TEST ONLY/.test(html)) return await chooseAndPrint('Print test receipt', [{ label: 'Test receipt', html, css }]);
+    const labelled = /<span class="copy-label"[^>]*>[^<]*<\/span>/;
+    if (labelled.test(html)) {
+      // The website already writes CUSTOMER COPY / CASHIER'S COPY on the receipt. "Customer only" and "Cashier only" print just that one.
+      if (!payload.pair) return await chooseAndPrint('Print receipt', [{ label: /CASHIER/i.test(html.match(labelled)[0]) ? 'Cashier copy' : 'Customer copy', html, css }]);
+      const relabel = text => html.replace(labelled, m => m.replace(/>[^<]*</, '>' + text + '<'));
+      return await chooseAndPrint('Print receipt', [{ label: 'Customer copy', html: relabel('CUSTOMER COPY'), css }, { label: 'Cashier copy', html: relabel("CASHIER'S COPY"), css }]);
+    }
     const tag = label => '<p style="text-align:center;font:bold 12px Consolas,monospace;margin:1mm 0">' + label.toUpperCase() + '</p>';
     await chooseAndPrint('Print receipt', ['Customer copy', 'Cashier copy'].map(label => ({ label, html: tag(label) + html, css })));
   });
