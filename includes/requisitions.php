@@ -528,6 +528,9 @@ function c1904_rq_parse_items( array $post, $back ) {
 
 /** Can the current user change this requisition's items and prices right now? */
 function c1904_rq_can_edit( $r ) {
+	if ( current_user_can( 'c1904_manage' ) ) {
+		return in_array( $r->status, array( 'ACCOUNTS', 'CEO', 'APPROVED' ), true );
+	}
 	if ( c1904_rq_is_hr() ) {
 		return in_array( $r->status, array( 'ACCOUNTS', 'CEO', 'APPROVED' ), true );
 	}
@@ -895,8 +898,8 @@ function c1904_rq_post() {
 	/* ---- Import a spreadsheet into the form (nothing is saved yet) ---- */
 	if ( 'import' === $action ) {
 		$to = $id ? c1904_rq_link( 'edit', array( 'id' => $id ) ) : c1904_rq_link( 'new' );
-		if ( ! c1904_rq_is_hr() && ! c1904_rq_is_acct() ) {
-			c1904_redirect_with( $to, 'Only HR or the accountant can upload a sheet.', true );
+		if ( ! c1904_rq_is_hr() && ! c1904_rq_is_acct() && ! current_user_can( 'c1904_manage' ) ) {
+			c1904_redirect_with( $to, 'Only HR, the accountant or a manager can upload a sheet.', true );
 		}
 		$fs = c1904_rq_uploads( 'sheet' );
 		if ( ! $fs ) {
@@ -949,13 +952,13 @@ function c1904_rq_post() {
 		$msg = 'Edited. Estimate ' . c1904_naira( $old ) . ' to ' . c1904_naira( $total ) . '.' . ( '' !== $note ? ' ' . $note : '' );
 		$ref = c1904_rq_ref( $id );
 		if ( 'ACCOUNTS' !== $rq0->status ) {
-			c1904_rq_log( $id, 'Edited by HR, back to accounts', $msg . ' Earlier sign-off no longer counts; accounts must vet it again.' );
+			c1904_rq_log( $id, 'Edited, back to accounts', $msg . ' Earlier sign-off no longer counts; accounts must vet it again.' );
 			c1904_rq_set_status( $id, 'ACCOUNTS' );
 			c1904_rq_mail( c1904_rq_users( 'c1904_accountant' ), 'Requisition edited, please vet again: ' . $title, array( c1904_rq_ref( $id ) . ' was changed after it left you.', 'Estimate now ' . c1904_naira( $total ) . ' (was ' . c1904_naira( $old ) . ').' ), $id );
 			c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Saved. It went back to the accountant to vet again.' );
 		}
-		c1904_rq_log( $id, c1904_rq_is_acct() ? 'Edited by accounts' : 'Edited by HR', $msg );
-		if ( c1904_rq_is_acct() ) {
+		c1904_rq_log( $id, c1904_rq_is_hr() ? 'Edited by HR' : ( c1904_rq_is_acct() ? 'Edited by accounts' : 'Edited by management' ), $msg );
+		if ( ! c1904_rq_is_hr() ) {
 			c1904_rq_mail( c1904_rq_creator_email( $rq0 ), 'Accounts updated your requisition: ' . $title, array( c1904_rq_ref( $id ) . ' prices or items were changed.', 'Estimate now ' . c1904_naira( $total ) . ' (was ' . c1904_naira( $old ) . ').' ), $id );
 		}
 		c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Saved.' );
