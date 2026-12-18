@@ -292,7 +292,17 @@ function c1904_get_expense( $id ) {
 }
 
 /** Expenses with spent_on between two dates (inclusive), newest first. Empty from = all time. */
+/** Expenses in a date range. A manager who works on one side only gets that side's expenses. */
 function c1904_expenses_between( $from, $to ) {
+	$rows = c1904_expenses_between_raw( $from, $to );
+	$sc   = function_exists( 'c1904_rq_scope' ) ? c1904_rq_scope() : '';
+	if ( $sc ) {
+		$rows = array_values( array_filter( (array) $rows, fn( $e ) => ( $e->unit ?? 'carwash' ) === $sc ) );
+	}
+	return $rows;
+}
+
+function c1904_expenses_between_raw( $from, $to ) {
 	global $wpdb;
 	$t = c1904_table( 'expenses' );
 	if ( ! $from ) {
