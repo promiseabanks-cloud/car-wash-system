@@ -8,20 +8,48 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 
 function c1904_staff_screen_login() {
+	$out  = sanitize_key( $_GET['out'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	$note = array(
+		'idle' => array( 'You were away for an hour, so we logged you out to keep the app safe.', 'Log in to pick up where you left off.' ),
+		'eod'  => array( 'That is the end of the day. The counter has been logged out.', 'See you tomorrow.' ),
+	)[ $out ] ?? null;
+	$next = 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification
 	?>
-	<section class="ui-welcome ui-welcome--staff">
-		<div class="ui-welcome__hero">
-			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
-			<h1>1904 Staff</h1>
-			<p>Log washes, start bookings and top up wallets from your phone.</p>
+	<section class="ui-welcome ui-welcome--staff sa-login" data-sa-login>
+		<div class="sa-stage">
+			<span class="sa-dot sa-dot--1"></span><span class="sa-dot sa-dot--2"></span><span class="sa-dot sa-dot--3"></span><span class="sa-dot sa-dot--4"></span>
+			<div class="sa-bot" data-sa-bot data-state="idle" aria-hidden="true">
+				<svg viewBox="0 0 160 170" width="150" height="160">
+					<ellipse class="sa-bot__shade" cx="80" cy="162" rx="38" ry="5"/>
+					<g class="sa-bot__head">
+						<circle cx="80" cy="84" r="58" fill="#1F4FD8"/>
+						<circle cx="80" cy="84" r="58" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"/>
+						<ellipse cx="45" cy="100" rx="9" ry="6" fill="#FF6B57" opacity=".75"/><ellipse cx="115" cy="100" rx="9" ry="6" fill="#FF6B57" opacity=".75"/>
+						<g class="sa-bot__eyes"><g class="sa-eye"><circle cx="58" cy="78" r="13" fill="#fff"/><circle class="sa-pupil" cx="58" cy="78" r="6" fill="#0E1B3D"/></g><g class="sa-eye"><circle cx="102" cy="78" r="13" fill="#fff"/><circle class="sa-pupil" cx="102" cy="78" r="6" fill="#0E1B3D"/></g></g>
+						<path class="sa-bot__mouth sa-m-smile" d="M58 106 Q80 124 102 106" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+						<path class="sa-bot__mouth sa-m-grin" d="M56 104 Q80 134 104 104 Z" fill="#fff"/>
+						<path class="sa-bot__mouth sa-m-sad" d="M60 118 Q80 102 100 118" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+					</g>
+					<g class="sa-hand sa-hand--l"><circle cx="52" cy="80" r="23" fill="#FFC531"/><path d="M43 76h18M43 85h18" stroke="#E0A400" stroke-width="2.5" stroke-linecap="round"/></g>
+					<g class="sa-hand sa-hand--r"><circle cx="108" cy="80" r="23" fill="#FFC531"/><path d="M99 76h18M99 85h18" stroke="#E0A400" stroke-width="2.5" stroke-linecap="round"/></g>
+				</svg>
+				<span class="sa-thumb" data-sa-thumb>&#128077;</span>
+			</div>
+			<p class="sa-kicker" data-sa-kicker>1904 Staff</p>
+			<h1 class="sa-title" data-sa-title>Welcome in.</h1>
+			<p class="sa-sub" data-sa-sub>Log in to start your shift.</p>
+			<p class="sa-who" data-sa-who hidden><span class="sa-who__chip" data-sa-role></span><button type="button" class="sa-who__not" data-sa-not>Not you?</button></p>
 		</div>
-		<div class="ui-welcome__card">
-			<form method="post" class="ui-form" data-busy>
+		<div class="ui-welcome__card sa-card">
+			<?php if ( $note ) : ?>
+				<p class="sa-note"><b><?php echo esc_html( $note[0] ); ?></b> <?php echo esc_html( $note[1] ); ?></p>
+			<?php endif; ?>
+			<form method="post" class="ui-form" data-busy data-sa-form>
 				<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
-				<input type="hidden" name="redirect" value="<?php echo esc_url( 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ) ); // phpcs:ignore WordPress.Security.NonceVerification ?>">
-				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email"></label>
-				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password"><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
-				<button class="ui-btn ui-btn--block" type="submit">Log in</button>
+				<input type="hidden" name="redirect" value="<?php echo esc_url( $next ); ?>">
+				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email" data-sa-email></label>
+				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password" data-sa-pass><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
+				<button class="ui-btn ui-btn--block sa-go" type="submit"><span>Log in</span></button>
 			</form>
 			<p class="ui-fine"><a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/' ) ) ); ?>">Forgot your password?</a> Ask a manager if you do not have an account yet.</p>
 		</div>
