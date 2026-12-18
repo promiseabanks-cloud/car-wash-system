@@ -50,7 +50,7 @@ add_action(
 /* ---------- Data ---------- */
 
 function c1904_exp_groups() {
-	return array( 'Food: Proteins', 'Food: Perishables', 'Food: Storables', 'Cleaning supplies', 'Car wash supplies', 'Equipment and tools' );
+	return array( 'Food: Proteins', 'Food: Perishables', 'Food: Storables', 'Cleaning supplies', 'Car wash supplies', 'Equipment and tools', 'Running costs' );
 }
 
 function c1904_exp_kinds() {

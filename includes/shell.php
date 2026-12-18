@@ -292,6 +292,7 @@ function c1904_shell() {
 					unset( $s['nav']['expenses'] );
 				}
 			}
+			$s['nav'] = apply_filters( 'c1904_staff_nav', $s['nav'], $screen, ! empty( $s['cafe'] ) ); // Modules add their own sidebar button (modules/inventory.php).
 			if ( in_array( $screen, array( 'fin_run', 'fin_profile' ), true ) ) {
 				$s['back'] = c1904_staff_link( 'fin_payroll' );
 			}

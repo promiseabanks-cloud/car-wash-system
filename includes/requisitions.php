@@ -378,6 +378,9 @@ function c1904_rq_post_expenses( $rq ) {
 		}
 		$cat     = '' !== trim( (string) $it->category ) ? mb_substr( trim( $it->category ), 0, 80 ) : 'Requisition';
 		$measure = function_exists( 'c1904_expense_measure' ) ? c1904_expense_measure( $cat ) : null;
+		if ( ! $measure && function_exists( 'c1904_is_fuel_name' ) && c1904_is_fuel_name( $it->item ) ) {
+			$measure = c1904_expense_measure( 'fuel' ); // Fuel asked for as an item: the quantity is litres.
+		}
 		$row     = array(
 			'category'    => $cat,
 			'item'        => mb_substr( (string) $it->item, 0, 160 ),
@@ -675,7 +678,7 @@ function c1904_rq_post() {
 		}
 		$side = in_array( $post['side'] ?? '', array( 'carwash', 'cafe', 'general' ), true ) ? $post['side'] : 'general';
 		foreach ( $items as $it ) {
-			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && c1904_is_fuel( $it['category'] ) ) {
+			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && ( c1904_is_fuel( $it['category'] ) || c1904_is_fuel_name( $it['item'] ?? '' ) ) ) {
 				c1904_redirect_with( c1904_rq_link( 'new' ), 'Fuel is for Car Wash or Cafe, not both. Pick one business.', true );
 			}
 		}
@@ -892,7 +895,7 @@ function c1904_rq_nav_stock() {
 	if ( ! function_exists( 'c1904_rq_is_hr' ) || ! ( c1904_rq_is_hr() || c1904_rq_is_acct() ) ) {
 		return null;
 	}
-	return array( 'Stock', 'addbox', c1904_rq_link( 'stock' ), c1904_rq_stock_on() );
+	return array( 'Stock', 'addbox', c1904_rq_link( 'stock' ), c1904_rq_stock_on() && 'inv' !== sanitize_key( $_GET['rq'] ?? '' ) ); // phpcs:ignore
 }
 
 /** The links shown on the normal Expenses screen. */

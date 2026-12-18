@@ -92,7 +92,8 @@
   if (!cat || !both) return;
   var opt = both.closest('label');
   setInterval(function () {
-    var fuel = String(cat.value || '').trim().toLowerCase() === 'fuel';
+    var sel = document.querySelector('[data-exp-item-id]'), nm = sel && sel.selectedIndex > 0 ? sel.options[sel.selectedIndex].text : '', ti = document.querySelector('[data-exp-item]');
+    var fuel = String(cat.value || '').trim().toLowerCase() === 'fuel' || /\b(fuel|petrol|diesel|pms)\b/i.test(nm || (ti ? ti.value : ''));
     if (opt) opt.hidden = fuel;
     both.disabled = fuel;
     if (fuel && both.checked) both.checked = false;

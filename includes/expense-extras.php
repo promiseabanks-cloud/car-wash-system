@@ -219,7 +219,7 @@ function c1904_exp_fuel_panel( $rows, $key, $side, $cat ) {
 		$t[ $k ] = array( 'amt' => 0.0, 'l' => 0.0, 'n' => 0 );
 	}
 	foreach ( $rows as $e ) {
-		if ( 'OK' !== $e->status || ! c1904_is_fuel( $e->category ) ) {
+		if ( 'OK' !== $e->status || ! c1904_is_fuel_row( $e ) ) {
 			continue;
 		}
 		$u = isset( $t[ $e->unit ?? 'carwash' ] ) ? ( $e->unit ?? 'carwash' ) : 'carwash';
@@ -228,7 +228,7 @@ function c1904_exp_fuel_panel( $rows, $key, $side, $cat ) {
 		$t[ $u ]['n']   += 1;
 	}
 	$any    = $t['carwash']['n'] + $t['cafe']['n'] + $t['both']['n'];
-	$is_cat = c1904_is_fuel( $cat );
+	$is_cat = (bool) $side; // Cards filter the list by side; fuel is an item now, not a category.
 	if ( ! $any && ! $is_cat ) {
 		return;
 	}
@@ -243,7 +243,7 @@ function c1904_exp_fuel_panel( $rows, $key, $side, $cat ) {
 	foreach ( $names as $k => $label ) {
 		$d  = $t[ $k ];
 		$on = $is_cat && $side === $k;
-		echo '<a class="fu-card' . ( $on ? ' is-on' : '' ) . '" style="--fu:' . esc_attr( $cols[ $k ] ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'side' => $on ? '' : $k, 'cat' => $on ? '' : 'Fuel' ) ) . '#list' ) . '">';
+		echo '<a class="fu-card' . ( $on ? ' is-on' : '' ) . '" style="--fu:' . esc_attr( $cols[ $k ] ) . '" href="' . esc_url( c1904_staff_link( 'expenses', array( 'range' => $key, 'side' => $on ? '' : $k ) ) . '#list' ) . '">';
 		echo '<span class="fu-card__k">' . esc_html( $label ) . '</span><b>' . esc_html( c1904_naira( $d['amt'] ) ) . '</b>';
 		echo '<small>' . ( $d['n'] ? esc_html( $fmt_l( $d['l'] ) . ' · ' . $d['n'] . ( 1 === $d['n'] ? ' fill' : ' fills' ) ) : 'No fuel logged' ) . '</small>';
 		if ( $d['l'] > 0 ) {
@@ -261,7 +261,7 @@ function c1904_exp_fuel_panel( $rows, $key, $side, $cat ) {
 	}
 	echo '<div class="ui-row2 fu-log">';
 	foreach ( $names as $k => $label ) {
-		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'expense', array( 'side' => $k, 'cat' => 'Fuel' ) ) ) . '">' . c1904_icon( 'plus' ) . 'Add ' . esc_html( $label ) . ' fuel</a>'; // phpcs:ignore
+		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'expense', array_filter( array( 'side' => $k, 'cat' => 'Running costs', 'item_id' => function_exists( 'exf_fuel_item_id' ) ? exf_fuel_item_id() : 0 ) ) ) ) . '">' . c1904_icon( 'plus' ) . 'Add ' . esc_html( $label ) . ' fuel</a>'; // phpcs:ignore
 	}
 	echo '</div></section>';
 }

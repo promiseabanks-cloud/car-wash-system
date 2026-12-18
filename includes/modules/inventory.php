@@ -755,6 +755,25 @@ function ivc_alert_low( array $before ) {
 	}
 }
 
+/** Blank purchase sheet in the accountant's layout. */
+add_action(
+	'init',
+	function () {
+		if ( empty( $_GET['ivc_tpl'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_rq_can_see' ) || ! c1904_rq_can_see() ) { // phpcs:ignore
+			return;
+		}
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="purchase-sheet-template.csv"' );
+		$o = fopen( 'php://output', 'w' );
+		fputcsv( $o, array( 'PURCHASE OF INVENTORY FOR CAFE ' . strtoupper( gmdate( 'jS F' ) ) ), ',', '"', '\\' );
+		fputcsv( $o, array( 'N', 'ITEM DESCRIPTION', 'UOM', 'UNIT COST', 'QUANTITY', 'TOTAL COST' ), ',', '"', '\\' );
+		fputcsv( $o, array( 1, 'PINEAPPLE', 'KG', 1100, 30, 33000 ), ',', '"', '\\' );
+		fclose( $o );
+		exit;
+	},
+	13
+);
+
 /** CSV of one counted day. */
 add_action(
 	'init',
@@ -804,19 +823,52 @@ function ivc_qty( $n ) {
 	return rtrim( rtrim( number_format( $n, 3, '.', ',' ), '0' ), '.' );
 }
 
+/** Sidebar button: "Inventory" for everyone who can open it. HR and the accountant get it in place of the old Stock button (Stock check is a tab inside). */
+add_filter(
+	'c1904_staff_nav',
+	function ( $nav, $screen = '', $is_cafe = false ) {
+		if ( $is_cafe || ! is_array( $nav ) || ! function_exists( 'c1904_rq_can_see' ) || ! c1904_rq_can_see() ) {
+			return $nav;
+		}
+		$on   = 'expenses' === sanitize_key( $_GET['tab'] ?? '' ) && 'inv' === sanitize_key( $_GET['rq'] ?? '' ); // phpcs:ignore
+		$item = array( 'Inventory', 'box', ivc_link( 'home' ), $on );
+		$out  = array();
+		$done = false;
+		foreach ( $nav as $k => $n ) {
+			if ( 'rq_stock' === $k ) {
+				$out['iv_home'] = $item;
+				$done           = true;
+				continue;
+			}
+			if ( 'more' === $k && ! $done ) {
+				$out['iv_home'] = $item;
+				$done           = true;
+			}
+			$out[ $k ] = $n;
+		}
+		if ( ! $done ) {
+			$out['iv_home'] = $item;
+		}
+		return $out;
+	},
+	10,
+	3
+);
+
 function ivc_nav( $iv ) {
 	$tabs = array( 'home' => 'Overview', 'count' => 'Morning count', 'sheet' => 'Daily sheet', 'upload' => 'Upload', 'items' => 'Items' );
 	echo '<nav class="ivc-nav">';
 	foreach ( $tabs as $k => $l ) {
 		echo '<a class="' . ( $k === $iv || ( 'buy' === $iv && 'upload' === $k ) ? 'is-on' : '' ) . '" href="' . esc_url( ivc_link( $k ) ) . '">' . esc_html( $l ) . '</a>';
 	}
-	echo '</nav>';
+	echo '<a href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock check</a><a href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a></nav>';
 }
 
 /** Called from c1904_rq_route when rq=inv. Draws the screen. */
 function ivc_route() {
 	ivc_assets();
 	$iv = sanitize_key( $_GET['iv'] ?? 'home' ); // phpcs:ignore
+	echo '<header class="ivc-top"><h2>Inventory</h2><span>Cafe store</span></header>';
 	ivc_nav( $iv );
 	if ( ! (int) get_site_option( 'c1904_ivc_db', 0 ) ) {
 		echo c1904_empty( 'receipt', 'Setting up', 'Inventory is getting its tables ready. Refresh in a moment.' ); // phpcs:ignore
@@ -844,6 +896,58 @@ function ivc_route() {
 	}
 }
 
+/** "2 x Jollof rice, Chapman" -> [ [name, qty], ... ]. Pure. */
+function ivc_parse_item_text( $text ) {
+	$out = array();
+	foreach ( preg_split( '/\s*,\s*/', trim( (string) $text ), -1, PREG_SPLIT_NO_EMPTY ) as $p ) {
+		if ( preg_match( '/^(\d+)\s*[xX×]\s*(.+)$/u', $p, $m ) ) {
+			$out[] = array( trim( $m[2] ), (int) $m[1] );
+		} else {
+			$out[] = array( trim( $p ), 1 );
+		}
+	}
+	return $out;
+}
+
+/**
+ * What the cafe sold on one day: counter + website orders (every line), and Chowdeck orders (not rejected).
+ * Returns { counter: {n, amount}, chowdeck: {n, gross, known}, total, items: name => [qty, amount|null] }.
+ */
+function ivc_sales( $day ) {
+	global $wpdb;
+	$out = array( 'counter' => array( 'n' => 0, 'amount' => 0.0 ), 'chowdeck' => array( 'n' => 0, 'gross' => 0.0, 'pending' => 0 ), 'total' => 0.0, 'items' => array() );
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT items, amount FROM ' . c1904_table( 'cafe_orders' ) . " WHERE status = 'OK' AND created_at >= %s AND created_at < %s", $day . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $day . ' +1 day' ) ) . ' 00:00:00' ) ) as $o ) { // phpcs:ignore
+		$out['counter']['n']++;
+		$out['counter']['amount'] += (float) $o->amount;
+		foreach ( (array) json_decode( (string) $o->items, true ) as $l ) {
+			if ( empty( $l['id'] ) || empty( $l['name'] ) ) {
+				continue; // Fees (id 0) are not food.
+			}
+			$k = (string) $l['name'];
+			$out['items'][ $k ][0] = ( $out['items'][ $k ][0] ?? 0 ) + (int) ( $l['qty'] ?? 1 );
+			$out['items'][ $k ][1] = ( $out['items'][ $k ][1] ?? 0 ) + (float) ( $l['line'] ?? 0 );
+		}
+	}
+	if ( get_site_option( 'c1904_cds_db' ) ) {
+		$expr = "DATE(CASE WHEN source = 'API' THEN DATE_ADD(placed_at, INTERVAL 1 HOUR) ELSE placed_at END)"; // Webhook times are UTC, Lagos is one hour ahead.
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT gross, items FROM ' . c1904_table( 'chowdeck_orders' ) . " WHERE status <> 'rejected' AND $expr = %s", $day ) ) as $o ) { // phpcs:ignore
+			$out['chowdeck']['n']++;
+			if ( null === $o->gross ) {
+				$out['chowdeck']['pending']++;
+			} else {
+				$out['chowdeck']['gross'] += (float) $o->gross;
+			}
+			foreach ( ivc_parse_item_text( $o->items ) as $l ) {
+				$out['items'][ $l[0] ][0] = ( $out['items'][ $l[0] ][0] ?? 0 ) + $l[1];
+				$out['items'][ $l[0] ][1] = $out['items'][ $l[0] ][1] ?? 0;
+			}
+		}
+	}
+	$out['total'] = $out['counter']['amount'] + $out['chowdeck']['gross'];
+	uasort( $out['items'], fn( $a, $b ) => $b[0] <=> $a[0] );
+	return $out;
+}
+
 function ivc_tile( $label, $value, $sub = '', $cls = '' ) {
 	return '<div class="ivc-tile ' . esc_attr( $cls ) . '"><small>' . esc_html( $label ) . '</small><b>' . esc_html( $value ) . '</b>' . ( '' !== $sub ? '<span>' . esc_html( $sub ) . '</span>' : '' ) . '</div>';
 }
@@ -861,45 +965,7 @@ function ivc_screen_home( array $items ) {
 			$last = $it['last'];
 		}
 	}
-	$used_v = 0.0;
-	$used_n = 0;
-	if ( $last ) {
-		foreach ( $items as $it ) {
-			foreach ( $it['chain'] as $r ) {
-				if ( $r['day'] === $last ) {
-					$used_v += max( 0, $r['used_v'] );
-					$used_n++;
-				}
-			}
-		}
-	}
-	echo '<section class="rq-head"><h2>Cafe inventory</h2><p>Buy it in, count what is left each morning, and the system works out what the kitchen used.</p></section>';
-	echo '<div class="ivc-tiles">' . ivc_tile( 'Stock value now', c1904_naira( $value ), count( $items ) . ' items, at cost' ) . ivc_tile( 'Used at last count', $last ? c1904_naira( $used_v ) : '-', $last ? mysql2date( 'D j M', $last ) : 'No count yet' ) . ivc_tile( 'Running low', (string) count( $low ), $low ? 'Order these' : 'All good', $low ? 'is-warn' : '' ) . '</div>'; // phpcs:ignore
-	echo '<div class="ivc-acts">';
-	if ( ivc_can_count() ) {
-		echo '<a class="ui-btn" href="' . esc_url( ivc_link( 'count' ) ) . '">' . c1904_icon( 'check' ) . 'Enter closing count</a>'; // phpcs:ignore
-	}
-	if ( ivc_can_buy() ) {
-		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( ivc_link( 'upload' ) ) . '">' . c1904_icon( 'download' ) . 'Upload purchases</a><a class="ui-btn ui-btn--ghost" href="' . esc_url( ivc_link( 'buy' ) ) . '">' . c1904_icon( 'addbox' ) . 'Add one purchase</a>'; // phpcs:ignore
-	}
-	echo '</div>';
-	if ( $low ) {
-		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Reorder now</h3></div><div class="ui-card ivc-list">';
-		foreach ( $low as $it ) {
-			$days = $it['use'] ? floor( $it['qty'] / $it['use'] ) : null;
-			echo '<div class="ivc-row is-low"><span><b>' . esc_html( $it['name'] ) . '</b><small>Reorder at ' . esc_html( ivc_qty( $it['reorder'] ) ) . ' ' . esc_html( $it['unit'] ) . ( null !== $days ? ' · about ' . (int) $days . ' day(s) left' : '' ) . '</small></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $it['qty'] ) ) . '</b><small>' . esc_html( $it['unit'] ) . ' left</small></span></div>';
-		}
-		echo '</div></section>';
-	}
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Stock and value</h3></div><div class="ui-card ivc-list"><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">On hand</span><span class="ivc-r">Value</span></div>';
-	if ( ! $items ) {
-		echo '<p class="ui-fine">Nothing yet. Upload the purchase sheet to start.</p>';
-	}
-	foreach ( $items as $it ) {
-		echo '<div class="ivc-row' . ( $it['low'] ? ' is-low' : '' ) . '"><span><b>' . esc_html( $it['name'] ) . '</b><small>' . ( $it['cost'] > 0 ? esc_html( c1904_naira( $it['cost'] ) ) . ' per ' . esc_html( strtolower( $it['unit'] ?: 'unit' ) ) : 'no price yet' ) . ( $it['last'] ? '' : ' · not counted yet' ) . '</small></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $it['qty'] ) ) . '</b><small>' . esc_html( $it['unit'] ) . '</small></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $it['value'] ) ) . '</b></span></div>';
-	}
-	echo '<div class="ivc-row ivc-row--t"><span><b>Total inventory value</b></span><span></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $value ) ) . '</b></span></div></div></section>';
-	// Recent counts.
+	// Used value per counted day, newest 7.
 	$days = array();
 	foreach ( $items as $it ) {
 		foreach ( $it['chain'] as $r ) {
@@ -908,13 +974,50 @@ function ivc_screen_home( array $items ) {
 		}
 	}
 	krsort( $days );
-	if ( $days ) {
-		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Recent counts</h3></div><div class="ui-card ivc-list">';
-		foreach ( array_slice( $days, 0, 10, true ) as $d => $x ) {
-			echo '<a class="ivc-row ivc-row--a" href="' . esc_url( ivc_link( 'sheet', array( 'day' => $d ) ) ) . '"><span><b>' . esc_html( mysql2date( 'l j M', $d ) ) . '</b><small>' . (int) $x['n'] . ' items counted</small></span><span></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $x['used'] ) ) . '</b><small>used</small></span></a>';
+	$recent = array_slice( $days, 0, 7, true );
+	$used   = $last && isset( $days[ $last ] ) ? $days[ $last ]['used'] : 0;
+	$avg    = $recent ? array_sum( array_column( $recent, 'used' ) ) / count( $recent ) : 0;
+	echo '<section class="ivc-hero"><div><small>Total inventory value</small><b>' . esc_html( c1904_naira( $value ) ) . '</b><span>' . (int) count( $items ) . ' items, at cost' . ( $last ? ' · last counted ' . esc_html( mysql2date( 'D j M', $last ) ) : ' · not counted yet' ) . '</span></div>';
+	echo '<div class="ivc-hero__side"><small>Used at last count</small><b>' . esc_html( $last ? c1904_naira( $used ) : '-' ) . '</b>';
+	if ( $last && $avg > 0 && count( $recent ) > 1 ) {
+		$d = ( $used - $avg ) / $avg * 100;
+		echo '<span class="' . ( $d > 15 ? 'is-up' : ( $d < -15 ? 'is-down' : '' ) ) . '">' . ( $d >= 0 ? '▲ ' : '▼ ' ) . esc_html( number_format( abs( $d ), 0 ) ) . '% vs usual</span>';
+	}
+	echo '</div></section>';
+	echo '<div class="ivc-acts">';
+	if ( ivc_can_count() ) {
+		echo '<a class="ui-btn" href="' . esc_url( ivc_link( 'count' ) ) . '">' . c1904_icon( 'check' ) . 'Enter closing count</a>'; // phpcs:ignore
+	}
+	if ( ivc_can_buy() ) {
+		echo '<a class="ui-btn ui-btn--ghost" href="' . esc_url( ivc_link( 'upload' ) ) . '">' . c1904_icon( 'download' ) . 'Upload Excel</a><a class="ui-btn ui-btn--ghost" href="' . esc_url( ivc_link( 'buy' ) ) . '">' . c1904_icon( 'addbox' ) . 'Type a purchase</a>'; // phpcs:ignore
+	}
+	echo '</div>';
+	if ( $low ) {
+		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Reorder now <span class="ivc-n">' . (int) count( $low ) . '</span></h3></div><div class="ivc-cards">';
+		foreach ( $low as $it ) {
+			$left = $it['use'] ? floor( $it['qty'] / $it['use'] ) : null;
+			$pct  = $it['reorder'] > 0 ? max( 4, min( 100, $it['qty'] / $it['reorder'] * 100 ) ) : 0;
+			echo '<div class="ivc-card is-low"><b>' . esc_html( $it['name'] ) . '</b><span class="ivc-bar"><i style="width:' . (int) $pct . '%"></i></span><small>' . esc_html( ivc_qty( $it['qty'] ) ) . ' ' . esc_html( $it['unit'] ) . ' left · reorder at ' . esc_html( ivc_qty( $it['reorder'] ) ) . ( null !== $left ? ' · ' . ( $left < 1 ? 'under a day' : (int) $left . ' day' . ( 1 === (int) $left ? '' : 's' ) ) . ' of use' : '' ) . '</small></div>';
 		}
 		echo '</div></section>';
 	}
+	if ( $recent ) {
+		$max = max( array_column( $recent, 'used' ) ) ?: 1;
+		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>What the kitchen used</h3></div><div class="ui-card ivc-bars">';
+		foreach ( array_reverse( $recent, true ) as $d => $x ) {
+			echo '<a href="' . esc_url( ivc_link( 'sheet', array( 'day' => $d ) ) ) . '" class="ivc-bars__c"><i style="height:' . (int) max( 4, round( $x['used'] / $max * 100 ) ) . '%"></i><b>' . esc_html( c1904_naira( round( $x['used'] ) ) ) . '</b><small>' . esc_html( mysql2date( 'D j', $d ) ) . '</small></a>';
+		}
+		echo '</div></section>';
+	}
+	usort( $items, fn( $a, $b ) => ( $b['low'] <=> $a['low'] ) ?: strcasecmp( $a['name'], $b['name'] ) );
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All stock</h3></div><input class="ivc-find" type="search" placeholder="Find an item" data-ivc-find autocomplete="off"><div class="ui-card ivc-list" data-ivc-list><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">On hand</span><span class="ivc-r">Value</span></div>';
+	if ( ! $items ) {
+		echo '<p class="ui-fine">Nothing yet. Upload the purchase sheet to start.</p>';
+	}
+	foreach ( $items as $it ) {
+		echo '<div class="ivc-row ivc-row--3' . ( $it['low'] ? ' is-low' : '' ) . '" data-ivc-name="' . esc_attr( strtolower( $it['name'] ) ) . '"><span><b>' . esc_html( $it['name'] ) . '</b><small>' . ( $it['cost'] > 0 ? esc_html( c1904_naira( $it['cost'] ) ) . ' per ' . esc_html( strtolower( $it['unit'] ?: 'unit' ) ) : 'no price yet' ) . ( $it['last'] ? '' : ' · not counted yet' ) . '</small></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $it['qty'] ) ) . '</b><small>' . esc_html( $it['unit'] ) . '</small></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $it['value'] ) ) . '</b></span></div>';
+	}
+	echo '<div class="ivc-row ivc-row--3 ivc-row--t"><span><b>Total</b></span><span></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $value ) ) . '</b></span></div></div></section>';
 }
 
 function ivc_screen_count( array $items ) {
@@ -924,29 +1027,28 @@ function ivc_screen_count( array $items ) {
 	}
 	$today = current_time( 'Y-m-d' );
 	$day   = ivc_valid_day( sanitize_text_field( wp_unslash( $_GET['day'] ?? '' ) ) ) ?: gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) ); // phpcs:ignore
-	echo '<section class="rq-head"><h2>Closing count</h2><p>Count what is left on the shelf for the day below. The system takes it away from what was in the store and shows what was used.</p></section>';
+	echo '<section class="rq-head"><h2>Closing count</h2><p>Count what is left on the shelf. The system takes it away from what was in the store and shows what the kitchen used.</p></section>';
 	echo '<form method="get" class="ivc-day"><input type="hidden" name="tab" value="expenses"><input type="hidden" name="rq" value="inv"><input type="hidden" name="iv" value="count"><label class="ui-field"><span>Closing stock of</span><input type="date" name="day" value="' . esc_attr( $day ) . '" max="' . esc_attr( $today ) . '" onchange="this.form.submit()"></label></form>';
 	if ( ! $items ) {
 		echo c1904_empty( 'receipt', 'No items yet', 'Upload the purchase sheet first so the items exist.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( ivc_link( 'upload' ) ) . '">Upload purchases</a>' ); // phpcs:ignore
 		return;
 	}
-	echo '<form method="post" class="ui-form" data-busy data-ivc-count>' . ivc_nonce( 'count' ) . '<input type="hidden" name="day" value="' . esc_attr( $day ) . '"><div class="ui-card ivc-list ivc-count"><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">In store</span><span class="ivc-r">Left</span><span class="ivc-r">Used</span></div>';
+	echo '<input class="ivc-find" type="search" placeholder="Find an item" data-ivc-find autocomplete="off">';
+	echo '<form method="post" class="ui-form" data-busy data-ivc-count>' . ivc_nonce( 'count' ) . '<input type="hidden" name="day" value="' . esc_attr( $day ) . '"><div class="ui-card ivc-list ivc-count" data-ivc-list><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">In store</span><span class="ivc-r">Left</span><span class="ivc-r">Used</span></div>';
 	foreach ( $items as $it ) {
-		// Open + bought for this day, from the history (the count itself, if any, is excluded).
 		$closes = $it['closes'];
 		$mine   = $closes[ $day ] ?? null;
 		unset( $closes[ $day ] );
-		$ch   = ivc_chain( $closes + array( $day => 0 ), $it['buys'] );
-		$row  = null;
-		foreach ( $ch as $r ) {
+		$row = null;
+		foreach ( ivc_chain( $closes + array( $day => 0 ), $it['buys'] ) as $r ) {
 			if ( $r['day'] === $day ) {
 				$row = $r;
 			}
 		}
 		$avail = $row ? $row['open_q'] + $row['buy_q'] : 0;
-		echo '<label class="ivc-row" data-avail="' . esc_attr( $avail ) . '" data-cost="' . esc_attr( $row && $avail > 0 ? ( $row['open_v'] + $row['buy_v'] ) / $avail : $it['cost'] ) . '"><span><b>' . esc_html( $it['name'] ) . '</b><small>' . ( $row && $row['buy_q'] > 0 ? 'opening ' . esc_html( ivc_qty( $row['open_q'] ) ) . ' + bought ' . esc_html( ivc_qty( $row['buy_q'] ) ) : 'opening ' . esc_html( ivc_qty( $avail ) ) ) . ' ' . esc_html( $it['unit'] ) . '</small></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $avail ) ) . '</b></span><span class="ivc-r"><input type="text" inputmode="decimal" name="qty[' . (int) $it['id'] . ']" value="' . ( null !== $mine ? esc_attr( ivc_qty( $mine ) ) : '' ) . '" placeholder="-" data-ivc-in></span><span class="ivc-r ivc-used" data-ivc-used>-</span></label>';
+		echo '<label class="ivc-row" data-ivc-name="' . esc_attr( strtolower( $it['name'] ) ) . '" data-avail="' . esc_attr( $avail ) . '" data-cost="' . esc_attr( $row && $avail > 0 ? ( $row['open_v'] + $row['buy_v'] ) / $avail : $it['cost'] ) . '"><span><b>' . esc_html( $it['name'] ) . '</b><small>' . ( $row && $row['buy_q'] > 0 ? 'opening ' . esc_html( ivc_qty( $row['open_q'] ) ) . ' + bought ' . esc_html( ivc_qty( $row['buy_q'] ) ) : 'opening ' . esc_html( ivc_qty( $avail ) ) ) . ' ' . esc_html( $it['unit'] ) . '</small></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $avail ) ) . '</b></span><span class="ivc-r"><input type="text" inputmode="decimal" name="qty[' . (int) $it['id'] . ']" value="' . ( null !== $mine ? esc_attr( ivc_qty( $mine ) ) : '' ) . '" placeholder="-" data-ivc-in></span><span class="ivc-r ivc-used" data-ivc-used>-</span></label>';
 	}
-	echo '</div><p class="ui-fine">Leave a box empty to skip that item. Saving a day again replaces the earlier figure.</p><button class="ui-btn ui-btn--block" type="submit">Save count and see what was used</button></form>';
+	echo '</div><p class="ui-fine">Leave a box empty to skip that item. Saving a day again replaces the earlier figure.</p><div class="ivc-dock"><span data-ivc-progress>0 of ' . (int) count( $items ) . ' counted</span><button class="ui-btn" type="submit">Save count</button></div></form>';
 }
 
 function ivc_screen_sheet( array $items ) {
@@ -960,10 +1062,9 @@ function ivc_screen_sheet( array $items ) {
 		rsort( $all );
 		$day = $all ? $all[0] : gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
 	}
-	echo '<section class="rq-head"><h2>Daily sheet</h2><p>Opening + bought - closing = used, in quantity and in naira.</p></section>';
+	echo '<section class="rq-head"><h2>Daily sheet</h2><p>Opening + bought - closing = used, in quantity and in naira, with what the cafe sold that day.</p></section>';
 	echo '<form method="get" class="ivc-day"><input type="hidden" name="tab" value="expenses"><input type="hidden" name="rq" value="inv"><input type="hidden" name="iv" value="sheet"><label class="ui-field"><span>Day</span><input type="date" name="day" value="' . esc_attr( $day ) . '" max="' . esc_attr( $today ) . '" onchange="this.form.submit()"></label></form>';
 	$rows = array();
-	$buys = array();
 	foreach ( $items as $it ) {
 		foreach ( $it['chain'] as $r ) {
 			if ( $r['day'] === $day ) {
@@ -973,23 +1074,41 @@ function ivc_screen_sheet( array $items ) {
 	}
 	global $wpdb;
 	$bl = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT b.*, i.name, i.unit FROM ' . c1904_table( 'ivc_buys' ) . ' b JOIN ' . c1904_table( 'inv_items' ) . ' i ON i.id = b.item_id WHERE b.day = %s ORDER BY b.id', $day ) ); // phpcs:ignore
-	if ( ! $rows && ! $bl ) {
-		echo c1904_empty( 'receipt', 'Nothing for this day', 'No count and no purchase were saved for ' . mysql2date( 'j M Y', $day ) . '.', ivc_can_count() ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( ivc_link( 'count', array( 'day' => $day ) ) ) . '">Enter the count</a>' : '' ); // phpcs:ignore
+	$tu = 0.0;
+	$tc = 0.0;
+	foreach ( $rows as $x ) {
+		$tu += max( 0, $x[1]['used_v'] );
+		$tc += $x[1]['close_v'];
+	}
+	$sold = ivc_sales( $day );
+	if ( ! $rows && ! $bl && ! $sold['total'] ) {
+		echo c1904_empty( 'receipt', 'Nothing for this day', 'No count, purchase or sale was saved for ' . mysql2date( 'j M Y', $day ) . '.', ivc_can_count() ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( ivc_link( 'count', array( 'day' => $day ) ) ) . '">Enter the count</a>' : '' ); // phpcs:ignore
 		return;
 	}
 	if ( $rows ) {
-		$tu = 0.0;
-		$tc = 0.0;
+		echo '<div class="ivc-tiles">' . ivc_tile( 'Used by the kitchen', c1904_naira( $tu ), count( $rows ) . ' items counted' ) . ivc_tile( 'Sold', $sold['total'] > 0 ? c1904_naira( $sold['total'] ) : '-', $sold['total'] > 0 ? 'Counter, website, Chowdeck' : 'No sales recorded' ) . ivc_tile( 'Material cost', $sold['total'] > 0 ? number_format( $tu / $sold['total'] * 100, 1 ) . '%' : '-', 'of sales' ) . '</div>'; // phpcs:ignore
 		echo '<div class="ivc-acts"><a class="ui-btn ui-btn--ghost ui-btn--sm" href="' . esc_url( add_query_arg( array( 'ivc_csv' => 1, 'day' => $day ), ivc_link( 'sheet' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download CSV</a></div>'; // phpcs:ignore
 		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Material consumed</h3></div><div class="ui-card ivc-list ivc-sheet"><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">Had</span><span class="ivc-r">Left</span><span class="ivc-r">Used</span></div>';
 		foreach ( $rows as $x ) {
 			list( $it, $r ) = $x;
-			$odd  = $r['used_q'] < -0.0005;
-			$tu  += max( 0, $r['used_v'] );
-			$tc  += $r['close_v'];
+			$odd = $r['used_q'] < -0.0005;
 			echo '<div class="ivc-row' . ( $odd ? ' is-off' : '' ) . '"><span><b>' . esc_html( $it['name'] ) . '</b><small>' . ( $r['buy_q'] > 0 ? 'opening ' . esc_html( ivc_qty( $r['open_q'] ) ) . ' + bought ' . esc_html( ivc_qty( $r['buy_q'] ) ) : 'opening ' . esc_html( ivc_qty( $r['open_q'] ) ) ) . ' · ' . esc_html( c1904_naira( $r['avg'] ) ) . ' each</small>' . ( $odd ? '<small class="ivc-flag">Counted more than was in store. Check the count or a missing purchase.</small>' : '' ) . '</span><span class="ivc-r"><b>' . esc_html( ivc_qty( $r['open_q'] + $r['buy_q'] ) ) . '</b></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $r['close_q'] ) ) . '</b></span><span class="ivc-r"><b>' . esc_html( ivc_qty( $r['used_q'] ) ) . '</b><small>' . esc_html( c1904_naira( $r['used_v'] ) ) . '</small></span></div>';
 		}
 		echo '<div class="ivc-row ivc-row--t"><span><b>Total used</b><small>Stock value left: ' . esc_html( c1904_naira( $tc ) ) . '</small></span><span></span><span></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $tu ) ) . '</b></span></div></div></section>';
+	}
+	if ( $sold['total'] > 0 || $sold['items'] ) {
+		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>What was sold</h3></div><div class="ui-card ivc-list"><div class="ivc-row ivc-row--s ivc-row--h"><span>Channel</span><span class="ivc-r">Orders</span><span class="ivc-r">Sales</span></div>';
+		echo '<div class="ivc-row ivc-row--s"><span><b>Counter and website</b></span><span class="ivc-r">' . (int) $sold['counter']['n'] . '</span><span class="ivc-r"><b>' . esc_html( c1904_naira( $sold['counter']['amount'] ) ) . '</b></span></div>';
+		echo '<div class="ivc-row ivc-row--s"><span><b>Chowdeck</b>' . ( $sold['chowdeck']['pending'] ? '<small>' . (int) $sold['chowdeck']['pending'] . ' amount still pending</small>' : '' ) . '</span><span class="ivc-r">' . (int) $sold['chowdeck']['n'] . '</span><span class="ivc-r"><b>' . esc_html( c1904_naira( $sold['chowdeck']['gross'] ) ) . '</b></span></div>';
+		echo '<div class="ivc-row ivc-row--s ivc-row--t"><span><b>Total sold</b></span><span></span><span class="ivc-r"><b>' . esc_html( c1904_naira( $sold['total'] ) ) . '</b></span></div></div>';
+		if ( $sold['items'] ) {
+			echo '<div class="ui-card ivc-list ivc-sold"><div class="ivc-row ivc-row--s ivc-row--h"><span>Item sold</span><span class="ivc-r">Qty</span><span class="ivc-r"></span></div>';
+			foreach ( array_slice( $sold['items'], 0, 15, true ) as $name => $v ) {
+				echo '<div class="ivc-row ivc-row--s"><span><b>' . esc_html( $name ) . '</b></span><span class="ivc-r"><b>' . (int) $v[0] . '</b></span><span class="ivc-r">' . ( $v[1] > 0 ? esc_html( c1904_naira( $v[1] ) ) : '' ) . '</span></div>';
+			}
+			echo '</div>';
+		}
+		echo '</section>';
 	}
 	if ( $bl ) {
 		$t = 0.0;
@@ -1010,9 +1129,9 @@ function ivc_screen_upload() {
 	$token  = sanitize_key( $_GET['token'] ?? '' ); // phpcs:ignore
 	$parsed = $token ? get_transient( 'ivc_imp_' . get_current_user_id() . '_' . $token ) : false;
 	if ( ! $parsed ) {
-		echo '<section class="rq-head"><h2>Upload purchases</h2><p>Use the same sheet you already keep: Item description, UOM, Unit cost, Quantity, Total cost. A messy sheet is fine, you will check every line before it is saved.</p></section>';
-		echo '<form method="post" enctype="multipart/form-data" class="ui-form ui-card" data-busy>' . ivc_nonce( 'upload' ) . '<label class="ui-field"><span>Excel (.xlsx) or CSV file</span><input type="file" name="sheet" accept=".xlsx,.csv" required></label><button class="ui-btn ui-btn--block" type="submit">Read the sheet</button></form>';
-		echo '<p class="ui-fine">No sheet handy? <a href="' . esc_url( ivc_link( 'buy' ) ) . '">Add one purchase by hand</a>.</p>';
+		echo '<section class="rq-head"><h2>Add purchases</h2><p>Upload the sheet you already keep, or type them in. Either way they land in the same stock.</p></section>';
+		echo '<div class="ivc-choice"><form method="post" enctype="multipart/form-data" class="ui-card ivc-choice__c" data-busy>' . ivc_nonce( 'upload' ) . '<span class="ivc-choice__i">' . c1904_icon( 'download' ) . '</span><b>Upload Excel or CSV</b><small>Columns: Item description, UOM, Unit cost, Quantity, Total cost. A messy sheet is fine, you check every line before it is saved.</small><label class="ui-upload ivc-drop"><input type="file" name="sheet" accept=".xlsx,.csv" required><span>Choose the file</span></label><button class="ui-btn ui-btn--block" type="submit">Read the sheet</button><a class="ui-link" href="' . esc_url( add_query_arg( 'ivc_tpl', 1, ivc_link( 'upload' ) ) ) . '">Download a blank sheet to fill</a></form>';
+		echo '<a class="ui-card ivc-choice__c" href="' . esc_url( ivc_link( 'buy' ) ) . '"><span class="ivc-choice__i">' . c1904_icon( 'edit' ) . '</span><b>Type a purchase</b><small>One item at a time: date, item, quantity and price. Good for a quick top-up or the stock you already had.</small><span class="ui-btn ui-btn--ghost ui-btn--block">Add by hand</span></a></div>'; // phpcs:ignore
 		return;
 	}
 	$seen  = (array) get_site_option( 'ivc_hashes', array() );
