@@ -15,43 +15,46 @@ function c1904_staff_screen_login() {
 	)[ $out ] ?? null;
 	$next = 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification
 	?>
-	<section class="ui-welcome ui-welcome--staff sa-login" data-sa-login>
-		<div class="sa-stage">
-			<span class="sa-dot sa-dot--1"></span><span class="sa-dot sa-dot--2"></span><span class="sa-dot sa-dot--3"></span><span class="sa-dot sa-dot--4"></span>
-			<div class="sa-bot" data-sa-bot data-state="idle" aria-hidden="true">
-				<svg viewBox="0 0 160 170" width="150" height="160">
-					<ellipse class="sa-bot__shade" cx="80" cy="162" rx="38" ry="5"/>
-					<g class="sa-bot__head">
-						<circle cx="80" cy="84" r="58" fill="#1F4FD8"/>
-						<circle cx="80" cy="84" r="58" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"/>
-						<ellipse cx="45" cy="100" rx="9" ry="6" fill="#FF6B57" opacity=".75"/><ellipse cx="115" cy="100" rx="9" ry="6" fill="#FF6B57" opacity=".75"/>
-						<g class="sa-bot__eyes"><g class="sa-eye"><circle cx="58" cy="78" r="13" fill="#fff"/><circle class="sa-pupil" cx="58" cy="78" r="6" fill="#0E1B3D"/></g><g class="sa-eye"><circle cx="102" cy="78" r="13" fill="#fff"/><circle class="sa-pupil" cx="102" cy="78" r="6" fill="#0E1B3D"/></g></g>
-						<path class="sa-bot__mouth sa-m-smile" d="M58 106 Q80 124 102 106" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-						<path class="sa-bot__mouth sa-m-grin" d="M56 104 Q80 134 104 104 Z" fill="#fff"/>
-						<path class="sa-bot__mouth sa-m-sad" d="M60 118 Q80 102 100 118" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-					</g>
-					<g class="sa-hand sa-hand--l"><circle cx="52" cy="80" r="23" fill="#FFC531"/><path d="M43 76h18M43 85h18" stroke="#E0A400" stroke-width="2.5" stroke-linecap="round"/></g>
-					<g class="sa-hand sa-hand--r"><circle cx="108" cy="80" r="23" fill="#FFC531"/><path d="M99 76h18M99 85h18" stroke="#E0A400" stroke-width="2.5" stroke-linecap="round"/></g>
-				</svg>
-				<span class="sa-thumb" data-sa-thumb>&#128077;</span>
+	<section class="sa-login" data-sa-login>
+		<canvas class="sa-liquid" data-sa-liquid aria-hidden="true"></canvas>
+		<div class="sa-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+		<div class="sa-grain" aria-hidden="true"></div>
+		<div class="sa-frame">
+			<header class="sa-bar">
+				<span class="sa-brand"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="30" height="30"><b>1904</b><span>Solutions</span></span>
+				<span class="sa-clock" data-sa-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></span>
+			</header>
+			<div class="sa-copy">
+				<p class="sa-kicker" data-sa-kicker>1904 Staff</p>
+				<h1 class="sa-title" data-sa-title>Welcome in.</h1>
+				<p class="sa-sub" data-sa-sub>Log in to start your shift.</p>
+				<ul class="sa-units" aria-label="1904 Solutions">
+					<li>Car Wash</li><li>Cafe</li><li>Kids</li><li>Farms</li>
+				</ul>
 			</div>
-			<p class="sa-kicker" data-sa-kicker>1904 Staff</p>
-			<h1 class="sa-title" data-sa-title>Welcome in.</h1>
-			<p class="sa-sub" data-sa-sub>Log in to start your shift.</p>
-			<p class="sa-who" data-sa-who hidden><span class="sa-who__chip" data-sa-role></span><button type="button" class="sa-who__not" data-sa-not>Not you?</button></p>
-		</div>
-		<div class="ui-welcome__card sa-card">
-			<?php if ( $note ) : ?>
-				<p class="sa-note"><b><?php echo esc_html( $note[0] ); ?></b> <?php echo esc_html( $note[1] ); ?></p>
-			<?php endif; ?>
-			<form method="post" class="ui-form" data-busy data-sa-form>
-				<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
-				<input type="hidden" name="redirect" value="<?php echo esc_url( $next ); ?>">
-				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email" data-sa-email></label>
-				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password" data-sa-pass><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
-				<button class="ui-btn ui-btn--block sa-go" type="submit"><span>Log in</span></button>
-			</form>
-			<p class="ui-fine"><a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/' ) ) ); ?>">Forgot your password?</a> Ask a manager if you do not have an account yet.</p>
+			<div class="sa-card" data-sa-card>
+				<div class="sa-card__head">
+					<h2 class="sa-card__title">Sign in</h2>
+					<span class="sa-card__tag">Staff</span>
+				</div>
+				<div class="sa-who" data-sa-who hidden>
+					<span class="sa-who__av" data-sa-av></span>
+					<span class="sa-who__txt"><b data-sa-name></b><small data-sa-role></small></span>
+					<button type="button" class="sa-who__not" data-sa-not>Not you?</button>
+				</div>
+				<?php if ( $note ) : ?>
+					<p class="sa-note"><b><?php echo esc_html( $note[0] ); ?></b> <?php echo esc_html( $note[1] ); ?></p>
+				<?php endif; ?>
+				<form method="post" class="sa-form" data-busy data-sa-form>
+					<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
+					<input type="hidden" name="redirect" value="<?php echo esc_url( $next ); ?>">
+					<label class="sa-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email" placeholder="you@1904solutions.com" data-sa-email></label>
+					<label class="sa-field"><span>Password</span><span class="sa-pass"><input type="password" name="password" required autocomplete="current-password" placeholder="Your password" data-sa-pass><button type="button" class="sa-pass__eye" data-sa-eye aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path class="sa-eye-x" d="M4 20 20 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></span></label>
+					<button class="sa-go" type="submit"><span data-sa-go>Log in</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+				</form>
+				<p class="sa-fine"><a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/' ) ) ); ?>">Forgot your password?</a><span>No account yet? Ask a manager.</span></p>
+			</div>
+			<footer class="sa-foot"><span>30A Iju Rd, Ifako-Ijaiye, Lagos</span><span>&copy; <?php echo esc_html( current_time( 'Y' ) ); ?> 1904 Solutions</span></footer>
 		</div>
 	</section>
 	<?php
