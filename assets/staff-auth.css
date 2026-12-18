@@ -1,0 +1,229 @@
+/* 1904 staff log-in: the 1904 face (a glossy 3D-style emoji that reacts quietly), calm dark page, welcome moment, idle log-out.
+   Fixed colours on purpose: this surface is always dark, so theme tokens (which flip in dark mode) are not used. Flat: no shadows or glows. */
+.ui--bare:has(.sa-login) .ui-scene--backdrop{display:none}
+body.ui--bare:has(.sa-login){background:#05070C}
+.ui-main>.sa-login,.sa-login{max-width:none!important}
+.sa-login{--sa-ink:#05070C;--sa-bone:#F4F1EA;--sa-cobalt:#2E5BE6;--sa-line:rgba(244,241,234,.12);--sa-mute:rgba(244,241,234,.6);--sa-ease:cubic-bezier(.16,1,.3,1);position:fixed;inset:0;z-index:5;overflow-x:hidden;overflow-y:auto;background:radial-gradient(80% 60% at 20% 10%,#0D1730 0,rgba(13,23,48,0) 70%),#05070C;color:var(--sa-bone);font-family:var(--body);-webkit-font-smoothing:antialiased}
+/* the 1904 face: glossy, quiet, reacts to what you do */
+.sa-face{--sz:132px;position:relative;width:var(--sz);height:var(--sz);perspective:600px;justify-self:start;margin:0 0 10px -6px}
+.sa-face__tilt{width:100%;height:100%;transform-style:preserve-3d;animation:sa-breathe 6s ease-in-out infinite}
+.sa-face__svg{width:100%;height:100%;display:block;overflow:visible}
+.sa-face__ball{transform-origin:100px 96px;transition:transform .9s cubic-bezier(.33,1.2,.5,1)}
+.sa-face__shadow{transform-origin:100px 190px;animation:sa-shadow 6s ease-in-out infinite}
+.sa-face__feat{transition:transform .2s linear}
+.sa-face__feat>*{transition:opacity .35s cubic-bezier(.16,1,.3,1),transform .6s cubic-bezier(.33,1.3,.5,1)}
+.sa-eye__open{transition:transform .25s cubic-bezier(.16,1,.3,1)}
+.sa-eye__open>ellipse{transform-box:fill-box;transform-origin:center;animation:sa-blink 6.5s infinite}
+.sa-eye--r .sa-eye__open>ellipse{animation-delay:.04s}
+.sa-eye__open,.sa-eye__shut,.sa-eye__joy{transition:opacity .3s cubic-bezier(.16,1,.3,1),transform .3s cubic-bezier(.16,1,.3,1)}
+.sa-eye__shut,.sa-eye__joy,.sa-brows path,.sa-mouth{fill:none;stroke:#0A1430;stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}
+.sa-mouth--grin{fill:#0A1430;stroke-width:4}
+.sa-mouth--o{fill:#0A1430;stroke:none}
+.sa-eye__shut,.sa-eye__joy,.sa-mouth--grin,.sa-mouth--o,.sa-mouth--flat,.sa-brows{opacity:0}
+.sa-cheek{opacity:.7;transition:opacity .5s}
+/* states */
+.sa-face[data-state=happy] .sa-eye__open,.sa-face[data-state=shy] .sa-eye__open,.sa-face[data-state=peek] .sa-eye--l .sa-eye__open,.sa-face[data-state=wink] .sa-eye--r .sa-eye__open{opacity:0}
+.sa-face[data-state=happy] .sa-eye__joy,.sa-face[data-state=wink] .sa-eye--r .sa-eye__joy{opacity:1}
+.sa-face[data-state=shy] .sa-eye__shut,.sa-face[data-state=peek] .sa-eye--l .sa-eye__shut{opacity:1}
+.sa-face[data-state=happy] .sa-mouth--smile,.sa-face[data-state=wink] .sa-mouth--smile{opacity:0}
+.sa-face[data-state=happy] .sa-mouth--grin,.sa-face[data-state=wink] .sa-mouth--grin{opacity:1}
+.sa-face[data-state=happy] .sa-cheek,.sa-face[data-state=shy] .sa-cheek{opacity:1}
+.sa-face[data-state=happy] .sa-face__ball{transform:translateY(-3px) scale(1.02)}
+.sa-face[data-state=look] .sa-mouth--smile{opacity:0}.sa-face[data-state=look] .sa-mouth--o{opacity:1}
+.sa-face[data-state=oops] .sa-mouth--smile{opacity:0}.sa-face[data-state=oops] .sa-mouth--flat,.sa-face[data-state=oops] .sa-brows{opacity:1}
+.sa-face[data-state=oops] .sa-cheek{opacity:.2}
+.sa-face[data-state=oops] .sa-face__tilt{animation:sa-no .9s cubic-bezier(.36,.07,.19,.97)}
+.sa-brows path{stroke-width:5}
+@keyframes sa-breathe{50%{translate:0 -4px}}
+@keyframes sa-shadow{50%{transform:scaleX(.9);opacity:.75}}
+@keyframes sa-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
+@keyframes sa-no{20%{rotate:0 1 0 -14deg}45%{rotate:0 1 0 11deg}70%{rotate:0 1 0 -6deg}100%{rotate:0 1 0 0deg}}
+.sa-face{animation:sa-rise 1.1s cubic-bezier(.33,1.2,.5,1) .05s both}
+/* extra pieces, hidden until a moment needs them */
+.sa-face__body{transform-box:view-box;transform-origin:100px 176px}
+.sa-eye__star{fill:#1F4FD8;stroke:#0E2A8A;stroke-width:1.2;stroke-linejoin:round;opacity:0;transform:scale(.3);transform-box:fill-box;transform-origin:center;transition:opacity .25s,transform .5s cubic-bezier(.33,1.6,.5,1)}
+.sa-mouth--side{opacity:0}
+.sa-sweat{fill:#BFE3FF;stroke:#7FB8F0;stroke-width:1.5;opacity:0}
+.sa-spark{fill:#F4F1EA;opacity:0;transform-box:fill-box;transform-origin:center}
+.sa-spark:nth-child(2){fill:#FFC531}
+.sa-zz text{font:800 18px/1 var(--head);fill:rgba(244,241,234,.7);opacity:0}
+.sa-brows path{transition:transform .4s cubic-bezier(.33,1.3,.5,1);transform-box:fill-box;transform-origin:center}
+
+/* hope: looking up, fingers crossed, a soft lean while we check */
+.sa-face[data-state=hope] .sa-mouth--smile{opacity:0}.sa-face[data-state=hope] .sa-mouth--o{opacity:1}
+.sa-face[data-state=hope] .sa-face__body{animation:sa-hope 1.2s ease-in-out infinite}
+@keyframes sa-hope{50%{transform:translateY(-3px) scale(1.015,.985)}}
+/* yay: approved. star eyes, big grin, a bouncy jump and three sparkles */
+.sa-face[data-state=yay] .sa-eye__open,.sa-face[data-state=yay] .sa-mouth--smile{opacity:0}
+.sa-face[data-state=yay] .sa-eye__star{opacity:1;transform:scale(1)}
+.sa-face[data-state=yay] .sa-mouth--grin,.sa-face[data-state=yay] .sa-cheek{opacity:1}
+.sa-face[data-state=yay] .sa-face__body{animation:sa-jump 1s cubic-bezier(.33,1,.5,1)}
+.sa-face[data-state=yay] .sa-face__shadow{animation:sa-jumpshade 1s cubic-bezier(.33,1,.5,1)}
+.sa-face[data-state=yay] .sa-spark{animation:sa-twinkle 1.1s cubic-bezier(.16,1,.3,1) calc(.35s + var(--d)) both}
+@keyframes sa-jump{0%{transform:none}18%{transform:scale(1.07,.9)}45%{transform:translateY(-26px) scale(.95,1.06)}70%{transform:translateY(0) scale(1.06,.94)}85%{transform:scale(.98,1.02)}100%{transform:none}}
+@keyframes sa-jumpshade{45%{transform:scaleX(.6);opacity:.35}70%{transform:scaleX(1.08)}}
+@keyframes sa-twinkle{0%{opacity:0;transform:scale(0) rotate(-40deg)}40%{opacity:1;transform:scale(1.15) rotate(10deg)}100%{opacity:0;transform:scale(.6) rotate(30deg)}}
+/* shock: wide eyes, round mouth, brows up, a tiny recoil */
+.sa-face[data-state=shock] .sa-eye__open{transform:scale(1.18)!important}
+.sa-face[data-state=shock] .sa-mouth--smile{opacity:0}.sa-face[data-state=shock] .sa-mouth--o{opacity:1;transform:scale(1.25);transform-box:fill-box;transform-origin:center}
+.sa-face[data-state=shock] .sa-brows{opacity:1}
+.sa-face[data-state=shock] .sa-brows path:first-child{transform:translateY(-6px) rotate(-14deg)}
+.sa-face[data-state=shock] .sa-brows path:last-child{transform:translateY(-6px) rotate(14deg)}
+.sa-face[data-state=shock] .sa-face__body{animation:sa-recoil .45s cubic-bezier(.33,1.4,.5,1)}
+.sa-face[data-state=shock] .sa-cheek{opacity:.25}
+@keyframes sa-recoil{35%{transform:translateY(4px) scale(1.05,.95)}}
+/* oops (worried): adds a bead of sweat that slides down */
+.sa-face[data-state=oops] .sa-sweat{animation:sa-sweat 2s cubic-bezier(.4,0,.6,1) .2s both}
+@keyframes sa-sweat{0%{opacity:0;transform:translateY(-6px)}20%{opacity:1}75%{opacity:1;transform:translateY(16px)}100%{opacity:0;transform:translateY(24px)}}
+/* kind: after a mistake, a soft encouraging tilt */
+.sa-face[data-state=kind] .sa-face__body{transform:rotate(-7deg);transition:transform .9s cubic-bezier(.33,1.2,.5,1)}
+.sa-face[data-state=kind] .sa-cheek{opacity:1}
+.sa-face__body{transition:transform .9s cubic-bezier(.33,1.2,.5,1)}
+/* puzzled: "not you?" one brow up, mouth to the side */
+.sa-face[data-state=puzzled] .sa-brows{opacity:1}
+.sa-face[data-state=puzzled] .sa-brows path:first-child{transform:translateY(-8px) rotate(-12deg)}
+.sa-face[data-state=puzzled] .sa-brows path:last-child{opacity:0}
+.sa-face[data-state=puzzled] .sa-mouth--smile{opacity:0}.sa-face[data-state=puzzled] .sa-mouth--side{opacity:1}
+.sa-face[data-state=puzzled] .sa-face__body{transform:rotate(6deg)}
+/* sleepy: heavy lids and a couple of floating z's */
+.sa-face[data-state=sleepy] .sa-eye__open{opacity:0}
+.sa-face[data-state=sleepy] .sa-eye__shut{opacity:1}
+.sa-face[data-state=sleepy] .sa-mouth--smile{opacity:0}.sa-face[data-state=sleepy] .sa-mouth--o{opacity:.9;transform:scale(.7);transform-box:fill-box;transform-origin:center}
+.sa-face[data-state=sleepy] .sa-face__body{transform:rotate(8deg) translateY(3px)}
+.sa-face[data-state=sleepy] .sa-zz text{animation:sa-z 2.6s ease-in-out infinite}
+.sa-face[data-state=sleepy] .sa-zz text+text{animation-delay:1.3s}
+@keyframes sa-z{0%{opacity:0;transform:translate(0,8px)}30%{opacity:1}100%{opacity:0;transform:translate(10px,-14px)}}
+/* wrong password: the password box flushes coral for a moment */
+.sa-login .sa-field input.is-wrong{border-color:#FF6B57!important;animation:sa-wrong 1.6s ease both}
+@keyframes sa-wrong{from{background:rgba(255,107,87,.16)}}
+
+
+/* layout: mobile first */
+.sa-frame{position:relative;z-index:2;min-height:100%;display:grid;grid-template-rows:auto 1fr auto auto;gap:18px;padding:calc(var(--st) + 18px) 18px calc(var(--sb) + 16px);max-width:520px;margin:0 auto;box-sizing:border-box}
+.sa-bar{display:flex;align-items:center;justify-content:space-between}
+.sa-brand{display:inline-flex;align-items:center;gap:8px;font:600 14px/1 var(--body);color:var(--sa-bone);letter-spacing:.01em}
+.sa-brand img{width:30px;height:30px;border-radius:50%;background:var(--sa-bone)}
+.sa-brand b{font:800 16px/1 var(--head);letter-spacing:-.01em}
+.sa-brand span{color:var(--sa-mute)}
+.sa-clock{font:600 13px/1 var(--body);font-variant-numeric:tabular-nums;color:var(--sa-mute);padding:8px 12px;border:1px solid var(--sa-line);border-radius:999px}
+.sa-copy{position:relative;align-self:end;display:grid;gap:8px;padding:0 4px}
+.sa-kicker{margin:0;font:700 12px/1 var(--body);letter-spacing:.18em;text-transform:uppercase;color:#FFC531}
+.sa-title{margin:0;font:800 clamp(2.3rem,11vw,3.2rem)/1 var(--head)!important;letter-spacing:-.035em!important;color:var(--sa-bone)!important;max-width:12ch}
+.sa-sub{margin:0;font-size:15.5px;line-height:1.45;color:var(--sa-mute);max-width:30ch}
+.sa-units{display:none}
+
+/* the frosted card */
+.sa-card{position:relative;display:grid;gap:16px;padding:22px 20px 20px;border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02)),#0A0D16;border:1px solid var(--sa-line)}
+.sa-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.14),transparent 30%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;padding:1px}
+.sa-card__head{display:flex;align-items:center;justify-content:space-between}
+.sa-card__title{position:relative;margin:0;padding-bottom:10px;font:800 1.35rem/1 var(--head)!important;letter-spacing:-.02em;color:var(--sa-bone)!important}
+.sa-card__title::after{content:"";position:absolute;left:0;bottom:0;width:26px;height:3px;border-radius:3px;background:var(--sa-cobalt);transform-origin:left;animation:sa-line .9s var(--sa-ease) .6s both}
+@keyframes sa-line{from{transform:scaleX(0)}}
+.sa-card__tag{padding:6px 12px;border-radius:999px;border:1px solid var(--sa-line);font:700 11px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--sa-mute)}
+.sa-note{margin:0;padding:12px 14px;border-radius:14px;background:rgba(46,91,230,.14);border:1px solid rgba(46,91,230,.35);font-size:14px;line-height:1.45;color:var(--sa-bone)}
+.sa-who{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 10px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--sa-line)}
+.sa-who[hidden]{display:none}
+.sa-who__av{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--sa-cobalt);color:#fff;font:800 15px/1 var(--head);overflow:hidden}
+.sa-who__av img{width:100%;height:100%;object-fit:cover}
+.sa-who__txt{flex:1;min-width:0;display:grid;gap:4px}
+.sa-who__txt b{font:700 15px/1.1 var(--body);color:var(--sa-bone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sa-who__txt small{font:600 12.5px/1 var(--body);color:var(--sa-mute)}
+.sa-who__not{flex:none;border:0;background:none;color:var(--sa-mute);font:600 13px/1 var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}
+.sa-who__not:hover{color:var(--sa-bone)}
+.sa-form{display:grid;gap:14px;margin:0}
+.sa-field{display:grid;gap:7px;margin:0}
+.sa-field>span:first-child{font:600 12.5px/1 var(--body);letter-spacing:.02em;color:var(--sa-mute)}
+.sa-login .sa-field input{width:100%;box-sizing:border-box;height:52px;padding:0 16px;border-radius:14px;border:1px solid rgba(244,241,234,.14)!important;background:rgba(5,7,12,.45)!important;color:var(--sa-bone)!important;font:500 16px/1 var(--body);outline:0;box-shadow:none!important;transition:border-color .3s,background .3s}
+.sa-login .sa-field input::placeholder{color:rgba(244,241,234,.32)}
+.sa-login .sa-field input:hover{border-color:rgba(244,241,234,.24)!important}
+.sa-login .sa-field input:focus{border-color:var(--sa-cobalt)!important;background:rgba(5,7,12,.6)!important}
+.sa-login .sa-field input:-webkit-autofill{-webkit-text-fill-color:#F4F1EA;-webkit-box-shadow:0 0 0 40px #0D1220 inset!important;caret-color:#F4F1EA}
+.sa-pass{position:relative;display:block}
+.sa-login .sa-pass input{padding-right:52px}
+.sa-pass__eye{position:absolute;right:6px;top:6px;width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--sa-mute);display:grid;place-items:center;cursor:pointer}
+.sa-pass__eye:hover{color:var(--sa-bone);background:rgba(255,255,255,.06)}
+.sa-eye-x{transition:stroke-dashoffset .35s var(--sa-ease);stroke-dasharray:23;stroke-dashoffset:0}
+.sa-pass__eye.is-on .sa-eye-x{stroke-dashoffset:23}
+.sa-go{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:54px;margin-top:4px;border:0;border-radius:999px;background:#F4F6FA;color:#0B1220;font:700 16px/1 var(--body);cursor:pointer;box-shadow:none;overflow:hidden;transition:transform .25s var(--sa-ease),background .3s}
+.sa-go:hover{background:#fff}
+.sa-go:active{transform:scale(.975)}
+.sa-go svg{transition:transform .45s var(--sa-ease)}
+.sa-go:hover svg{transform:translateX(4px)}
+.sa-go.is-busy svg{display:none}
+.sa-go:focus-visible,.sa-who__not:focus-visible,.sa-pass__eye:focus-visible,.sa-fine a:focus-visible{outline:2px solid var(--sa-cobalt);outline-offset:3px}
+.sa-fine{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;margin:0;font-size:13.5px;color:var(--sa-mute)}
+.sa-fine a{color:var(--sa-bone)!important;font-weight:600;text-decoration:none}
+.sa-fine a:hover{text-decoration:underline;text-underline-offset:3px}
+.sa-foot{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:rgba(244,241,234,.38);padding:0 4px}
+.sa-foot span+span{text-align:right}
+
+/* states */
+.sa-login.is-oops .sa-card{animation:sa-rise 1.1s var(--sa-ease) .4s both,sa-shake .55s cubic-bezier(.36,.07,.19,.97)}
+.sa-login.is-oops .sa-card__title::after{background:#FF6B57}
+.sa-login.is-sending .sa-face{--x:0}.sa-login.is-sending .sa-card{transform:scale(.985);transition:transform .6s var(--sa-ease)}
+@keyframes sa-shake{15%{translate:-10px 0}35%{translate:8px 0}55%{translate:-5px 0}75%{translate:3px 0}}
+
+/* entrance */
+.sa-bar,.sa-kicker,.sa-title,.sa-sub,.sa-units,.sa-card,.sa-foot{animation:sa-rise 1.1s var(--sa-ease) both}
+.sa-kicker{animation-delay:.15s}.sa-title{animation-delay:.25s}.sa-sub{animation-delay:.35s}.sa-units{animation-delay:.45s}.sa-card{animation-delay:.4s}.sa-foot{animation-delay:.6s}
+.sa-card>*{animation:sa-rise .9s var(--sa-ease) both}
+.sa-card>:nth-child(1){animation-delay:.5s}.sa-card>:nth-child(2){animation-delay:.58s}.sa-card>:nth-child(3){animation-delay:.66s}.sa-card>:nth-child(4){animation-delay:.74s}.sa-card>:nth-child(5){animation-delay:.82s}
+@keyframes sa-rise{from{opacity:0;transform:translateY(22px)}}
+.sa-title .w{display:inline-block;animation:sa-word 1.2s var(--sa-ease) both}
+@keyframes sa-word{from{opacity:0;transform:translateY(.45em);filter:blur(6px)}}
+
+/* desktop: face and copy on the left, card on the right */
+@media(min-width:900px){
+	.sa-frame{max-width:1280px;grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:auto 1fr auto;column-gap:clamp(40px,8vw,140px);row-gap:0;padding:28px clamp(32px,5vw,72px) 26px}
+	.sa-bar{grid-column:1/-1}
+	.sa-copy{align-self:center;gap:16px;padding:0}
+	.sa-face{--sz:240px;margin:0 0 18px -18px}
+	.sa-kicker{font-size:13px}
+	.sa-title{font-size:clamp(3.4rem,5.6vw,5.4rem)!important;max-width:10ch;letter-spacing:-.045em!important}
+	.sa-sub{font-size:18px;max-width:34ch}
+	.sa-units{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+	.sa-units li{padding:9px 14px;border-radius:999px;border:1px solid var(--sa-line);font:600 13px/1 var(--body);color:var(--sa-mute);}
+	.sa-card{align-self:center;padding:32px 30px 28px;gap:18px;border-radius:32px}
+	.sa-card__title{font-size:1.6rem!important}
+	.sa-foot{grid-column:1/-1;padding:0}
+}
+@media(min-width:900px) and (max-height:680px){.sa-units{display:none}.sa-face{--sz:150px}}
+@media(max-width:899px) and (max-height:700px){.sa-face{--sz:96px}}
+
+/* welcome overlay after log-in: the face says hi, name and role front and centre */
+.sa-welcome{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:radial-gradient(70% 50% at 50% 30%,#0D1730 0,rgba(13,23,48,0) 70%),#05070C;color:#F4F1EA;opacity:0;transition:opacity .6s cubic-bezier(.16,1,.3,1)}
+.sa-welcome.is-in{opacity:1}.sa-welcome.is-out{opacity:0}
+.sa-welcome__in{position:relative;width:100%;max-width:380px;text-align:center;display:grid;justify-items:center;gap:10px;padding:8px 6px 18px}
+.sa-welcome__duo{position:relative;display:flex;align-items:flex-end;justify-content:center;margin-bottom:6px}
+.sa-welcome .sa-face{--sz:150px;margin:0;justify-self:center}
+.sa-welcome__pic{position:absolute;right:-14px;bottom:4px;width:52px;height:52px;border-radius:50%;background:#2E5BE6;border:3px solid #05070C;display:grid;place-items:center;overflow:hidden;font:800 18px/1 var(--head);color:#fff;transform:scale(.4);opacity:0}
+.sa-welcome__pic img{width:100%;height:100%;object-fit:cover}
+.is-in .sa-welcome__pic{animation:sa-pop .8s cubic-bezier(.33,1.4,.5,1) .7s forwards}
+@keyframes sa-pop{to{transform:scale(1);opacity:1}}
+.sa-welcome__in>:not(.sa-welcome__duo):not(.sa-welcome__bar){opacity:0;transform:translateY(14px)}
+.is-in .sa-welcome__in>:not(.sa-welcome__duo):not(.sa-welcome__bar){animation:sa-in .9s cubic-bezier(.16,1,.3,1) forwards}
+.is-in .sa-welcome__hi{animation-delay:.3s!important}.is-in .sa-welcome h2{animation-delay:.4s!important}.is-in .sa-welcome__role{animation-delay:.5s!important}.is-in .sa-welcome__line{animation-delay:.62s!important}.is-in .sa-welcome__go{animation-delay:.74s!important}.is-in .sa-welcome__skip{animation-delay:.84s!important}
+@keyframes sa-in{to{opacity:1;transform:none}}
+.sa-welcome__hi{margin:0;font:700 12px/1 var(--body);letter-spacing:.18em;text-transform:uppercase;color:#FFC531}
+.sa-welcome h2{margin:0;font:800 2rem/1.05 var(--head)!important;letter-spacing:-.03em;color:#F4F1EA!important}
+.sa-welcome__role{margin:0;padding:7px 16px;border-radius:999px;border:1px solid rgba(244,241,234,.18);font:700 13px/1 var(--body);color:#F4F1EA}
+.sa-welcome__line{margin:6px 0 8px;color:rgba(244,241,234,.66)}
+.sa-welcome .sa-welcome__go,.ui .sa-welcome .ui-btn.sa-welcome__go{width:100%;min-height:52px;background:#F4F6FA!important;color:#0B1220!important;box-shadow:none!important}
+.sa-welcome__skip{border:0;background:none;color:rgba(244,241,234,.6);font:600 14px/1 var(--body);text-decoration:underline;text-underline-offset:3px;padding:10px;cursor:pointer}
+.sa-welcome__bar{position:absolute;left:40px;right:40px;bottom:0;height:2px;border-radius:2px;background:rgba(244,241,234,.1);overflow:hidden}
+.sa-welcome__bar::after{content:"";position:absolute;inset:0;background:#2E5BE6;transform-origin:left;transform:scaleX(0)}
+.is-in .sa-welcome__bar::after{animation:sa-bar 4.2s linear forwards}
+@keyframes sa-bar{to{transform:scaleX(1)}}
+
+/* idle warning and counter notice */
+.sa-idle{position:fixed;inset:0;z-index:9998;display:grid;place-items:center;padding:20px;background:rgba(14,27,61,.72);opacity:0;transition:opacity .3s}
+.sa-idle.is-in{opacity:1}
+.sa-idle__box{width:100%;max-width:340px;padding:26px 22px;border-radius:24px;background:var(--card);color:var(--ink);text-align:center;display:grid;gap:10px;border:1px solid var(--line)}
+.sa-idle__em{font-size:40px;line-height:1}
+.sa-idle h3{margin:0;font:800 1.4rem/1.1 var(--head)}
+.sa-idle p{margin:0;color:var(--muted)}
+.sa-idle a{color:var(--muted)!important;font-weight:600;text-decoration:underline;padding:8px}
+.sa-idle .ui-btn{background:#14181F!important;color:#fff!important;box-shadow:none!important}
+[data-theme=dark] .sa-idle .ui-btn{background:#F4F6FA!important;color:#0B1220!important}
+.sa-eod{position:fixed;left:12px;right:12px;top:calc(var(--st) + 10px);z-index:9997;padding:12px 16px;border-radius:14px;background:#14181F;color:#fff;text-align:center;font-weight:600;font-size:14px;animation:sa-up .5s cubic-bezier(.16,1,.3,1)}
+@media(prefers-reduced-motion:reduce){.sa-login *,.sa-welcome *{animation:none!important;transition:none!important}.sa-welcome__in>*,.sa-welcome__pic{opacity:1!important;transform:none!important}}
