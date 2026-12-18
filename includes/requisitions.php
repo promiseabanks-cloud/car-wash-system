@@ -499,6 +499,209 @@ function c1904_rq_uploads( $key ) {
 	return array_slice( $out, 0, 8 );
 }
 
+
+/** Read the item rows of the form. Returns array( items, total ). Redirects back on a bad row. */
+function c1904_rq_parse_items( array $post, $back ) {
+	$items = array();
+	$total = 0;
+	foreach ( (array) ( $post['it_name'] ?? array() ) as $i => $nm ) {
+		$nm    = mb_substr( sanitize_text_field( $nm ), 0, 160 );
+		$qty   = c1904_rq_money( ( (array) ( $post['it_qty'] ?? array() ) )[ $i ] ?? 0 );
+		$price = c1904_rq_money( ( (array) ( $post['it_price'] ?? array() ) )[ $i ] ?? 0 );
+		if ( '' === $nm && $qty <= 0 && $price <= 0 ) {
+			continue;
+		}
+		if ( '' === $nm || $qty <= 0 || $price <= 0 ) {
+			c1904_redirect_with( $back, 'Each item needs a name, a quantity and a price.', true );
+		}
+		$items[] = array(
+			'category'  => mb_substr( sanitize_text_field( ( (array) ( $post['it_cat'] ?? array() ) )[ $i ] ?? '' ), 0, 80 ),
+			'item'      => $nm,
+			'qty'       => round( $qty, 2 ),
+			'unit'      => mb_substr( sanitize_text_field( ( (array) ( $post['it_unit'] ?? array() ) )[ $i ] ?? '' ), 0, 20 ),
+			'est_price' => round( $price, 2 ),
+		);
+		$total += $qty * $price;
+	}
+	return array( $items, $total );
+}
+
+/** Can the current user change this requisition's items and prices right now? */
+function c1904_rq_can_edit( $r ) {
+	if ( c1904_rq_is_hr() ) {
+		return in_array( $r->status, array( 'ACCOUNTS', 'CEO', 'APPROVED' ), true );
+	}
+	return c1904_rq_is_acct() && 'ACCOUNTS' === $r->status;
+}
+
+/* ---------- Excel / CSV import ---------- */
+
+/** Rows of the first sheet of an .xlsx, or of a .csv, as arrays of strings. */
+function c1904_rq_read_sheet( $path, $ext ) {
+	$rows = array();
+	if ( 'csv' === $ext || 'txt' === $ext ) {
+		$h = fopen( $path, 'r' );
+		if ( ! $h ) {
+			return $rows;
+		}
+		$first = (string) fgets( $h );
+		rewind( $h );
+		$bom = substr( $first, 0, 3 ) === "\xEF\xBB\xBF" ? 3 : 0;
+		if ( $bom ) {
+			fread( $h, 3 );
+		}
+		$delim = substr_count( $first, ';' ) > substr_count( $first, ',' ) ? ';' : ( substr_count( $first, "\t" ) > substr_count( $first, ',' ) ? "\t" : ',' );
+		while ( ( $row = fgetcsv( $h, 0, $delim ) ) !== false && count( $rows ) < 500 ) {
+			$rows[] = array_map( 'trim', array_map( 'strval', $row ) );
+		}
+		fclose( $h );
+		return $rows;
+	}
+	if ( 'xlsx' !== $ext || ! class_exists( 'ZipArchive' ) ) {
+		return $rows;
+	}
+	$z = new ZipArchive();
+	if ( true !== $z->open( $path ) ) {
+		return $rows;
+	}
+	$shared = array();
+	$ss     = $z->getFromName( 'xl/sharedStrings.xml' );
+	if ( false !== $ss ) {
+		$x = @simplexml_load_string( $ss, 'SimpleXMLElement', LIBXML_NONET );
+		if ( $x ) {
+			foreach ( $x->si as $si ) {
+				$t = '';
+				if ( isset( $si->t ) ) {
+					$t = (string) $si->t;
+				} else {
+					foreach ( $si->r as $r ) {
+						$t .= (string) $r->t;
+					}
+				}
+				$shared[] = $t;
+			}
+		}
+	}
+	$sheet = $z->getFromName( 'xl/worksheets/sheet1.xml' );
+	if ( false === $sheet ) {
+		for ( $i = 0; $i < $z->numFiles; $i++ ) {
+			$n = $z->getNameIndex( $i );
+			if ( 0 === strpos( $n, 'xl/worksheets/' ) && '.xml' === substr( $n, -4 ) ) {
+				$sheet = $z->getFromName( $n );
+				break;
+			}
+		}
+	}
+	$z->close();
+	$x = $sheet ? @simplexml_load_string( $sheet, 'SimpleXMLElement', LIBXML_NONET ) : false;
+	if ( ! $x || ! isset( $x->sheetData ) ) {
+		return $rows;
+	}
+	foreach ( $x->sheetData->row as $row ) {
+		$cells = array();
+		foreach ( $row->c as $c ) {
+			preg_match( '/^([A-Z]+)/', (string) $c['r'], $m );
+			$col = 0;
+			foreach ( str_split( $m[1] ?? 'A' ) as $ch ) {
+				$col = $col * 26 + ord( $ch ) - 64;
+			}
+			$t = (string) $c['t'];
+			if ( 's' === $t ) {
+				$v = $shared[ (int) $c->v ] ?? '';
+			} elseif ( 'inlineStr' === $t ) {
+				$v = (string) $c->is->t;
+			} else {
+				$v = (string) $c->v;
+			}
+			$cells[ $col - 1 ] = trim( $v );
+		}
+		if ( $cells ) {
+			$line = array_fill( 0, max( array_keys( $cells ) ) + 1, '' );
+			foreach ( $cells as $k => $v ) {
+				$line[ $k ] = $v;
+			}
+			$rows[] = $line;
+		}
+		if ( count( $rows ) >= 500 ) {
+			break;
+		}
+	}
+	return $rows;
+}
+
+/** Turn sheet rows into item arrays. Understands a header row; otherwise Item, Qty, Unit, Price, Category. */
+function c1904_rq_sheet_items( array $rows ) {
+	$map = array( 'item' => 0, 'qty' => 1, 'unit' => 2, 'price' => 3, 'category' => 4 );
+	$aliases = array(
+		'item'     => array( 'item', 'items', 'name', 'description', 'product', 'particulars', 'item name' ),
+		'qty'      => array( 'qty', 'quantity', 'no', 'number', 'units needed' ),
+		'unit'     => array( 'unit', 'uom', 'measure' ),
+		'price'    => array( 'price', 'unit price', 'price each', 'rate', 'cost', 'amount', 'est price', 'price (n)', 'price each (n)' ),
+		'category' => array( 'category', 'type', 'expense category' ),
+	);
+	$start = 0;
+	if ( $rows ) {
+		$found = array();
+		foreach ( $rows[0] as $ci => $h ) {
+			$h = strtolower( trim( preg_replace( array( '/\(.*?\)/u', '/[₦#]/u' ), '', (string) $h ) ) );
+			foreach ( $aliases as $k => $list ) {
+				if ( in_array( $h, $list, true ) && ! isset( $found[ $k ] ) ) {
+					$found[ $k ] = $ci;
+				}
+			}
+		}
+		if ( isset( $found['item'] ) ) {
+			$map   = $found + array( 'qty' => -1, 'unit' => -1, 'price' => -1, 'category' => -1 );
+			$start = 1;
+		}
+	}
+	$out = array();
+	for ( $i = $start; $i < count( $rows ); $i++ ) {
+		$r  = $rows[ $i ];
+		$g  = function ( $k ) use ( $map, $r ) {
+			return ( isset( $map[ $k ] ) && $map[ $k ] >= 0 ) ? trim( (string) ( $r[ $map[ $k ] ] ?? '' ) ) : '';
+		};
+		$nm = $g( 'item' );
+		if ( '' === $nm || preg_match( '/^(total|sub ?total|grand total)\b/i', $nm ) ) {
+			continue;
+		}
+		$q     = c1904_rq_money( $g( 'qty' ) );
+		$price = c1904_rq_money( $g( 'price' ) );
+		$out[] = array(
+			'item'      => mb_substr( $nm, 0, 160 ),
+			'qty'       => $q > 0 ? $q : 1,
+			'unit'      => mb_substr( strtolower( $g( 'unit' ) ), 0, 20 ),
+			'est_price' => $price > 0 ? $price : '',
+			'category'  => mb_substr( $g( 'category' ), 0, 80 ),
+		);
+	}
+	return $out;
+}
+
+function c1904_rq_import_key() {
+	return 'c1904_rq_imp_' . get_current_user_id();
+}
+
+/** Downloadable template (opens in Excel). */
+add_action(
+	'init',
+	function () {
+		if ( 'rqtemplate' !== ( $_GET['c1904_file'] ?? '' ) || ! function_exists( 'c1904_is_staff_site' ) || ! c1904_is_staff_site() ) { // phpcs:ignore
+			return;
+		}
+		if ( ! is_user_logged_in() || ! c1904_rq_can_see() ) {
+			status_header( 403 );
+			exit( 'Not allowed.' );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="requisition-template.csv"' );
+		echo "\xEF\xBB\xBF" . "Item,Qty,Unit,Price each,Category\r\nCar shampoo 25L,2,pcs,18500,Washing materials\r\nMicrofibre cloth,20,pcs,1200,Washing materials\r\n";
+		exit;
+	},
+	1
+);
+
 add_action( 'init', 'c1904_rq_post', 8 );
 
 function c1904_rq_post() {
@@ -648,28 +851,9 @@ function c1904_rq_post() {
 		}
 		$title = mb_substr( sanitize_text_field( $post['title'] ?? '' ), 0, 160 );
 		$who   = mb_substr( sanitize_text_field( $post['requested_by'] ?? '' ), 0, 120 );
-		$items = array();
-		$total = 0;
-		$names = (array) ( $post['it_name'] ?? array() );
-		foreach ( $names as $i => $nm ) {
-			$nm    = mb_substr( sanitize_text_field( $nm ), 0, 160 );
-			$qty   = c1904_rq_money( ( (array) ( $post['it_qty'] ?? array() ) )[ $i ] ?? 0 );
-			$price = c1904_rq_money( ( (array) ( $post['it_price'] ?? array() ) )[ $i ] ?? 0 );
-			if ( '' === $nm && $qty <= 0 && $price <= 0 ) {
-				continue;
-			}
-			if ( '' === $nm || $qty <= 0 || $price <= 0 ) {
-				c1904_redirect_with( c1904_rq_link( 'new' ), 'Each item needs a name, a quantity and a price.', true );
-			}
-			$items[] = array(
-				'category'  => mb_substr( sanitize_text_field( ( (array) ( $post['it_cat'] ?? array() ) )[ $i ] ?? '' ), 0, 80 ),
-				'item'      => $nm,
-				'qty'       => round( $qty, 2 ),
-				'unit'      => mb_substr( sanitize_text_field( ( (array) ( $post['it_unit'] ?? array() ) )[ $i ] ?? '' ), 0, 20 ),
-				'est_price' => round( $price, 2 ),
-			);
-			$total += $qty * $price;
-		}
+		$parsed = c1904_rq_parse_items( $post, c1904_rq_link( 'new' ) );
+		$items  = $parsed[0];
+		$total  = $parsed[1];
 		if ( mb_strlen( $title ) < 3 || mb_strlen( $who ) < 2 || ! $items ) {
 			c1904_redirect_with( c1904_rq_link( 'new' ), 'Give it a title, say who asked, and add at least one item.', true );
 		}
@@ -706,6 +890,75 @@ function c1904_rq_post() {
 		c1904_rq_log( $id, 'Raised', 'HR vetted it for ' . $who . '. Estimate ' . c1904_naira( $total ) . '.' . ( '' !== $note ? ' ' . $note : '' ) );
 		c1904_rq_mail( c1904_rq_users( 'c1904_accountant' ), 'New requisition ' . c1904_rq_ref( $id ) . ': ' . $title, array( 'HR raised a requisition for ' . $who . '.', $title . ' - estimate ' . c1904_naira( $total ), 'It is waiting for you to vet it.' ), $id );
 		c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Sent to the accountant.' );
+	}
+
+	/* ---- Import a spreadsheet into the form (nothing is saved yet) ---- */
+	if ( 'import' === $action ) {
+		$to = $id ? c1904_rq_link( 'edit', array( 'id' => $id ) ) : c1904_rq_link( 'new' );
+		if ( ! c1904_rq_is_hr() && ! c1904_rq_is_acct() ) {
+			c1904_redirect_with( $to, 'Only HR or the accountant can upload a sheet.', true );
+		}
+		$fs = c1904_rq_uploads( 'sheet' );
+		if ( ! $fs ) {
+			c1904_redirect_with( $to, 'Choose an Excel (.xlsx) or CSV file first.', true );
+		}
+		$f   = $fs[0];
+		$ext = strtolower( pathinfo( (string) $f['name'], PATHINFO_EXTENSION ) );
+		if ( $f['error'] || $f['size'] > 2 * 1024 * 1024 || ! in_array( $ext, array( 'xlsx', 'csv', 'txt' ), true ) ) {
+			c1904_redirect_with( $to, 'Use an .xlsx or .csv file under 2 MB. (Old .xls files: open in Excel and Save As .xlsx.)', true );
+		}
+		$list = c1904_rq_sheet_items( c1904_rq_read_sheet( $f['tmp_name'], $ext ) );
+		if ( ! $list ) {
+			c1904_redirect_with( $to, 'No items found. Use the template: Item, Qty, Unit, Price each, Category.', true );
+		}
+		set_transient( c1904_rq_import_key(), $list, HOUR_IN_SECONDS );
+		c1904_redirect_with( add_query_arg( 'imp', '1', $to ), count( $list ) . ' item(s) read from the sheet. Check them, fill any missing price, then send.' );
+	}
+
+	/* ---- Edit an existing requisition ---- */
+	if ( 'edit' === $action ) {
+		$rq0 = c1904_rq_get( $id );
+		if ( ! $rq0 || ! c1904_rq_can_edit( $rq0 ) ) {
+			c1904_redirect_with( $back, 'It can no longer be edited at this stage.', true );
+		}
+		$ebk    = c1904_rq_link( 'edit', array( 'id' => $id ) );
+		$title  = mb_substr( sanitize_text_field( $post['title'] ?? '' ), 0, 160 );
+		$who    = mb_substr( sanitize_text_field( $post['requested_by'] ?? '' ), 0, 120 );
+		$parsed = c1904_rq_parse_items( $post, $ebk );
+		if ( mb_strlen( $title ) < 3 || mb_strlen( $who ) < 2 || ! $parsed[0] ) {
+			c1904_redirect_with( $ebk, 'Give it a title, say who asked, and add at least one item.', true );
+		}
+		$side = in_array( $post['side'] ?? '', array( 'carwash', 'cafe', 'general' ), true ) ? $post['side'] : $rq0->side;
+		foreach ( $parsed[0] as $it ) {
+			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && c1904_is_fuel( $it['category'] ) ) {
+				c1904_redirect_with( $ebk, 'Fuel is for Car Wash or Cafe, not both. Pick one business.', true );
+			}
+		}
+		$need  = sanitize_text_field( $post['needed_by'] ?? '' );
+		$total = round( $parsed[1], 2 );
+		$old   = (float) $rq0->est_total;
+		$wpdb->update( // phpcs:ignore
+			c1904_table( 'rq' ),
+			array( 'title' => $title, 'requested_by' => $who, 'dept' => mb_substr( sanitize_text_field( $post['dept'] ?? '' ), 0, 80 ), 'side' => $side, 'needed_by' => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $need ) ? $need : null, 'est_total' => $total, 'updated_at' => $now ),
+			array( 'id' => $id )
+		);
+		$wpdb->delete( c1904_table( 'rq_items' ), array( 'rq_id' => $id ) ); // phpcs:ignore
+		foreach ( $parsed[0] as $it ) {
+			$wpdb->insert( c1904_table( 'rq_items' ), array_merge( array( 'rq_id' => $id ), $it ) ); // phpcs:ignore
+		}
+		$msg = 'Edited. Estimate ' . c1904_naira( $old ) . ' to ' . c1904_naira( $total ) . '.' . ( '' !== $note ? ' ' . $note : '' );
+		$ref = c1904_rq_ref( $id );
+		if ( 'ACCOUNTS' !== $rq0->status ) {
+			c1904_rq_log( $id, 'Edited by HR, back to accounts', $msg . ' Earlier sign-off no longer counts; accounts must vet it again.' );
+			c1904_rq_set_status( $id, 'ACCOUNTS' );
+			c1904_rq_mail( c1904_rq_users( 'c1904_accountant' ), 'Requisition edited, please vet again: ' . $title, array( c1904_rq_ref( $id ) . ' was changed after it left you.', 'Estimate now ' . c1904_naira( $total ) . ' (was ' . c1904_naira( $old ) . ').' ), $id );
+			c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Saved. It went back to the accountant to vet again.' );
+		}
+		c1904_rq_log( $id, c1904_rq_is_acct() ? 'Edited by accounts' : 'Edited by HR', $msg );
+		if ( c1904_rq_is_acct() ) {
+			c1904_rq_mail( c1904_rq_creator_email( $rq0 ), 'Accounts updated your requisition: ' . $title, array( c1904_rq_ref( $id ) . ' prices or items were changed.', 'Estimate now ' . c1904_naira( $total ) . ' (was ' . c1904_naira( $old ) . ').' ), $id );
+		}
+		c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Saved.' );
 	}
 
 	/* ---- Steps on an existing one ---- */
@@ -916,9 +1169,16 @@ function c1904_rq_route() {
 		return false;
 	}
 	c1904_rq_assets();
-	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a><a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
+	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view', 'edit' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a><a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
 	if ( 'new' === $rq && c1904_rq_is_hr() ) {
 		c1904_rq_form( (int) ( $_GET['from'] ?? 0 ) ); // phpcs:ignore
+	} elseif ( 'edit' === $rq ) {
+		$r = c1904_rq_get( (int) ( $_GET['id'] ?? 0 ) ); // phpcs:ignore
+		if ( $r && c1904_rq_can_edit( $r ) ) {
+			c1904_rq_form( 0, $r );
+		} else {
+			echo c1904_empty( 'receipt', 'Cannot edit', 'This requisition can no longer be edited.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Back to the list</a>' ); // phpcs:ignore
+		}
 	} elseif ( 'view' === $rq ) {
 		$r = c1904_rq_get( (int) ( $_GET['id'] ?? 0 ) ); // phpcs:ignore
 		if ( $r ) {
@@ -997,7 +1257,7 @@ function c1904_rq_item_row( $i, $d = array() ) {
 	return $h . '<div class="rq-item__sum">Line total <b data-rq-line>₦0</b></div></div>';
 }
 
-function c1904_rq_form( $from = 0 ) {
+function c1904_rq_form( $from = 0, $edit = null ) {
 	$d = array( 'title' => '', 'requested_by' => '', 'dept' => '', 'side' => 'general', 'note' => '', 'items' => array() );
 	if ( $from ) {
 		$o = c1904_rq_get( $from );
@@ -1005,11 +1265,25 @@ function c1904_rq_form( $from = 0 ) {
 			$d = array( 'title' => $o->title, 'requested_by' => $o->requested_by, 'dept' => $o->dept, 'side' => $o->side, 'note' => '', 'items' => array_map( fn( $i ) => (array) $i, $o->items ) );
 		}
 	}
+	if ( $edit ) {
+		$d = array( 'title' => $edit->title, 'requested_by' => $edit->requested_by, 'dept' => $edit->dept, 'side' => $edit->side, 'note' => '', 'items' => array_map( fn( $i ) => (array) $i, $edit->items ), 'needed_by' => $edit->needed_by );
+	}
+	if ( ! empty( $_GET['imp'] ) ) { // phpcs:ignore
+		$imp = get_transient( c1904_rq_import_key() );
+		if ( is_array( $imp ) && $imp ) {
+			$d['items'] = $imp;
+		}
+	}
+	$eid  = $edit ? (int) $edit->id : 0;
 	$cats = c1904_expense_categories();
 	if ( function_exists( 'c1904_expense_custom_categories' ) ) {
 		$cats = array_merge( $cats, c1904_expense_custom_categories() );
 	}
-	echo '<form method="post" class="ui-form rq-form" autocomplete="off" data-rq-form data-busy>' . c1904_rq_nonce( 'create' ); // phpcs:ignore
+	if ( $edit ) {
+		echo '<p class="ui-fine rq-note">Editing ' . esc_html( c1904_rq_ref( $eid ) ) . '. ' . ( 'ACCOUNTS' === $edit->status ? 'Change anything, prices included.' : 'It has already left accounts, so saving sends it back to the accountant to vet again.' ) . '</p>';
+	}
+	echo '<form method="post" enctype="multipart/form-data" class="ui-form ui-card rq-import" data-busy>' . c1904_rq_nonce( 'import', $eid ) . '<b>Upload a price list</b><p class="ui-fine">Excel (.xlsx) or CSV with Item, Qty, Unit, Price each, Category. The items fill the form below so you can check them. <a href="' . esc_url( add_query_arg( 'c1904_file', 'rqtemplate', home_url( '/' ) ) ) . '">Download the template</a></p><input type="file" name="sheet" accept=".xlsx,.csv,.txt" required><button class="ui-btn ui-btn--ghost ui-btn--block" type="submit">Read the sheet</button></form>'; // phpcs:ignore
+	echo '<form method="post" class="ui-form rq-form" autocomplete="off" data-rq-form data-busy>' . c1904_rq_nonce( $edit ? 'edit' : 'create', $eid ); // phpcs:ignore
 	echo '<datalist id="rq-cats">';
 	foreach ( $cats as $c ) {
 		echo '<option value="' . esc_attr( $c ) . '">';
@@ -1034,9 +1308,9 @@ function c1904_rq_form( $from = 0 ) {
 	echo '</div><template data-rq-tpl>' . c1904_rq_item_row( 0 ) . '</template>'; // phpcs:ignore
 	echo '<button type="button" class="ui-btn ui-btn--ghost ui-btn--block" data-rq-add>' . c1904_icon( 'plus' ) . 'Add another item</button>'; // phpcs:ignore
 	echo '<div class="rq-total">Estimate <b data-rq-total>₦0</b></div>';
-	echo '<label class="ui-field"><span>Needed by <small>optional</small></span><input type="date" name="needed_by"></label>';
+	echo '<label class="ui-field"><span>Needed by <small>optional</small></span><input type="date" name="needed_by" value="' . esc_attr( $d['needed_by'] ?? '' ) . '"></label>';
 	echo '<label class="ui-field"><span>Note <small>optional</small></span><textarea name="note" rows="2" maxlength="600" placeholder="Anything the accountant or CEO should know"></textarea></label></section>';
-	echo '<button class="ui-btn ui-btn--block" type="submit">Send to the accountant</button></form>';
+	echo '<button class="ui-btn ui-btn--block" type="submit">' . ( $edit ? 'Save changes' : 'Send to the accountant' ) . '</button></form>';
 }
 
 /* ---- Detail ---- */
@@ -1097,6 +1371,9 @@ function c1904_rq_detail( $r ) {
 			echo '<a href="' . esc_url( $u ) . '" target="_blank" rel="noopener">' . ( 'video' === $f->proof_kind ? '<span class="rq-vid">' . c1904_icon( 'video' ) . '</span>' : '<img loading="lazy" src="' . esc_url( $u ) . '" alt="Proof">' ) . '</a>'; // phpcs:ignore
 		}
 		echo '</div></section>';
+	}
+	if ( c1904_rq_can_edit( $r ) ) {
+		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_rq_link( 'edit', array( 'id' => (int) $r->id ) ) ) . '">Edit items and prices</a>'; // phpcs:ignore
 	}
 	c1904_rq_actions( $r );
 	if ( 'REJECTED' === $r->status && c1904_rq_is_hr() ) {
