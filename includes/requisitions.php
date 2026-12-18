@@ -49,6 +49,11 @@ function c1904_rq_can_see() {
 	return is_user_logged_in() && ( c1904_rq_is_hr() || c1904_rq_is_acct() || c1904_rq_is_ceo() || current_user_can( 'c1904_manage' ) || in_array( 'c1904_cfo', c1904_rq_roles(), true ) );
 }
 
+/** Is the CEO approval step on? Off for now (2026-12-18); the CEO or super admin can turn it back on from the requisitions list. */
+function c1904_rq_ceo_step_on() {
+	return (bool) get_option( 'c1904_rq_ceo_step', 0 );
+}
+
 /** Which role must act next. */
 function c1904_rq_turn( $status ) {
 	return array( 'ACCOUNTS' => 'acct', 'CEO' => 'ceo', 'APPROVED' => 'acct', 'DISBURSED' => 'hr', 'PROOF' => 'acct' )[ $status ] ?? '';
@@ -980,6 +985,29 @@ function c1904_rq_post() {
 		c1904_redirect_with( c1904_rq_link( 'view', array( 'id' => $id ) ), 'Saved.' );
 	}
 
+	/* ---- Turn the CEO approval step on or off ---- */
+	if ( 'ceo_toggle' === $action ) {
+		if ( ! c1904_rq_is_ceo() ) {
+			c1904_redirect_with( c1904_rq_link( 'list' ), 'Only the CEO can change this.', true );
+		}
+		$on = ! empty( $post['on'] );
+		update_option( 'c1904_rq_ceo_step', $on ? 1 : 0, false );
+		$moved = 0;
+		if ( ! $on ) { // Anything waiting for the CEO moves on to the accountant's release step.
+			foreach ( c1904_rq_all() as $x ) {
+				if ( 'CEO' === $x->status ) {
+					c1904_rq_log( (int) $x->id, 'CEO step switched off', 'Approved without the CEO while the step is off.' );
+					c1904_rq_set_status( (int) $x->id, 'APPROVED' );
+					$moved++;
+				}
+			}
+		}
+		if ( function_exists( 'c1904_fin_audit' ) ) {
+			c1904_fin_audit( 'Requisition CEO step', $on ? 'Switched on' : 'Switched off (' . $moved . ' moved on)' );
+		}
+		c1904_redirect_with( c1904_rq_link( 'list' ), $on ? 'CEO approval is back on.' : 'CEO approval is off.' . ( $moved ? ' ' . $moved . ' waiting request(s) moved on.' : '' ) );
+	}
+
 	/* ---- Steps on an existing one ---- */
 	$rq = c1904_rq_get( $id );
 	if ( ! $rq ) {
@@ -989,6 +1017,12 @@ function c1904_rq_post() {
 	$yes = 'ok' === ( $post['decision'] ?? '' );
 
 	if ( 'acct_vet' === $action && 'ACCOUNTS' === $rq->status && c1904_rq_is_acct() ) {
+		if ( $yes && ! c1904_rq_ceo_step_on() ) {
+			c1904_rq_log( $id, 'Accounts vetted, approved', 'CEO approval is switched off, so vetting by accounts approves it.' . ( '' !== $note ? ' ' . $note : '' ) );
+			c1904_rq_set_status( $id, 'APPROVED' );
+			c1904_rq_mail( c1904_rq_creator_email( $rq ), 'Requisition approved: ' . $rq->title, array( 'The accountant vetted and approved ' . $ref . '.', $rq->title . ' - ' . c1904_naira( $rq->est_total ), 'Accounts will release the money.' ), $id );
+			c1904_redirect_with( $back, 'Approved. You can now release the money.' );
+		}
 		if ( $yes ) {
 			c1904_rq_log( $id, 'Accounts vetted', $note );
 			c1904_rq_set_status( $id, 'CEO' );
@@ -1126,6 +1160,103 @@ add_action(
 	1
 );
 
+/* ---------- What each business has left (for deciding on a request) ---------- */
+
+function c1904_rq_can_money() {
+	return is_user_logged_in() && ( c1904_rq_is_acct() || c1904_rq_is_ceo() || current_user_can( 'c1904_manage' ) || in_array( 'c1904_cfo', c1904_rq_roles(), true ) );
+}
+
+/**
+ * Money left per business, all time: takings, less washer pay (car wash), less expenses, less approved/paid salaries,
+ * less money already released on open requisitions. Shared ("Both") costs and staff are split half and half.
+ */
+function c1904_rq_balance() {
+	$c = get_transient( 'c1904_rq_bal' );
+	if ( is_array( $c ) ) {
+		return $c;
+	}
+	global $wpdb;
+	$m   = function_exists( 'c1904_fin_money' ) ? c1904_fin_money( '2020-01-01', c1904_today() ) : array( 'carwash' => array( 'total' => 0, 'washer_base' => 0 ), 'cafe' => array( 'total' => 0 ) );
+	$out = array(
+		'carwash' => array( 'in' => (float) $m['carwash']['total'], 'washer' => round( (float) $m['carwash']['washer_base'] * ( defined( 'C1904_WASHER_SHARE' ) ? C1904_WASHER_SHARE : 0.4 ) ), 'exp' => 0.0, 'sal' => 0.0, 'held' => 0.0 ),
+		'cafe'    => array( 'in' => (float) $m['cafe']['total'], 'washer' => 0.0, 'exp' => 0.0, 'sal' => 0.0, 'held' => 0.0 ),
+	);
+	$put = function ( $unit, $key, $amt ) use ( &$out ) {
+		if ( 'carwash' === $unit || 'cafe' === $unit ) {
+			$out[ $unit ][ $key ] += $amt;
+		} else {
+			$out['carwash'][ $key ] += $amt / 2;
+			$out['cafe'][ $key ]    += $amt / 2;
+		}
+	};
+	foreach ( (array) $wpdb->get_results( "SELECT unit, SUM(amount) a FROM " . c1904_table( 'expenses' ) . " WHERE status = 'OK' GROUP BY unit" ) as $e ) { // phpcs:ignore
+		$put( (string) $e->unit, 'exp', (float) $e->a );
+	}
+	foreach ( (array) $wpdb->get_results( "SELECT l.user_id, l.net FROM " . c1904_table( 'pay_lines' ) . ' l JOIN ' . c1904_table( 'pay_runs' ) . " r ON r.id = l.run_id WHERE r.status IN ('APPROVED','PAID')" ) as $l ) { // phpcs:ignore
+		$u = function_exists( 'c1904_unit_of' ) ? c1904_unit_of( (int) $l->user_id ) : 'both';
+		$put( $u, 'sal', (float) $l->net );
+	}
+	foreach ( (array) $wpdb->get_results( "SELECT side, SUM(released) a FROM " . c1904_table( 'rq' ) . " WHERE status IN ('DISBURSED','PROOF') GROUP BY side" ) as $h ) { // phpcs:ignore
+		$put( (string) $h->side, 'held', (float) $h->a );
+	}
+	foreach ( $out as $k => $v ) {
+		$out[ $k ]['left']  = $v['in'] - $v['washer'] - $v['exp'] - $v['sal'];
+		$out[ $k ]['avail'] = $out[ $k ]['left'] - $v['held'];
+	}
+	set_transient( 'c1904_rq_bal', $out, 5 * MINUTE_IN_SECONDS );
+	return $out;
+}
+
+function c1904_rq_balance_tile( $label, array $b, $ask = null ) {
+	$h  = '<div class="ui-card rq-facts rq-bal"><div><span><b>' . esc_html( $label ) . '</b> available</span><b>' . esc_html( c1904_naira( $b['avail'] ) ) . '</b></div>';
+	$h .= '<div><span>Taken in</span><b>' . esc_html( c1904_naira( $b['in'] ) ) . '</b></div>';
+	if ( $b['washer'] ) {
+		$h .= '<div><span>Washer pay (40%)</span><b>-' . esc_html( c1904_naira( $b['washer'] ) ) . '</b></div>';
+	}
+	$h .= '<div><span>Expenses</span><b>-' . esc_html( c1904_naira( $b['exp'] ) ) . '</b></div><div><span>Salaries</span><b>-' . esc_html( c1904_naira( $b['sal'] ) ) . '</b></div>';
+	if ( $b['held'] ) {
+		$h .= '<div><span>Released, not yet spent</span><b>-' . esc_html( c1904_naira( $b['held'] ) ) . '</b></div>';
+	}
+	if ( null !== $ask ) {
+		$after = $b['avail'] - $ask;
+		$h    .= '<div><span>This request</span><b>-' . esc_html( c1904_naira( $ask ) ) . '</b></div><div><span><b>Left after it</b></span><b style="color:' . ( $after < 0 ? '#b3261e' : 'inherit' ) . '">' . esc_html( c1904_naira( $after ) ) . ( $after < 0 ? ' (not enough)' : '' ) . '</b></div>';
+	}
+	return $h . '</div>';
+}
+
+/** Balance panel. With a requisition: the side(s) it is for. Without: both businesses. */
+function c1904_rq_balance_panel( $r = null ) {
+	if ( ! c1904_rq_can_money() ) {
+		return;
+	}
+	$b = c1904_rq_balance();
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Money in the account</h3></div>';
+	if ( $r ) {
+		$est   = (float) $r->est_total;
+		$count = in_array( $r->status, array( 'DISBURSED', 'PROOF' ), true ) ? null : $est; // Already counted once money is released.
+		if ( 'carwash' === $r->side ) {
+			echo c1904_rq_balance_tile( 'Car Wash', $b['carwash'], $count ); // phpcs:ignore
+		} elseif ( 'cafe' === $r->side ) {
+			echo c1904_rq_balance_tile( 'Cafe', $b['cafe'], $count ); // phpcs:ignore
+		} else {
+			echo c1904_rq_balance_tile( 'Car Wash', $b['carwash'], null !== $count ? $count / 2 : null ) . c1904_rq_balance_tile( 'Cafe', $b['cafe'], null !== $count ? $count / 2 : null ); // phpcs:ignore
+			echo '<p class="ui-fine">General request: split half and half between the two businesses.</p>';
+		}
+	} else {
+		echo c1904_rq_balance_tile( 'Car Wash', $b['carwash'] ) . c1904_rq_balance_tile( 'Cafe', $b['cafe'] ); // phpcs:ignore
+	}
+	echo '<p class="ui-fine">All-time takings less washer pay, expenses and approved salaries. Shared costs and staff on both sides are split half and half.</p></section>';
+}
+
+/** CEO / super admin switch for the approval step. */
+function c1904_rq_ceo_switch() {
+	if ( ! c1904_rq_is_ceo() ) {
+		return;
+	}
+	$on = c1904_rq_ceo_step_on();
+	echo '<form method="post" class="ui-form ui-card" data-busy>' . c1904_rq_nonce( 'ceo_toggle' ) . ( $on ? '' : '<input type="hidden" name="on" value="1">' ) . '<p class="ui-fine">CEO approval step is <b>' . ( $on ? 'ON' : 'OFF' ) . '</b>.' . ( $on ? '' : ' Accounts vetting approves a request.' ) . '</p><button class="ui-btn ui-btn--ghost ui-btn--block" type="submit">' . ( $on ? 'Switch CEO approval off' : 'Switch CEO approval back on' ) . '</button></form>'; // phpcs:ignore
+}
+
 /* ---------- Screens ---------- */
 
 function c1904_rq_assets() {
@@ -1245,6 +1376,8 @@ function c1904_rq_list( array $rows, $f = '' ) {
 	if ( c1904_rq_is_raiser() ) {
 		echo '<a class="ui-btn ui-btn--block" href="' . esc_url( c1904_rq_link( 'new' ) ) . '">' . c1904_icon( 'plus' ) . 'New requisition</a>'; // phpcs:ignore
 	}
+	c1904_rq_balance_panel();
+	c1904_rq_ceo_switch();
 	echo '<div class="ui-hscroll ui-ranges">';
 	foreach ( array( 'mine' => array( 'Needs me', $mine ), 'open' => array( 'In progress', $open ), 'done' => array( 'Closed', $done ) ) as $k => $v ) {
 		echo '<a class="ui-chip ' . ( $k === $f ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list', array( 'f' => $k ) ) ) . '">' . esc_html( $v[0] ) . ' <span class="rq-n">' . count( $v[1] ) . '</span></a>';
@@ -1337,6 +1470,10 @@ function c1904_rq_form( $from = 0, $edit = null ) {
 function c1904_rq_steps( $status ) {
 	$steps = array( 'Raised', 'Accounts', 'CEO', 'Money out', 'Bought', 'Closed' );
 	$at    = array( 'ACCOUNTS' => 1, 'CEO' => 2, 'APPROVED' => 3, 'DISBURSED' => 4, 'PROOF' => 5, 'CLOSED' => 6, 'REJECTED' => -1 )[ $status ] ?? 0;
+	if ( ! c1904_rq_ceo_step_on() && 'CEO' !== $status ) {
+		array_splice( $steps, 2, 1 );
+		$at = $at > 2 ? $at - 1 : $at;
+	}
 	$h     = '<ol class="rq-steps' . ( -1 === $at ? ' is-rejected' : '' ) . '">';
 	foreach ( $steps as $i => $s ) {
 		$cls = -1 === $at ? ( 0 === $i ? 'is-done' : '' ) : ( $i < $at ? 'is-done' : ( $i === $at ? 'is-now' : '' ) );
@@ -1356,6 +1493,9 @@ function c1904_rq_detail( $r ) {
 	echo '<section class="rq-head"><div class="rq-head__top"><small>' . esc_html( c1904_rq_ref( $r->id ) ) . ' · ' . esc_html( c1904_rq_side_label( $r->side ) ) . '</small>' . c1904_rq_chip( $r->status ) . '</div><h2>' . esc_html( $r->title ) . '</h2>'; // phpcs:ignore
 	echo '<p>' . ( $mine ? '<b>Your turn.</b> ' : '' ) . esc_html( c1904_rq_turn( $r->status ) ? 'Waiting on ' . c1904_rq_turn_label( $r->status ) . '. ' . $st[1] : $st[1] ) . '</p></section>';
 	echo c1904_rq_steps( $r->status ); // phpcs:ignore
+	if ( ! in_array( $r->status, array( 'CLOSED', 'REJECTED' ), true ) ) {
+		c1904_rq_balance_panel( $r );
+	}
 	echo '<section class="ui-sec"><div class="ui-card rq-facts">';
 	foreach ( array(
 		'Asked by' => $r->requested_by . ( $r->dept ? ' · ' . $r->dept : '' ),
