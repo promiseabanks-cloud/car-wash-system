@@ -16,15 +16,13 @@ function c1904_staff_screen_login() {
 	$next = 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification
 	?>
 	<section class="sa-login" data-sa-login>
-		<canvas class="sa-liquid" data-sa-liquid aria-hidden="true"></canvas>
-		<div class="sa-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
-		<div class="sa-grain" aria-hidden="true"></div>
 		<div class="sa-frame">
 			<header class="sa-bar">
 				<span class="sa-brand"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="30" height="30"><b>1904</b><span>Solutions</span></span>
 				<span class="sa-clock" data-sa-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></span>
 			</header>
 			<div class="sa-copy">
+				<div class="sa-face" data-sa-face data-state="idle" aria-hidden="true"></div>
 				<p class="sa-kicker" data-sa-kicker>1904 Staff</p>
 				<h1 class="sa-title" data-sa-title>Welcome in.</h1>
 				<p class="sa-sub" data-sa-sub>Log in to start your shift.</p>
