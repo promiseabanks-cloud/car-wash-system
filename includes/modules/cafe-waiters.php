@@ -100,9 +100,6 @@ add_action('template_redirect',function(){
         $id=absint($_GET['id']??0);
         ob_start(fn($html)=>cafe1904_receipt_names($html,$id));
     }
-    if(get_current_blog_id()===1 && untrailingslashit(wp_parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH))==='/cafe'){
-        ob_start(fn($html)=>str_replace('href="https://app.1904solutions.com/?tab=cafe" data-magnetic><span>Order ahead</span>','href="https://1904solutions.com/cafe/menu/" data-magnetic><span>View menu</span>',$html));
-    }
 },-110);
 add_filter('wp_mail',function($mail){
     if(!cafe1904_waiter_access() || !preg_match('/Your 1904 Cafe receipt CF-([0-9]+)/',$mail['subject'],$m)) return $mail;
