@@ -14,8 +14,8 @@
 	/* ---------- 0. The 1904 face: one glossy 3D-style emoji that reacts quietly ---------- */
 	var FACE = '<div class="sa-face__tilt"><svg viewBox="0 0 200 200" class="sa-face__svg">' +
 		'<defs>' +
-		'<radialGradient id="saB" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#A9C1FF"/><stop offset=".22" stop-color="#5482FF"/><stop offset=".55" stop-color="#1F4FD8"/><stop offset=".85" stop-color="#14369E"/><stop offset="1" stop-color="#0C2266"/></radialGradient>' +
-		'<radialGradient id="saR" cx="62%" cy="78%" r="62%"><stop offset=".72" stop-color="#7FA2FF" stop-opacity="0"/><stop offset="1" stop-color="#9DB8FF" stop-opacity=".55"/></radialGradient>' +
+		'<radialGradient id="saB" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#FFF6CF"/><stop offset=".22" stop-color="#FFE071"/><stop offset=".55" stop-color="#FFC531"/><stop offset=".85" stop-color="#EFA20C"/><stop offset="1" stop-color="#C77D00"/></radialGradient>' +
+		'<radialGradient id="saR" cx="62%" cy="78%" r="62%"><stop offset=".72" stop-color="#FFE9A0" stop-opacity="0"/><stop offset="1" stop-color="#FFF1C2" stop-opacity=".6"/></radialGradient>' +
 		'<radialGradient id="saS" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
 		'<radialGradient id="saC" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF8A7A" stop-opacity=".55"/><stop offset="1" stop-color="#FF8A7A" stop-opacity="0"/></radialGradient>' +
 		'<linearGradient id="saE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16214A"/><stop offset="1" stop-color="#050A1C"/></linearGradient>' +

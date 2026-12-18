@@ -41,7 +41,7 @@ body.ui--bare:has(.sa-login){background:#05070C}
 .sa-face{animation:sa-rise 1.1s cubic-bezier(.33,1.2,.5,1) .05s both}
 /* extra pieces, hidden until a moment needs them */
 .sa-face__body{transform-box:view-box;transform-origin:100px 176px}
-.sa-eye__star{fill:#FFC531;stroke:#E0A400;stroke-width:1.2;stroke-linejoin:round;opacity:0;transform:scale(.3);transform-box:fill-box;transform-origin:center;transition:opacity .25s,transform .5s cubic-bezier(.33,1.6,.5,1)}
+.sa-eye__star{fill:#1F4FD8;stroke:#0E2A8A;stroke-width:1.2;stroke-linejoin:round;opacity:0;transform:scale(.3);transform-box:fill-box;transform-origin:center;transition:opacity .25s,transform .5s cubic-bezier(.33,1.6,.5,1)}
 .sa-mouth--side{opacity:0}
 .sa-sweat{fill:#BFE3FF;stroke:#7FB8F0;stroke-width:1.5;opacity:0}
 .sa-spark{fill:#F4F1EA;opacity:0;transform-box:fill-box;transform-origin:center}
