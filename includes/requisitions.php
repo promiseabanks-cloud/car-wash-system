@@ -25,6 +25,16 @@ function c1904_rq_is_hr() {
 	return is_user_logged_in() && current_user_can( 'c1904_hr_review' ) && ! current_user_can( 'c1904_manage' );
 }
 
+/** Cafe-only manager: may raise (not buy). Their requisitions are always for the cafe. */
+function c1904_rq_is_cafe_mgr() {
+	return is_user_logged_in() && current_user_can( 'c1904_manage' ) && 'cafe' === get_user_meta( get_current_user_id(), 'c1904_unit', true );
+}
+
+/** Who may start a requisition: HR, or the cafe manager. */
+function c1904_rq_is_raiser() {
+	return c1904_rq_is_hr() || c1904_rq_is_cafe_mgr();
+}
+
 /** Accountant vets, releases the money and closes. */
 function c1904_rq_is_acct() {
 	return is_user_logged_in() && in_array( 'c1904_accountant', c1904_rq_roles(), true );
@@ -849,7 +859,7 @@ function c1904_rq_post() {
 
 	/* ---- New requisition ---- */
 	if ( 'create' === $action ) {
-		if ( ! c1904_rq_is_hr() ) {
+		if ( ! c1904_rq_is_raiser() ) {
 			c1904_redirect_with( c1904_rq_link( 'list' ), 'Only HR raises a requisition.', true );
 		}
 		$title = mb_substr( sanitize_text_field( $post['title'] ?? '' ), 0, 160 );
@@ -861,6 +871,9 @@ function c1904_rq_post() {
 			c1904_redirect_with( c1904_rq_link( 'new' ), 'Give it a title, say who asked, and add at least one item.', true );
 		}
 		$side = in_array( $post['side'] ?? '', array( 'carwash', 'cafe', 'general' ), true ) ? $post['side'] : 'general';
+		if ( c1904_rq_is_cafe_mgr() ) {
+			$side = 'cafe';
+		}
 		foreach ( $items as $it ) {
 			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && c1904_is_fuel( $it['category'] ) ) {
 				c1904_redirect_with( c1904_rq_link( 'new' ), 'Fuel is for Car Wash or Cafe, not both. Pick one business.', true );
@@ -932,6 +945,9 @@ function c1904_rq_post() {
 			c1904_redirect_with( $ebk, 'Give it a title, say who asked, and add at least one item.', true );
 		}
 		$side = in_array( $post['side'] ?? '', array( 'carwash', 'cafe', 'general' ), true ) ? $post['side'] : $rq0->side;
+		if ( c1904_rq_is_cafe_mgr() ) {
+			$side = 'cafe';
+		}
 		foreach ( $parsed[0] as $it ) {
 			if ( 'general' === $side && function_exists( 'c1904_is_fuel' ) && c1904_is_fuel( $it['category'] ) ) {
 				c1904_redirect_with( $ebk, 'Fuel is for Car Wash or Cafe, not both. Pick one business.', true );
@@ -1173,7 +1189,7 @@ function c1904_rq_route() {
 	}
 	c1904_rq_assets();
 	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view', 'edit' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a><a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
-	if ( 'new' === $rq && c1904_rq_is_hr() ) {
+	if ( 'new' === $rq && c1904_rq_is_raiser() ) {
 		c1904_rq_form( (int) ( $_GET['from'] ?? 0 ) ); // phpcs:ignore
 	} elseif ( 'edit' === $rq ) {
 		$r = c1904_rq_get( (int) ( $_GET['id'] ?? 0 ) ); // phpcs:ignore
@@ -1226,7 +1242,7 @@ function c1904_rq_list( array $rows, $f = '' ) {
 	$done = array_filter( $rows, fn( $r ) => in_array( $r->status, array( 'CLOSED', 'REJECTED' ), true ) );
 	$f    = in_array( $f, array( 'mine', 'open', 'done' ), true ) ? $f : ( $mine ? 'mine' : 'open' );
 	$show = array( 'mine' => $mine, 'open' => $open, 'done' => $done )[ $f ];
-	if ( c1904_rq_is_hr() ) {
+	if ( c1904_rq_is_raiser() ) {
 		echo '<a class="ui-btn ui-btn--block" href="' . esc_url( c1904_rq_link( 'new' ) ) . '">' . c1904_icon( 'plus' ) . 'New requisition</a>'; // phpcs:ignore
 	}
 	echo '<div class="ui-hscroll ui-ranges">';
@@ -1379,7 +1395,7 @@ function c1904_rq_detail( $r ) {
 		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_rq_link( 'edit', array( 'id' => (int) $r->id ) ) ) . '">Edit items and prices</a>'; // phpcs:ignore
 	}
 	c1904_rq_actions( $r );
-	if ( 'REJECTED' === $r->status && c1904_rq_is_hr() ) {
+	if ( 'REJECTED' === $r->status && c1904_rq_is_raiser() ) {
 		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_rq_link( 'new', array( 'from' => (int) $r->id ) ) ) . '">Raise it again with changes</a>';
 	}
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Tracking</h3></div><ol class="rq-log">';
