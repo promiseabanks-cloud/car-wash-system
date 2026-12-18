@@ -1010,7 +1010,7 @@ function ivc_screen_home( array $items ) {
 		echo '</div></section>';
 	}
 	usort( $items, fn( $a, $b ) => ( $b['low'] <=> $a['low'] ) ?: strcasecmp( $a['name'], $b['name'] ) );
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All stock</h3></div><input class="ivc-find" type="search" placeholder="Find an item" data-ivc-find autocomplete="off"><div class="ui-card ivc-list" data-ivc-list><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">On hand</span><span class="ivc-r">Value</span></div>';
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All stock</h3></div><input class="ivc-find" type="search" placeholder="Find an item" data-ivc-find autocomplete="off"><div class="ui-card ivc-list" data-ivc-list><div class="ivc-row ivc-row--3 ivc-row--h"><span>Item</span><span class="ivc-r">On hand</span><span class="ivc-r">Value</span></div>';
 	if ( ! $items ) {
 		echo '<p class="ui-fine">Nothing yet. Upload the purchase sheet to start.</p>';
 	}
