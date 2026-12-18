@@ -948,6 +948,21 @@ function ivc_sales( $day ) {
 	return $out;
 }
 
+/** Previous / next day arrows around the day, with a tap-to-pick date underneath. */
+function ivc_daynav( $iv, $day, $today ) {
+	$prev = gmdate( 'Y-m-d', strtotime( $day . ' -1 day' ) );
+	$next = gmdate( 'Y-m-d', strtotime( $day . ' +1 day' ) );
+	echo '<form method="get" class="ivc-daynav"><input type="hidden" name="tab" value="expenses"><input type="hidden" name="rq" value="inv"><input type="hidden" name="iv" value="' . esc_attr( $iv ) . '">';
+	echo '<a class="ivc-daynav__a" href="' . esc_url( ivc_link( $iv, array( 'day' => $prev ) ) ) . '" aria-label="Day before">' . c1904_icon( 'back' ) . '</a>';
+	echo '<label class="ivc-daynav__d"><b>' . esc_html( mysql2date( 'l', $day ) ) . '</b><span>' . esc_html( mysql2date( 'j F Y', $day ) ) . ( $day === $today ? ' · today' : '' ) . '</span><input type="date" name="day" value="' . esc_attr( $day ) . '" max="' . esc_attr( $today ) . '" onchange="this.form.submit()"></label>';
+	if ( $next <= $today ) {
+		echo '<a class="ivc-daynav__a" href="' . esc_url( ivc_link( $iv, array( 'day' => $next ) ) ) . '" aria-label="Next day">' . c1904_icon( 'chevron' ) . '</a>';
+	} else {
+		echo '<span class="ivc-daynav__a is-off">' . c1904_icon( 'chevron' ) . '</span>';
+	}
+	echo '</form>';
+}
+
 function ivc_tile( $label, $value, $sub = '', $cls = '' ) {
 	return '<div class="ivc-tile ' . esc_attr( $cls ) . '"><small>' . esc_html( $label ) . '</small><b>' . esc_html( $value ) . '</b>' . ( '' !== $sub ? '<span>' . esc_html( $sub ) . '</span>' : '' ) . '</div>';
 }
@@ -1028,7 +1043,7 @@ function ivc_screen_count( array $items ) {
 	$today = current_time( 'Y-m-d' );
 	$day   = ivc_valid_day( sanitize_text_field( wp_unslash( $_GET['day'] ?? '' ) ) ) ?: gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) ); // phpcs:ignore
 	echo '<section class="rq-head"><h2>Closing count</h2><p>Count what is left on the shelf. The system takes it away from what was in the store and shows what the kitchen used.</p></section>';
-	echo '<form method="get" class="ivc-day"><input type="hidden" name="tab" value="expenses"><input type="hidden" name="rq" value="inv"><input type="hidden" name="iv" value="count"><label class="ui-field"><span>Closing stock of</span><input type="date" name="day" value="' . esc_attr( $day ) . '" max="' . esc_attr( $today ) . '" onchange="this.form.submit()"></label></form>';
+	ivc_daynav( 'count', $day, $today );
 	if ( ! $items ) {
 		echo c1904_empty( 'receipt', 'No items yet', 'Upload the purchase sheet first so the items exist.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( ivc_link( 'upload' ) ) . '">Upload purchases</a>' ); // phpcs:ignore
 		return;
@@ -1063,7 +1078,7 @@ function ivc_screen_sheet( array $items ) {
 		$day = $all ? $all[0] : gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
 	}
 	echo '<section class="rq-head"><h2>Daily sheet</h2><p>Opening + bought - closing = used, in quantity and in naira, with what the cafe sold that day.</p></section>';
-	echo '<form method="get" class="ivc-day"><input type="hidden" name="tab" value="expenses"><input type="hidden" name="rq" value="inv"><input type="hidden" name="iv" value="sheet"><label class="ui-field"><span>Day</span><input type="date" name="day" value="' . esc_attr( $day ) . '" max="' . esc_attr( $today ) . '" onchange="this.form.submit()"></label></form>';
+	ivc_daynav( 'sheet', $day, $today );
 	$rows = array();
 	foreach ( $items as $it ) {
 		foreach ( $it['chain'] as $r ) {
@@ -1086,7 +1101,8 @@ function ivc_screen_sheet( array $items ) {
 		return;
 	}
 	if ( $rows ) {
-		echo '<div class="ivc-tiles">' . ivc_tile( 'Used by the kitchen', c1904_naira( $tu ), count( $rows ) . ' items counted' ) . ivc_tile( 'Sold', $sold['total'] > 0 ? c1904_naira( $sold['total'] ) : '-', $sold['total'] > 0 ? 'Counter, website, Chowdeck' : 'No sales recorded' ) . ivc_tile( 'Material cost', $sold['total'] > 0 ? number_format( $tu / $sold['total'] * 100, 1 ) . '%' : '-', 'of sales' ) . '</div>'; // phpcs:ignore
+		$pct = $sold['total'] > 0 ? $tu / $sold['total'] * 100 : null;
+		echo '<div class="ivc-kpis"><div class="ivc-kpi"><small>Used</small><b>' . esc_html( c1904_naira( round( $tu ) ) ) . '</b><span>' . (int) count( $rows ) . ' items counted</span></div><div class="ivc-kpi"><small>Sold</small><b>' . esc_html( $sold['total'] > 0 ? c1904_naira( round( $sold['total'] ) ) : '-' ) . '</b><span>' . ( $sold['total'] > 0 ? 'all channels' : 'none recorded' ) . '</span></div><div class="ivc-kpi ' . ( null !== $pct && $pct > 45 ? 'is-warn' : ( null !== $pct ? 'is-good' : '' ) ) . '"><small>Material cost</small><b>' . esc_html( null !== $pct ? number_format( $pct, 0 ) . '%' : '-' ) . '</b><span>of sales</span></div></div>'; // phpcs:ignore
 		echo '<div class="ivc-acts"><a class="ui-btn ui-btn--ghost ui-btn--sm" href="' . esc_url( add_query_arg( array( 'ivc_csv' => 1, 'day' => $day ), ivc_link( 'sheet' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download CSV</a></div>'; // phpcs:ignore
 		echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Material consumed</h3></div><div class="ui-card ivc-list ivc-sheet"><div class="ivc-row ivc-row--h"><span>Item</span><span class="ivc-r">Had</span><span class="ivc-r">Left</span><span class="ivc-r">Used</span></div>';
 		foreach ( $rows as $x ) {
