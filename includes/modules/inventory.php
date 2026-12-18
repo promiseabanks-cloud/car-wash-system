@@ -369,9 +369,15 @@ function ivc_can_count() {
 	return function_exists( 'c1904_rq_is_acct' ) && ( c1904_rq_is_acct() || c1904_rq_is_ceo() );
 }
 
-/** Adds purchases and items: accountant, HR (they buy) and the CEO / super admin. */
+/** Who may open Inventory at all. Built-in rule: the accountant, the CEO and super admin. The super admin can change it under Settings > Who can open what (modules/feature-access.php). */
+function ivc_can_see() {
+	$built = function_exists( 'c1904_rq_is_acct' ) && ( c1904_rq_is_acct() || c1904_rq_is_ceo() );
+	return function_exists( 'c1904_feat_can' ) ? c1904_feat_can( 'inventory', $built ) : $built;
+}
+
+/** Adds purchases and items: the same people. */
 function ivc_can_buy() {
-	return function_exists( 'c1904_rq_is_acct' ) && ( c1904_rq_is_acct() || c1904_rq_is_hr() || c1904_rq_is_ceo() );
+	return ivc_can_see();
 }
 
 /* =====================================================================
@@ -581,7 +587,7 @@ add_action(
 		}
 		$action = sanitize_key( $_POST['ivc_action'] ); // phpcs:ignore
 		$home   = ivc_link( 'home' );
-		if ( ! c1904_rq_can_see() ) {
+		if ( ! ivc_can_see() ) {
 			c1904_redirect_with( c1904_staff_link( 'more' ), 'You cannot open inventory.', true );
 		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_ivc'] ?? '' ) ), 'ivc' ) ) { // phpcs:ignore
@@ -748,7 +754,7 @@ function ivc_alert_low( array $before ) {
 	foreach ( $new as $it ) {
 		$lines[] = '- ' . $it['name'] . ': ' . c1904_rq_qty( $it['qty'] ) . ' ' . $it['unit'] . ' left (reorder at ' . c1904_rq_qty( $it['reorder'] ) . ')' . ( $it['use'] ? ', about ' . max( 0, floor( $it['qty'] / $it['use'] ) ) . ' day(s) of use' : '' );
 	}
-	$to = array_merge( c1904_rq_users( 'c1904_accountant' ), c1904_rq_users( 'c1904_hr' ), c1904_rq_ceo_emails() );
+	$to = array_merge( c1904_rq_users( 'c1904_accountant' ), c1904_rq_ceo_emails() );
 	$to = array_values( array_filter( array_unique( $to ), 'is_email' ) );
 	if ( $to ) {
 		wp_mail( $to, 'Reorder: ' . count( $new ) . ' item' . ( 1 === count( $new ) ? '' : 's' ) . ' running low', implode( "\n", $lines ) . "\n\nOpen inventory: " . ivc_link( 'home' ) . "\n\n1904 Group" );
@@ -759,7 +765,7 @@ function ivc_alert_low( array $before ) {
 add_action(
 	'init',
 	function () {
-		if ( empty( $_GET['ivc_tpl'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_rq_can_see' ) || ! c1904_rq_can_see() ) { // phpcs:ignore
+		if ( empty( $_GET['ivc_tpl'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_rq_is_acct' ) || ! ivc_can_see() ) { // phpcs:ignore
 			return;
 		}
 		header( 'Content-Type: text/csv; charset=utf-8' );
@@ -778,7 +784,7 @@ add_action(
 add_action(
 	'init',
 	function () {
-		if ( empty( $_GET['ivc_csv'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_rq_can_see' ) || ! c1904_rq_can_see() ) { // phpcs:ignore
+		if ( empty( $_GET['ivc_csv'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_rq_is_acct' ) || ! ivc_can_see() ) { // phpcs:ignore
 			return;
 		}
 		$day = ivc_valid_day( sanitize_text_field( wp_unslash( $_GET['day'] ?? '' ) ) ); // phpcs:ignore
@@ -827,7 +833,7 @@ function ivc_qty( $n ) {
 add_filter(
 	'c1904_staff_nav',
 	function ( $nav, $screen = '', $is_cafe = false ) {
-		if ( $is_cafe || ! is_array( $nav ) || ! function_exists( 'c1904_rq_can_see' ) || ! c1904_rq_can_see() ) {
+		if ( $is_cafe || ! is_array( $nav ) || ! function_exists( 'c1904_rq_is_acct' ) || ! ivc_can_see() ) {
 			return $nav;
 		}
 		$on   = 'expenses' === sanitize_key( $_GET['tab'] ?? '' ) && 'inv' === sanitize_key( $_GET['rq'] ?? '' ); // phpcs:ignore
@@ -866,6 +872,10 @@ function ivc_nav( $iv ) {
 
 /** Called from c1904_rq_route when rq=inv. Draws the screen. */
 function ivc_route() {
+	if ( ! ivc_can_see() ) {
+		echo c1904_empty( 'receipt', 'Not for your role', 'Inventory is for the accountant and the CEO.', '' ); // phpcs:ignore
+		return;
+	}
 	ivc_assets();
 	$iv = sanitize_key( $_GET['iv'] ?? 'home' ); // phpcs:ignore
 	echo '<header class="ivc-top"><h2>Inventory</h2><span>Cafe store</span></header>';

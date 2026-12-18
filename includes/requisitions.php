@@ -36,6 +36,11 @@ function c1904_rq_is_ceo() {
 
 /** Who may open the screens at all. Admin staff and clerks do not. */
 function c1904_rq_can_see() {
+	return function_exists( 'c1904_feat_can' ) ? c1904_feat_can( 'requisitions', c1904_rq_can_see_built() ) : c1904_rq_can_see_built();
+}
+
+/** The built-in rule, used until the super admin saves this feature under Settings > Who can open what. */
+function c1904_rq_can_see_built() {
 	return is_user_logged_in() && ( c1904_rq_is_hr() || c1904_rq_is_acct() || c1904_rq_is_ceo() || current_user_can( 'c1904_manage' ) || in_array( 'c1904_cfo', c1904_rq_roles(), true ) );
 }
 
@@ -906,7 +911,7 @@ function c1904_rq_bar() {
 	c1904_rq_assets();
 	$n   = c1904_rq_waiting_count();
 	$adv = c1904_adv_waiting_count();
-	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a>' . ( c1904_rq_nav_stock() ? '' : '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a>' ) . '' . ( function_exists( 'ivc_route' ) ? '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '"><b>Inventory</b><small>Count, used, value</small></a>' : '' ) . '<a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
+	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a>' . ( c1904_rq_nav_stock() ? '' : '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a>' ) . '' . ( function_exists( 'ivc_can_see' ) && ivc_can_see() ? '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '"><b>Inventory</b><small>Count, used, value</small></a>' : '' ) . '<a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
 }
 
 /** Called at the top of the Expenses screen. True when it drew a screen of its own. */
@@ -916,11 +921,11 @@ function c1904_rq_route() {
 		c1904_rq_bar();
 		return false;
 	}
-	if ( ! c1904_rq_can_see() ) {
+	if ( ! c1904_rq_can_see() && ! ( 'inv' === $rq && function_exists( 'ivc_can_see' ) && ivc_can_see() ) ) {
 		return false;
 	}
 	c1904_rq_assets();
-	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a>' . ( function_exists( 'ivc_route' ) ? '<a class="' . ( 'inv' === $rq ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '">Inventory</a>' : '' ) . '<a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
+	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a>' . ( function_exists( 'ivc_can_see' ) && ivc_can_see() ? '<a class="' . ( 'inv' === $rq ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '">Inventory</a>' : '' ) . '<a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
 	if ( 'new' === $rq && c1904_rq_is_hr() ) {
 		c1904_rq_form( (int) ( $_GET['from'] ?? 0 ) ); // phpcs:ignore
 	} elseif ( 'view' === $rq ) {

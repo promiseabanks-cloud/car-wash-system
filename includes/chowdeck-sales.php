@@ -28,6 +28,11 @@ function c1904_cds_rate() {
 }
 
 function c1904_cds_can_view() {
+	return function_exists( 'c1904_feat_can' ) ? c1904_feat_can( 'chowdeck_sales', c1904_cds_can_view_built() ) : c1904_cds_can_view_built();
+}
+
+/** The built-in rule, used until the super admin saves this feature under Settings > Who can open what. */
+function c1904_cds_can_view_built() {
 	return is_user_logged_in() && ( is_super_admin() || current_user_can( 'c1904_manage' ) || current_user_can( 'c1904_ceo' ) || current_user_can( 'c1904_finance' ) );
 }
 
