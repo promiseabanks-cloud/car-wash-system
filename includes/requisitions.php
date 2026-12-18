@@ -1162,6 +1162,15 @@ add_action(
 
 /* ---------- What each business has left (for deciding on a request) ---------- */
 
+/** A manager who works on one side only sees that side's requests and money. Returns 'carwash', 'cafe' or '' (no limit). */
+function c1904_rq_scope() {
+	if ( ! current_user_can( 'c1904_manage' ) || c1904_rq_is_ceo() || c1904_rq_is_acct() || ! function_exists( 'c1904_unit_of' ) ) {
+		return '';
+	}
+	$u = c1904_unit_of( get_current_user_id() );
+	return in_array( $u, array( 'carwash', 'cafe' ), true ) ? $u : '';
+}
+
 function c1904_rq_can_money() {
 	return is_user_logged_in() && ( c1904_rq_is_acct() || c1904_rq_is_ceo() || current_user_can( 'c1904_manage' ) || in_array( 'c1904_cfo', c1904_rq_roles(), true ) );
 }
@@ -1229,8 +1238,14 @@ function c1904_rq_balance_panel( $r = null ) {
 	if ( ! c1904_rq_can_money() ) {
 		return;
 	}
-	$b = c1904_rq_balance();
+	$b  = c1904_rq_balance();
+	$sc = c1904_rq_scope();
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Money in the account</h3></div>';
+	if ( $sc ) {
+		echo c1904_rq_balance_tile( 'carwash' === $sc ? 'Car Wash' : 'Cafe', $b[ $sc ], ( $r && $r->side === $sc && ! in_array( $r->status, array( 'DISBURSED', 'PROOF' ), true ) ) ? (float) $r->est_total : null ); // phpcs:ignore
+		echo '<p class="ui-fine">Your business only.</p></section>';
+		return;
+	}
 	if ( $r ) {
 		$est   = (float) $r->est_total;
 		$count = in_array( $r->status, array( 'DISBURSED', 'PROOF' ), true ) ? null : $est; // Already counted once money is released.
@@ -1368,6 +1383,10 @@ function c1904_rq_card( $r ) {
 }
 
 function c1904_rq_list( array $rows, $f = '' ) {
+	if ( c1904_rq_scope() ) {
+		$sc   = c1904_rq_scope();
+		$rows = array_values( array_filter( $rows, fn( $r ) => $r->side === $sc ) );
+	}
 	$open = array_filter( $rows, fn( $r ) => ! in_array( $r->status, array( 'CLOSED', 'REJECTED' ), true ) );
 	$mine = array_filter( $rows, fn( $r ) => c1904_rq_my_turn( $r->status ) );
 	$done = array_filter( $rows, fn( $r ) => in_array( $r->status, array( 'CLOSED', 'REJECTED' ), true ) );
@@ -1487,6 +1506,10 @@ function c1904_rq_qty( $n, $unit = '' ) {
 }
 
 function c1904_rq_detail( $r ) {
+	if ( c1904_rq_scope() && $r->side !== c1904_rq_scope() ) {
+		echo c1904_empty( 'receipt', 'Not for your business', 'This requisition belongs to the other business.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Back to the list</a>' ); // phpcs:ignore
+		return;
+	}
 	$st    = c1904_rq_states()[ $r->status ] ?? array( $r->status, '', 'grey' );
 	$mine  = c1904_rq_my_turn( $r->status );
 	$bought = null !== $r->actual_total;
