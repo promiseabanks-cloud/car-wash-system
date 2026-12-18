@@ -25,3 +25,10 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - modules/pastry-sync.php: stock re-syncs within 20 s of any change; counter shows "N left" and refreshes.
 - modules/kitchen.php: batch number guard (First..Eighth; a number already recorded for that pastry/day is refused).
 - modules/kitchen-presend.php (new): counter "Send to kitchen" button; ticket option kq19_pre_<uuid>, sent tracker kq19sent_<order_key>; kitchen.php subtracts already-sent quantities when the paid order arrives (same order_key), so nothing is cooked twice. Live kitchen.php md5 48e49e1b, presend 7f5a459b. Backup 1904-backups/takeout-freeze-20261217/kitchen-before-presend.php.
+
+## 2026-12-18 cafe inventory consumption tracker (DRAFT, not deployed)
+- New module `includes/modules/inventory.php` (prefix `ivc_`) + `assets/inventory.css/.js`. Screens under the Stock area of the Expenses tab: `?tab=expenses&rq=inv&iv=home|count|sheet|upload|buy|items` (routed from `c1904_rq_route`, tab + bar link added in `requisitions.php`).
+- Own tables via own migration (site option `c1904_ivc_db`=1): `ivc_meta` (latest cost, reorder level), `ivc_buys` (purchases: EXCEL/MANUAL/OPENING/REQ), `ivc_close` (morning counts with opening, bought, used, value). Item list reuses `inv_items`. Option `ivc_hashes` = imported file hashes (duplicate-upload guard).
+- Rule: used = opening + bought - closing; yesterday's closing is today's opening; value at weighted average cost. Reorder alert email (accountant, HR, CEO) when a count takes an item to its reorder level.
+- Hook: `requisitions.php` fires `c1904_rq_item_stocked` when a bought requisition line is added to stock; the module records it as a purchase.
+- Roles: count = accountant + CEO/super admin; purchases/upload/items = accountant, HR, CEO; view = anyone who can see requisitions.

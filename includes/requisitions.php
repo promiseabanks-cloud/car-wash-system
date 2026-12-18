@@ -800,6 +800,7 @@ function c1904_rq_post() {
 				$have = isset( $cur[ $sid ] ) ? (float) $cur[ $sid ]->qty : 0;
 				if ( $sid ) {
 					c1904_inv_record( $sid, 'proc', $have + $v[0], 'Bought on ' . $ref );
+					do_action( 'c1904_rq_item_stocked', $sid, $v[0], $v[1], $ref ); // modules/inventory.php records the purchase and its cost.
 				}
 			}
 		}
@@ -883,7 +884,7 @@ function c1904_rq_side_label( $s ) {
 
 /** On the Stock or count screen of the Expenses tab. */
 function c1904_rq_stock_on() {
-	return 'expenses' === sanitize_key( $_GET['tab'] ?? '' ) && in_array( sanitize_key( $_GET['rq'] ?? '' ), array( 'stock', 'count' ), true ); // phpcs:ignore
+	return 'expenses' === sanitize_key( $_GET['tab'] ?? '' ) && in_array( sanitize_key( $_GET['rq'] ?? '' ), array( 'stock', 'count', 'inv' ), true ); // phpcs:ignore
 }
 
 /** Sidebar item for HR and the accountant: [ label, icon, url, active ]. Others get no item (they use the Expenses tab). */
@@ -902,7 +903,7 @@ function c1904_rq_bar() {
 	c1904_rq_assets();
 	$n   = c1904_rq_waiting_count();
 	$adv = c1904_adv_waiting_count();
-	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a>' . ( c1904_rq_nav_stock() ? '' : '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a>' ) . '<a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
+	echo '<div class="rq-bar"><a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'list' ) ) . '"><b>Requisitions</b><small>' . ( $n ? (int) $n . ' waiting for you' : 'Track every request' ) . '</small>' . ( $n ? '<i class="rq-dot">' . (int) $n . '</i>' : '' ) . '</a>' . ( c1904_rq_nav_stock() ? '' : '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '"><b>Stock</b><small>Side by side</small></a>' ) . '' . ( function_exists( 'ivc_route' ) ? '<a class="rq-bar__a" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '"><b>Inventory</b><small>Count, used, value</small></a>' : '' ) . '<a class="rq-bar__a" href="' . esc_url( c1904_adv_link() ) . '"><b>Payroll advice</b><small>' . ( $adv ? (int) $adv . ' waiting for you' : 'HR to accounts' ) . '</small>' . ( $adv ? '<i class="rq-dot">' . (int) $adv . '</i>' : '' ) . '</a></div>'; // phpcs:ignore
 }
 
 /** Called at the top of the Expenses screen. True when it drew a screen of its own. */
@@ -916,7 +917,7 @@ function c1904_rq_route() {
 		return false;
 	}
 	c1904_rq_assets();
-	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a><a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
+	echo '<div class="rq-top"><a class="rq-back" href="' . esc_url( c1904_staff_link( 'expenses' ) ) . '">' . c1904_icon( 'back' ) . 'Expenses</a><div class="rq-tabs"><a class="' . ( in_array( $rq, array( 'list', 'new', 'view' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Requisitions</a><a class="' . ( in_array( $rq, array( 'stock', 'count' ), true ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'stock' ) ) . '">Stock</a>' . ( function_exists( 'ivc_route' ) ? '<a class="' . ( 'inv' === $rq ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'inv' ) ) . '">Inventory</a>' : '' ) . '<a class="' . ( 0 === strpos( $rq, 'advice' ) ? 'is-on' : '' ) . '" href="' . esc_url( c1904_rq_link( 'advice' ) ) . '">Payroll</a></div></div>'; // phpcs:ignore
 	if ( 'new' === $rq && c1904_rq_is_hr() ) {
 		c1904_rq_form( (int) ( $_GET['from'] ?? 0 ) ); // phpcs:ignore
 	} elseif ( 'view' === $rq ) {
@@ -926,6 +927,8 @@ function c1904_rq_route() {
 		} else {
 			echo c1904_empty( 'receipt', 'Not found', 'That requisition is not here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_rq_link( 'list' ) ) . '">Back to the list</a>' ); // phpcs:ignore
 		}
+	} elseif ( 'inv' === $rq && function_exists( 'ivc_route' ) ) {
+		ivc_route(); // modules/inventory.php: daily count, material consumed, stock value.
 	} elseif ( 'advice_new' === $rq && c1904_rq_is_hr() ) {
 		c1904_adv_form();
 	} elseif ( 'advice_view' === $rq ) {
