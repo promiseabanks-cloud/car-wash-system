@@ -39,6 +39,64 @@ body.ui--bare:has(.sa-login){background:#05070C}
 @keyframes sa-blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.1)}}
 @keyframes sa-no{20%{rotate:0 1 0 -14deg}45%{rotate:0 1 0 11deg}70%{rotate:0 1 0 -6deg}100%{rotate:0 1 0 0deg}}
 .sa-face{animation:sa-rise 1.1s cubic-bezier(.33,1.2,.5,1) .05s both}
+/* extra pieces, hidden until a moment needs them */
+.sa-face__body{transform-box:view-box;transform-origin:100px 176px}
+.sa-eye__star{fill:#FFC531;stroke:#E0A400;stroke-width:1.2;stroke-linejoin:round;opacity:0;transform:scale(.3);transform-box:fill-box;transform-origin:center;transition:opacity .25s,transform .5s cubic-bezier(.33,1.6,.5,1)}
+.sa-mouth--side{opacity:0}
+.sa-sweat{fill:#BFE3FF;stroke:#7FB8F0;stroke-width:1.5;opacity:0}
+.sa-spark{fill:#F4F1EA;opacity:0;transform-box:fill-box;transform-origin:center}
+.sa-spark:nth-child(2){fill:#FFC531}
+.sa-zz text{font:800 18px/1 var(--head);fill:rgba(244,241,234,.7);opacity:0}
+.sa-brows path{transition:transform .4s cubic-bezier(.33,1.3,.5,1);transform-box:fill-box;transform-origin:center}
+
+/* hope: looking up, fingers crossed, a soft lean while we check */
+.sa-face[data-state=hope] .sa-mouth--smile{opacity:0}.sa-face[data-state=hope] .sa-mouth--o{opacity:1}
+.sa-face[data-state=hope] .sa-face__body{animation:sa-hope 1.2s ease-in-out infinite}
+@keyframes sa-hope{50%{transform:translateY(-3px) scale(1.015,.985)}}
+/* yay: approved. star eyes, big grin, a bouncy jump and three sparkles */
+.sa-face[data-state=yay] .sa-eye__open,.sa-face[data-state=yay] .sa-mouth--smile{opacity:0}
+.sa-face[data-state=yay] .sa-eye__star{opacity:1;transform:scale(1)}
+.sa-face[data-state=yay] .sa-mouth--grin,.sa-face[data-state=yay] .sa-cheek{opacity:1}
+.sa-face[data-state=yay] .sa-face__body{animation:sa-jump 1s cubic-bezier(.33,1,.5,1)}
+.sa-face[data-state=yay] .sa-face__shadow{animation:sa-jumpshade 1s cubic-bezier(.33,1,.5,1)}
+.sa-face[data-state=yay] .sa-spark{animation:sa-twinkle 1.1s cubic-bezier(.16,1,.3,1) calc(.35s + var(--d)) both}
+@keyframes sa-jump{0%{transform:none}18%{transform:scale(1.07,.9)}45%{transform:translateY(-26px) scale(.95,1.06)}70%{transform:translateY(0) scale(1.06,.94)}85%{transform:scale(.98,1.02)}100%{transform:none}}
+@keyframes sa-jumpshade{45%{transform:scaleX(.6);opacity:.35}70%{transform:scaleX(1.08)}}
+@keyframes sa-twinkle{0%{opacity:0;transform:scale(0) rotate(-40deg)}40%{opacity:1;transform:scale(1.15) rotate(10deg)}100%{opacity:0;transform:scale(.6) rotate(30deg)}}
+/* shock: wide eyes, round mouth, brows up, a tiny recoil */
+.sa-face[data-state=shock] .sa-eye__open{transform:scale(1.18)!important}
+.sa-face[data-state=shock] .sa-mouth--smile{opacity:0}.sa-face[data-state=shock] .sa-mouth--o{opacity:1;transform:scale(1.25);transform-box:fill-box;transform-origin:center}
+.sa-face[data-state=shock] .sa-brows{opacity:1}
+.sa-face[data-state=shock] .sa-brows path:first-child{transform:translateY(-6px) rotate(-14deg)}
+.sa-face[data-state=shock] .sa-brows path:last-child{transform:translateY(-6px) rotate(14deg)}
+.sa-face[data-state=shock] .sa-face__body{animation:sa-recoil .45s cubic-bezier(.33,1.4,.5,1)}
+.sa-face[data-state=shock] .sa-cheek{opacity:.25}
+@keyframes sa-recoil{35%{transform:translateY(4px) scale(1.05,.95)}}
+/* oops (worried): adds a bead of sweat that slides down */
+.sa-face[data-state=oops] .sa-sweat{animation:sa-sweat 2s cubic-bezier(.4,0,.6,1) .2s both}
+@keyframes sa-sweat{0%{opacity:0;transform:translateY(-6px)}20%{opacity:1}75%{opacity:1;transform:translateY(16px)}100%{opacity:0;transform:translateY(24px)}}
+/* kind: after a mistake, a soft encouraging tilt */
+.sa-face[data-state=kind] .sa-face__body{transform:rotate(-7deg);transition:transform .9s cubic-bezier(.33,1.2,.5,1)}
+.sa-face[data-state=kind] .sa-cheek{opacity:1}
+.sa-face__body{transition:transform .9s cubic-bezier(.33,1.2,.5,1)}
+/* puzzled: "not you?" one brow up, mouth to the side */
+.sa-face[data-state=puzzled] .sa-brows{opacity:1}
+.sa-face[data-state=puzzled] .sa-brows path:first-child{transform:translateY(-8px) rotate(-12deg)}
+.sa-face[data-state=puzzled] .sa-brows path:last-child{opacity:0}
+.sa-face[data-state=puzzled] .sa-mouth--smile{opacity:0}.sa-face[data-state=puzzled] .sa-mouth--side{opacity:1}
+.sa-face[data-state=puzzled] .sa-face__body{transform:rotate(6deg)}
+/* sleepy: heavy lids and a couple of floating z's */
+.sa-face[data-state=sleepy] .sa-eye__open{opacity:0}
+.sa-face[data-state=sleepy] .sa-eye__shut{opacity:1}
+.sa-face[data-state=sleepy] .sa-mouth--smile{opacity:0}.sa-face[data-state=sleepy] .sa-mouth--o{opacity:.9;transform:scale(.7);transform-box:fill-box;transform-origin:center}
+.sa-face[data-state=sleepy] .sa-face__body{transform:rotate(8deg) translateY(3px)}
+.sa-face[data-state=sleepy] .sa-zz text{animation:sa-z 2.6s ease-in-out infinite}
+.sa-face[data-state=sleepy] .sa-zz text+text{animation-delay:1.3s}
+@keyframes sa-z{0%{opacity:0;transform:translate(0,8px)}30%{opacity:1}100%{opacity:0;transform:translate(10px,-14px)}}
+/* wrong password: the password box flushes coral for a moment */
+.sa-login .sa-field input.is-wrong{border-color:#FF6B57!important;animation:sa-wrong 1.6s ease both}
+@keyframes sa-wrong{from{background:rgba(255,107,87,.16)}}
+
 
 /* layout: mobile first */
 .sa-frame{position:relative;z-index:2;min-height:100%;display:grid;grid-template-rows:auto 1fr auto auto;gap:18px;padding:calc(var(--st) + 18px) 18px calc(var(--sb) + 16px);max-width:520px;margin:0 auto;box-sizing:border-box}

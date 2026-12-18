@@ -22,6 +22,7 @@
 		'<filter id="saBl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>' +
 		'</defs>' +
 		'<ellipse class="sa-face__shadow" cx="100" cy="190" rx="54" ry="7" fill="url(#saS)"/>' +
+		'<g class="sa-face__body">' +
 		'<g class="sa-face__ball">' +
 		'<circle cx="100" cy="96" r="80" fill="url(#saB)"/>' +
 		'<circle cx="100" cy="96" r="80" fill="url(#saR)"/>' +
@@ -31,13 +32,19 @@
 		'<g class="sa-face__feat">' +
 		'<ellipse class="sa-cheek" cx="58" cy="118" rx="15" ry="10" fill="url(#saC)"/><ellipse class="sa-cheek" cx="142" cy="118" rx="15" ry="10" fill="url(#saC)"/>' +
 		'<g class="sa-brows"><path d="M60 70 Q70 62 82 60"/><path d="M140 70 Q130 62 118 60"/></g>' +
-		'<g class="sa-eye sa-eye--l" transform="translate(74 92)"><g class="sa-eye__open"><ellipse rx="9.5" ry="13.5" fill="url(#saE)"/><circle class="sa-glint" cx="-3" cy="-6" r="3.2" fill="#fff"/></g><path class="sa-eye__shut" d="M-11 1 Q0 8 11 1"/><path class="sa-eye__joy" d="M-11 4 Q0 -9 11 4"/></g>' +
-		'<g class="sa-eye sa-eye--r" transform="translate(126 92)"><g class="sa-eye__open"><ellipse rx="9.5" ry="13.5" fill="url(#saE)"/><circle class="sa-glint" cx="-3" cy="-6" r="3.2" fill="#fff"/></g><path class="sa-eye__shut" d="M-11 1 Q0 8 11 1"/><path class="sa-eye__joy" d="M-11 4 Q0 -9 11 4"/></g>' +
+		'<g class="sa-eye sa-eye--l" transform="translate(74 92)"><g class="sa-eye__open"><ellipse rx="9.5" ry="13.5" fill="url(#saE)"/><circle class="sa-glint" cx="-3" cy="-6" r="3.2" fill="#fff"/></g><path class="sa-eye__shut" d="M-11 1 Q0 8 11 1"/><path class="sa-eye__joy" d="M-11 4 Q0 -9 11 4"/><path class="sa-eye__star" d="M0 -13 L3.6 -4.2 L12.4 -4 L5.6 1.8 L8 10.6 L0 5.4 L-8 10.6 L-5.6 1.8 L-12.4 -4 L-3.6 -4.2Z"/></g>' +
+		'<g class="sa-eye sa-eye--r" transform="translate(126 92)"><g class="sa-eye__open"><ellipse rx="9.5" ry="13.5" fill="url(#saE)"/><circle class="sa-glint" cx="-3" cy="-6" r="3.2" fill="#fff"/></g><path class="sa-eye__shut" d="M-11 1 Q0 8 11 1"/><path class="sa-eye__joy" d="M-11 4 Q0 -9 11 4"/><path class="sa-eye__star" d="M0 -13 L3.6 -4.2 L12.4 -4 L5.6 1.8 L8 10.6 L0 5.4 L-8 10.6 L-5.6 1.8 L-12.4 -4 L-3.6 -4.2Z"/></g>' +
 		'<path class="sa-mouth sa-mouth--smile" d="M80 124 Q100 140 120 124"/>' +
 		'<path class="sa-mouth sa-mouth--grin" d="M76 120 Q100 150 124 120 Q100 128 76 120Z"/>' +
 		'<path class="sa-mouth sa-mouth--o" d="M93 128 a7 8 0 1 0 14 0 a7 8 0 1 0 -14 0"/>' +
 		'<path class="sa-mouth sa-mouth--flat" d="M86 130 Q93 126 100 130 Q107 134 114 130"/>' +
-		'</g></svg></div>';
+		'<path class="sa-mouth sa-mouth--side" d="M88 130 Q102 132 114 124"/>' +
+		'</g>' +
+		'<path class="sa-sweat" d="M160 52 C160 52 152 64 152 70 a8 8 0 0 0 16 0 C168 64 160 52 160 52Z"/>' +
+		'</g>' +
+		'<g class="sa-sparks"><path class="sa-spark" style="--d:0s" d="M28 40 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3Z"/><path class="sa-spark" style="--d:.15s" d="M176 28 l2.4 7 7 2.4 -7 2.4 -2.4 7 -2.4 -7 -7 -2.4 7 -2.4Z"/><path class="sa-spark" style="--d:.3s" d="M182 140 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2Z"/></g>' +
+		'<g class="sa-zz"><text x="150" y="44">z</text><text x="166" y="26">z</text></g>' +
+		'</svg></div>';
 
 	function face(el) {
 		if (!el) { return null; }
@@ -58,6 +65,8 @@
 			/* x,y in -1..1: where the face turns and looks */
 			look: function (x, y) { tx = x; ty = y; tex = x; tey = y; kick(); },
 			eyes: function (x, y) { tex = x; tey = y; kick(); },
+			/* play a little story: [['shock',500],['worried',1600],['idle',0]] */
+			seq: function (steps) { clearTimeout(hold); var i = 0; (function next() { var st = steps[i++]; if (!st) { return; } api.set(st[0]); if (st[1]) { hold = setTimeout(next, st[1]); } })(); },
 			flash: function (s, ms) { var was = api.get(); api.set(s); clearTimeout(hold); hold = setTimeout(function () { if (api.get() === s) { api.set(was === s ? 'idle' : was); } }, ms); }
 		};
 		if (!matchMedia('(hover: none)').matches) {
@@ -101,14 +110,24 @@
 			if (last.email && email && !email.value) { email.value = last.email; }
 			$('[data-sa-not]', root).addEventListener('click', function () {
 				LS.removeItem('c1904-sa-last'); email.value = ''; who.hidden = true;
-				words(title, 'Welcome in.'); sub.textContent = 'Log in to start your shift.'; email.focus();
+				words(title, 'Welcome in.'); sub.textContent = 'Log in to start your shift.';
+				f.seq([['puzzled', 1500], ['idle', 0]]); f.look(-0.6, 0.1); setTimeout(function () { email.focus(); }, 900);
 			});
 		}
 		words(title, oops ? 'Hmm, that did not match.' : head);
+		var out = (location.search.match(/[?&]out=(idle|eod)/) || [])[1];
 		if (oops) {
+			/* wrong password: a startled blink, a worried little head shake with a bead of sweat, then a kind "try again" */
 			sub.textContent = 'Check your email and password and try again.';
-			root.classList.add('is-oops'); f.set('oops');
-			setTimeout(function () { root.classList.remove('is-oops'); if (f.get() === 'oops') { f.set('idle'); } }, 2800);
+			root.classList.add('is-oops');
+			f.look(0, 0);
+			f.seq([['shock', 650], ['oops', 2100], ['kind', 0]]);
+			setTimeout(function () { root.classList.remove('is-oops'); }, 2800);
+			setTimeout(function () { if (pass && !pass.value) { pass.classList.add('is-wrong'); } }, 650);
+			pass.addEventListener('input', function () { pass.classList.remove('is-wrong'); }, { once: true });
+		} else if (out) {
+			/* logged out for being away: it was dozing too, then wakes up pleased to see you */
+			f.seq([['sleepy', 1700], ['shock', 350], ['happy', 1400], ['idle', 0]]);
 		} else {
 			/* a small hello once the page settles; a warmer one for someone we know */
 			setTimeout(function () { if (f.get() === 'idle') { f.flash('happy', last && last.name ? 1800 : 1300); } }, 900);
@@ -117,6 +136,10 @@
 		/* email: the eyes follow what you type */
 		var follow = function () { var n = Math.min(email.value.length / 26, 1); f.eyes(n * 1.6 - 0.8, 0.9); };
 		email.addEventListener('focus', function () { f.set('look'); f.look(0, 0.35); follow(); });
+		/* nobody around for a while: it dozes off; any touch wakes it */
+		var dozeT, doze = function () { clearTimeout(dozeT); dozeT = setTimeout(function () { if (f.get() === 'idle' || f.get() === 'kind') { f.set('sleepy'); } }, 45000); };
+		['pointerdown', 'keydown', 'pointermove'].forEach(function (ev) { addEventListener(ev, function () { if (f.get() === 'sleepy') { f.seq([['shock', 300], ['happy', 900], ['idle', 0]]); } doze(); }, { passive: true }); });
+		doze();
 		email.addEventListener('input', follow);
 		/* password: it closes its eyes (or peeks if you show it) */
 		var eye = $('[data-sa-eye]', root);
@@ -133,7 +156,8 @@
 			pass.focus({ preventScroll: true }); passFace();
 		});
 		form.addEventListener('submit', function () {
-			root.classList.add('is-sending'); f.set('happy'); f.look(0, -0.2);
+			/* fingers crossed: it looks up hopefully while we check */
+			root.classList.add('is-sending'); f.set('hope'); f.look(0, -0.7);
 			LS.setItem('c1904-sa-pending', JSON.stringify({ email: email.value, t: Date.now() }));
 			var b = $('[data-sa-go]', root); if (b) { b.textContent = 'Opening up\u2026'; }
 		});
@@ -161,7 +185,8 @@
 			(resume ? '<button type="button" class="sa-welcome__skip">Start fresh</button>' : '') + '<i class="sa-welcome__bar"></i></div>';
 		document.body.appendChild(el);
 		var wf = face($('.sa-face', el));
-		if (wf) { wf.set('happy'); setTimeout(function () { wf.flash('wink', 900); }, 1500); }
+		/* approved: a little jump with star eyes and sparkles, then a happy wink */
+		if (wf) { wf.seq([['hope', 250], ['yay', 1500], ['happy', 800], ['wink', 700], ['happy', 0]]); }
 		requestAnimationFrame(function () { el.classList.add('is-in'); });
 		var done = false;
 		function close(go) {
