@@ -1,7 +1,8 @@
 <?php
 defined('ABSPATH')||exit;
 function m14_allowed(){
- if(get_current_blog_id()!==3||!c1904_is_staff_site()||!c1904_is_staff()||!c1904_in_unit('carwash')||is_super_admin())return false;
+ if(get_current_blog_id()!==3||!c1904_is_staff_site()||!c1904_is_staff()||!is_super_admin())return false;
+ return true; // Only super admin may add or edit missed washes (Promise 2026-12-19).
  $r=wp_get_current_user()->roles;
  return !!array_intersect($r,['c1904_clerk','c1904_manager'])||(in_array('c1904_admin',$r,true)&&fv_job(wp_get_current_user())==='carwash');
 }
@@ -82,7 +83,7 @@ add_action('wp_footer',function(){
 },99);
 
 function m14_editable($row){
- return $row&&$row->status==='OK'&&m14_allowed()&&((int)$row->recorded_by===get_current_user_id()||in_array('c1904_manager',wp_get_current_user()->roles,true)||fv_job(wp_get_current_user())==='carwash')&&get_option('m14_record_'.$row->id);
+ return $row&&$row->status==='OK'&&m14_allowed()&&get_option('m14_record_'.$row->id);
 }
 add_action('init',function(){
  if(!isset($_POST['fix14'])||get_current_blog_id()!==3)return;

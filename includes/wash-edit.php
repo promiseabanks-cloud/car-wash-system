@@ -82,10 +82,8 @@ function c1904_can_edit_wash( $w ) {
 	if ( ! $w || 'VOID' === $w->status || ! c1904_is_staff() ) {
 		return false;
 	}
-	if ( current_user_can( 'c1904_manage' ) ) {
-		return true;
-	}
-	return (int) $w->recorded_by === get_current_user_id() && substr( $w->created_at, 0, 10 ) === c1904_today();
+	// Only super admin may edit a logged wash (Promise 2026-12-19).
+	return is_super_admin();
 }
 
 /** Edit history for a set of wash ids, newest first: [wash_id => rows]. */
