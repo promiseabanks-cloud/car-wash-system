@@ -61,3 +61,6 @@ a.mc-day:active{transform:scale(.96)}
 	.mc-row{grid-template-columns:84px 1fr auto}
 }
 @media (prefers-reduced-motion:reduce){.mc-day,.mc-scope a,.mc-nav__b{transition:none}}
+.ui-bars a.ui-bar{color:inherit!important;text-decoration:none}
+.mc-nav__t small{display:block;font-size:12px;color:var(--muted)}
+.mc-scope{overflow-x:auto}.mc-scope a{white-space:nowrap}

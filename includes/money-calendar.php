@@ -62,6 +62,7 @@ function c1904_cal_switcher( $current ) {
 	if ( current_user_can( 'c1904_manage' ) ) {
 		$first = $multi ? 'both' : (string) key( $sc );
 		$h    .= '<a class="ui-chip mc-chip' . ( 'calendar' === $current ? ' is-on' : '' ) . '" href="' . esc_url( c1904_cal_link( $first ) ) . '">' . c1904_icon( 'calendar' ) . 'Calendar</a>'; // phpcs:ignore
+		$h    .= '<a class="ui-chip mc-chip' . ( 'week' === $current ? ' is-on' : '' ) . '" href="' . esc_url( c1904_cal_week_link( $first, 0 ) ) . '">' . c1904_icon( 'calendar' ) . 'This week</a>'; // phpcs:ignore
 	}
 	return $h . '</div>';
 }
@@ -76,6 +77,93 @@ function c1904_cal_short( $n ) {
 		return '₦' . rtrim( rtrim( number_format( $n / 1000, $n >= 100000 ? 0 : 1 ), '0' ), '.' ) . 'k';
 	}
 	return '₦' . $n;
+}
+
+/** Link to a Sunday-to-Saturday week: 0 = this week, 1 = last week, and so on. */
+function c1904_cal_week_link( $scope, $ago ) {
+	$sc  = c1904_cal_scopes();
+	$tab = $sc[ $scope ][1] ?? 'dashboard';
+	return c1904_staff_link( $tab, array( 'cal' => substr( c1904_today(), 0, 7 ), 'wk' => (int) $ago ) );
+}
+
+/** Sunday and Saturday (Y-m-d) of the week $ago weeks back, Lagos time. */
+function c1904_cal_week_range( $ago ) {
+	$t   = strtotime( c1904_today() . ' 12:00:00 UTC' );
+	$sun = $t - (int) gmdate( 'w', $t ) * DAY_IN_SECONDS - (int) $ago * 7 * DAY_IN_SECONDS;
+	return array( gmdate( 'Y-m-d', $sun ), gmdate( 'Y-m-d', $sun + 6 * DAY_IN_SECONDS ) );
+}
+
+function c1904_cal_week_label( $ago ) {
+	return 0 === $ago ? 'This week' : ( 1 === $ago ? 'Last week' : $ago . ' weeks ago' );
+}
+
+/** Week view: Sunday to Saturday, tiles, each day, how it was paid. */
+function c1904_cal_week( $scope, $ago ) {
+	$today = c1904_today();
+	list( $from, $to ) = c1904_cal_week_range( $ago );
+	$d    = c1904_cal_load( $scope, $from, $to );
+	$days = $d['days'];
+	$cars = $cw = $ord = $cf = $out = 0;
+	foreach ( $days as $v ) {
+		$cars += $v['cw'][0] ?? 0;
+		$cw   += $v['cw'][1] ?? 0;
+		$ord  += $v['cf'][0] ?? 0;
+		$cf   += $v['cf'][1] ?? 0;
+		$out  += $v['ex'][1] ?? 0;
+	}
+	$range = mysql2date( 'D j M', $from . ' 12:00:00' ) . ' to ' . mysql2date( 'D j M', $to . ' 12:00:00' );
+	echo '<div class="mc-scope" role="tablist" aria-label="Which week">';
+	foreach ( array( 0, 1, 2, 3, 4 ) as $w ) {
+		echo '<a role="tab" class="' . ( $w === $ago ? 'is-on' : '' ) . '" href="' . esc_url( c1904_cal_week_link( $scope, $w ) ) . '">' . esc_html( c1904_cal_week_label( $w ) ) . '</a>';
+	}
+	echo '</div>';
+	echo '<div class="mc-nav"><a class="mc-nav__b" aria-label="Week before" href="' . esc_url( c1904_cal_week_link( $scope, $ago + 1 ) ) . '">' . c1904_icon( 'back' ) . '</a>'; // phpcs:ignore
+	echo '<div class="mc-nav__t"><b>' . esc_html( c1904_cal_week_label( $ago ) ) . '</b><small>' . esc_html( $range ) . ' · Sunday to Saturday</small></div>';
+	if ( $ago > 0 ) {
+		echo '<a class="mc-nav__b" aria-label="Week after" href="' . esc_url( c1904_cal_week_link( $scope, $ago - 1 ) ) . '">' . c1904_icon( 'chevron' ) . '</a></div>'; // phpcs:ignore
+	} else {
+		echo '<span class="mc-nav__b is-off" aria-hidden="true">' . c1904_icon( 'chevron' ) . '</span></div>'; // phpcs:ignore
+	}
+	echo '<div class="ui-stats">';
+	if ( 'cafe' !== $scope ) {
+		echo '<div class="ui-stat ui-stat--hero"><span>Cars washed, ' . esc_html( strtolower( c1904_cal_week_label( $ago ) ) ) . '</span><b>' . (int) $cars . '</b><small>' . esc_html( c1904_naira( $cw ) ) . ' · voided washes not counted</small></div>'; // phpcs:ignore
+	}
+	if ( 'carwash' !== $scope ) {
+		echo c1904_cal_tile( 'Cafe orders', (string) $ord, c1904_naira( $cf ) ); // phpcs:ignore
+	}
+	if ( 'both' === $scope ) {
+		echo c1904_cal_tile( 'Money in', c1904_naira( $cw + $cf ), 'Car wash + cafe' ); // phpcs:ignore
+		if ( current_user_can( 'c1904_expenses' ) ) {
+			echo c1904_cal_tile( 'Money out', c1904_naira( $out ), 'Expenses logged' ); // phpcs:ignore
+		}
+	}
+	echo '</div>';
+	$max = 1;
+	foreach ( $days as $v ) {
+		$max = max( $max, ( $v['cw'][0] ?? 0 ) + ( $v['cf'][0] ?? 0 ) );
+	}
+	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Day by day</h3></div><div class="ui-card ui-bars">';
+	for ( $i = 0; $i < 7; $i++ ) {
+		$date = gmdate( 'Y-m-d', strtotime( $from . ' 12:00:00 UTC' ) + $i * DAY_IN_SECONDS );
+		$v    = $days[ $date ] ?? array();
+		$n    = ( $v['cw'][0] ?? 0 ) + ( $v['cf'][0] ?? 0 );
+		$bits = array();
+		if ( 'cafe' !== $scope ) {
+			$bits[] = ( $v['cw'][0] ?? 0 ) . ' cars';
+		}
+		if ( 'carwash' !== $scope ) {
+			$bits[] = ( $v['cf'][0] ?? 0 ) . ' orders';
+		}
+		$bits[] = c1904_naira( ( $v['cw'][1] ?? 0 ) + ( $v['cf'][1] ?? 0 ) );
+		$name   = mysql2date( 'D j M', $date . ' 12:00:00' ) . ( $date === $today ? ' (today)' : '' );
+		if ( $date > $today ) {
+			echo '<div class="ui-bar"><span>' . esc_html( $name ) . '</span><b>—</b><i style="width:0"></i></div>';
+			continue;
+		}
+		echo '<a class="ui-bar" href="' . esc_url( c1904_cal_link( $scope, substr( $date, 0, 7 ), $date ) ) . '"><span>' . esc_html( $name ) . '</span><b>' . esc_html( implode( ' · ', $bits ) ) . '</b><i style="width:' . esc_attr( $n ? max( 3, round( $n / $max * 100 ) ) : 0 ) . '%"></i></a>'; // phpcs:ignore
+	}
+	echo '</div><p class="mc-key">Tap a day to see every wash.</p></section>';
+	c1904_cal_method_card( c1904_cal_by_method( $d['washes'], $d['orders'] ) );
 }
 
 /** Called at the top of the three dashboards. Returns true when it drew the calendar instead. */
@@ -98,17 +186,20 @@ function c1904_cal_route( $scope ) {
 		$day = '';
 	}
 
-	echo c1904_cal_switcher( 'calendar' ); // phpcs:ignore
+	$wk = isset( $_GET['wk'] ) ? min( 52, absint( $_GET['wk'] ) ) : -1; // phpcs:ignore
+	echo c1904_cal_switcher( $wk >= 0 && ! $day ? 'week' : 'calendar' ); // phpcs:ignore
 	echo '<div class="mc">';
 	if ( count( $sc ) > 1 ) {
 		echo '<div class="mc-scope" role="tablist" aria-label="Which side">';
 		foreach ( $sc as $k => $v ) {
-			echo '<a role="tab" class="' . ( $k === $scope ? 'is-on' : '' ) . '" href="' . esc_url( c1904_cal_link( $k, $day ? substr( $day, 0, 7 ) : $month, $day ) ) . '">' . esc_html( $v[0] ) . '</a>';
+			echo '<a role="tab" class="' . ( $k === $scope ? 'is-on' : '' ) . '" href="' . esc_url( $wk >= 0 && ! $day ? c1904_cal_week_link( $k, $wk ) : c1904_cal_link( $k, $day ? substr( $day, 0, 7 ) : $month, $day ) ) . '">' . esc_html( $v[0] ) . '</a>';
 		}
 		echo '</div>';
 	}
 	if ( $day ) {
 		c1904_cal_day( $scope, $day );
+	} elseif ( $wk >= 0 ) {
+		c1904_cal_week( $scope, $wk );
 	} else {
 		c1904_cal_month( $scope, $month );
 	}
