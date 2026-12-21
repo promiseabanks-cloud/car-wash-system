@@ -5,6 +5,7 @@ Chowdeck order events reach `/wp-json/c1904/v1/chowdeck`. WordPress checks the s
 ## Counter and prep
 
 - **Café → Chowdeck** shows incoming orders. The Counter banner and the Chowdeck navigation badge show orders that need attention.
+- For a manual lookup, tap **Chowdeck** under **Paid by** on the Counter, or **Find Chowdeck order** on the Chowdeck tab. Enter the full Chowdeck order number or reference. Review the original items and total, choose the prep time, and accept it from the queue. This needs an internet connection. The lookup uses the same order reference as automatic sync, so it does not add another sale.
 - Select a preparation time and choose **Accept and send to prep**. If someone confirms the order directly in Chowdeck, 1904 picks up the confirmation automatically. A confirmed order gets its own Café order with payment source **Chowdeck**.
 - Existing kitchen and barista rules split the order by menu item. An order already waiting for a rider or in delivery does not create a new prep ticket. Provider rejections close the local order and remove it from active prep.
 - If the queue shows a menu match error, check that the product reference or the exact product name matches the Café menu. The sync retries in the background. Resolve payment corrections and cancellations on Chowdeck.

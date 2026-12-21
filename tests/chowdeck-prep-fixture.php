@@ -91,8 +91,25 @@ $wpdb = new Fixture_DB();
 $hooks = array();
 $site_options = array( 'c1904_cdo_started' => gmdate( 'Y-m-d H:i:s', time() - 4 * HOUR_IN_SECONDS ) );
 
+function c1904_cd_request( $method, $path, $body = null, $timeout = 20 ) {
+	expect( 'GET' === $method, 'Looking up a Chowdeck payment must never accept the order.' );
+	$order = array( 'id' => 12345678, 'reference' => 'AB123', 'status' => 'received' );
+	return match ( $path ) {
+		'/order/AB123' => array( 'data' => $order ),
+		'/order?page=1&per_page=100' => array( 'data' => array( $order ) ),
+		default => new WP_Error( 'fixture_missing', 'Order not found.' ),
+	};
+}
+
 require __DIR__ . '/../includes/chowdeck-orders.php';
 require __DIR__ . '/../includes/modules/station-push.php';
+
+$by_number = c1904_cdo_find_order( '12345678' );
+$by_reference = c1904_cdo_find_order( 'AB123' );
+expect( $by_number === $by_reference && 'received' === $by_number['status'], 'Order number and order reference must select the same pending provider order.' );
+expect( is_wp_error( c1904_cdo_find_order( '5678' ) ), 'Partial order numbers must not match another customer’s order.' );
+expect( is_wp_error( c1904_cdo_find_order( '' ) ), 'An empty order number must fail validation.' );
+expect( ! $wpdb->orders, 'Manual lookup alone must not put a pending order into Finance.' );
 
 $row = (object) array( 'id' => 1, 'ref' => 'AB123', 'sync_state' => 'queued' );
 $items = array(

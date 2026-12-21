@@ -78,8 +78,11 @@ function c1904_staff_screen_cafe() {
 
 				<div class="cafe-pay">
 					<span class="cafe-pay__t">Paid by</span>
-					<div class="ui-pay" role="radiogroup" aria-label="Payment">
-						<?php foreach ( array( 'CASH' => array( 'Cash', 'wallet' ), 'POS' => array( 'POS', 'tag' ), 'TRANSFER' => array( 'Transfer', 'phone' ), 'WALLET' => array( 'Wallet', 'user' ) ) as $k => $p ) : ?>
+					<div class="ui-pay ui-pay--chowdeck" role="group" aria-label="Payment">
+						<?php foreach ( array( 'CASH' => array( 'Cash', 'wallet' ), 'TRANSFER' => array( 'Transfer', 'phone' ), 'POS' => array( 'POS', 'tag' ), 'WALLET' => array( 'Wallet', 'user' ) ) as $k => $p ) : ?>
+							<?php if ( 'WALLET' === $k ) : ?>
+								<button type="button" class="ui-paybtn" data-cdo-open aria-haspopup="dialog"><span><?php echo c1904_icon( 'bolt' ); // phpcs:ignore ?>Chowdeck</span></button>
+							<?php endif; ?>
 							<label class="ui-paybtn"><input type="radio" name="payment_method" value="<?php echo esc_attr( $k ); ?>" <?php checked( 'CASH', $k ); ?> required><span><?php echo c1904_icon( $p[1] ); // phpcs:ignore ?><?php echo esc_html( $p[0] ); ?></span></label>
 						<?php endforeach; ?>
 					</div>
@@ -106,6 +109,7 @@ function c1904_staff_screen_cafe() {
 		</div>
 	</form>
 	<?php
+	c1904_cdo_lookup_panel();
 }
 
 /* ---------- Receipt ---------- */

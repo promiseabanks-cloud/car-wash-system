@@ -501,8 +501,13 @@ function c1904_staff_screen_cafe_chowdeck() {
 	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/chowdeck.css?v=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/chowdeck.css' ) ) . '">'; // phpcs:ignore
 	$today = substr( c1904_now(), 0, 10 );
 	$rows  = c1904_cds_rows( $today, $today );
+	$focused = c1904_cdo_row( absint( $_GET['chowdeck_order'] ?? 0 ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	if ( $focused ) {
+		$rows = array_merge( array( $focused ), array_filter( $rows, static fn( $row ) => (int) $row->id !== (int) $focused->id ) );
+	}
 	$new   = c1904_cds_new_count();
 	echo '<div class="cd-dash cds"><div class="cx-top"><div><span class="cx-eyebrow">Orders from Chowdeck</span><h2>Today</h2></div><span class="cd-pill ' . ( $new ? 'is-on' : '' ) . '">' . ( $new ? (int) $new . ' new' : 'No new orders' ) . '</span></div>'; // phpcs:ignore
+	echo '<p><button type="button" class="ui-btn" data-cdo-open aria-haspopup="dialog">Find Chowdeck order</button></p>';
 	if ( c1904_cds_can_view() ) {
 		echo '<p><a class="ui-btn ui-btn--ghost" href="' . esc_url( function_exists( 'c1904_cds_link' ) ? c1904_cds_link() : '#' ) . '">Sales, commission and net</a></p>'; // phpcs:ignore
 	}
@@ -511,10 +516,11 @@ function c1904_staff_screen_cafe_chowdeck() {
 		echo '<p class="ui-fine">No Chowdeck orders yet today. New ones appear here by themselves, with a bubble on the Chowdeck tab.</p>';
 	}
 	foreach ( $rows as $o ) {
-		echo '<div class="cds-row cds-st-' . esc_attr( $o->status ) . '"><span class="cds-line"><span><b>' . esc_html( $o->ref ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $o->placed_at ) ) . ' · ' . esc_html( c1904_cds_status_label( $o->status ) ) . '</small></span><span class="cds-amt">' . ( null === $o->gross ? '<em>amount pending</em>' : esc_html( c1904_naira( $o->gross ) ) ) . '</span></span>' . ( $o->items ? '<p class="ui-fine">' . esc_html( $o->items ) . '</p>' : '' ) . c1904_cdo_actions( $o ) . '</div>'; // phpcs:ignore
+		echo '<div id="cds-order-' . (int) $o->id . '" class="cds-row cds-st-' . esc_attr( $o->status ) . '"><span class="cds-line"><span><b>' . esc_html( $o->ref ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $o->placed_at ) ) . ' · ' . esc_html( c1904_cds_status_label( $o->status ) ) . '</small></span><span class="cds-amt">' . ( null === $o->gross ? '<em>amount pending</em>' : esc_html( c1904_naira( $o->gross ) ) ) . '</span></span>' . ( $o->items ? '<p class="ui-fine">' . esc_html( $o->items ) . '</p>' : '' ) . c1904_cdo_actions( $o ) . '</div>'; // phpcs:ignore
 	}
 	echo '</div></div>';
-	echo '<script>setInterval(function(){if(!document.hidden && !document.querySelector(".cds-service :focus"))location.reload()},15000)</script>';
+	c1904_cdo_lookup_panel();
+	echo '<script>setInterval(function(){if(!document.hidden && !document.querySelector(".cds-service :focus,[data-cdo-lookup][open]"))location.reload()},15000)</script>';
 }
 
 /** Bubble on the Chowdeck tab of the cafe app, refreshed every 20 seconds. */

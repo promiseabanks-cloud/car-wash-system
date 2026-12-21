@@ -306,16 +306,89 @@ function c1904_cdo_can_counter() {
 	return c1904_is_staff_site() && c1904_is_staff() && c1904_in_unit( 'cafe' );
 }
 
+/** A displayed order number and API reference must resolve to the same provider order. */
+function c1904_cdo_find_order( $number ) {
+	$reference = c1904_cdo_ref( $number );
+	if ( '' === $reference ) {
+		return new WP_Error( 'chowdeck_reference', 'Enter the full Chowdeck order number or reference.' );
+	}
+	if ( ! ctype_digit( $reference ) ) {
+		return c1904_cdo_fetch( '/order/' . rawurlencode( $reference ), $reference );
+	}
+	$response = c1904_cd_request( 'GET', '/order?page=1&per_page=100', null, 6 );
+	if ( is_wp_error( $response ) ) {
+		return $response;
+	}
+	foreach ( (array) ( $response['data'] ?? array() ) as $order ) {
+		if ( $reference === (string) ( $order['id'] ?? '' ) && c1904_cdo_ref( $order['reference'] ?? '' ) ) {
+			return $order;
+		}
+	}
+	return new WP_Error( 'chowdeck_missing', 'That number was not in recent Chowdeck orders. Check the full number or enter the order reference.' );
+}
+
+function c1904_cdo_lookup_panel() {
+	?>
+	<style>
+	.ui-pay--chowdeck{grid-template-columns:repeat(6,minmax(0,1fr))}
+	.ui-pay--chowdeck>*{grid-column:span 2}
+	.ui-pay--chowdeck>:nth-last-child(-n+2){grid-column:span 3}
+	.ui-pay--chowdeck button.ui-paybtn{background:none;border:0;color:inherit;padding:0;font:inherit}
+	.ui-pay--chowdeck button.ui-paybtn span{min-height:100%;box-sizing:border-box}
+	[data-cdo-lookup]{width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-sizing:border-box}
+	[data-cdo-lookup]::backdrop{background:#10181799}
+	[data-cdo-lookup] h2{margin:0;font-size:1.3rem}
+	[data-cdo-lookup] .cdo-lookup-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+	</style>
+	<dialog data-cdo-lookup aria-labelledby="cdo-lookup-title">
+		<h2 id="cdo-lookup-title">Find a Chowdeck order</h2>
+		<p class="ui-fine">Look up the paid order, then review its items before accepting it.</p>
+		<form method="post" action="<?php echo esc_url( c1904_staff_link( 'cafe_chowdeck' ) ); ?>" data-busy>
+			<?php wp_nonce_field( 'c1904_cdo_lookup', '_c1904_cdo' ); ?>
+			<input type="hidden" name="c1904_cdo_action" value="lookup">
+			<label class="ui-field"><span>Full order number or reference</span><input type="text" name="chowdeck_number" maxlength="80" pattern="[A-Za-z0-9_\-]+" autocomplete="off" spellcheck="false" required autofocus></label>
+			<div class="cdo-lookup-actions"><button type="button" class="ui-btn ui-btn--ghost" data-cdo-close>Cancel</button><button type="submit" class="ui-btn">Find order</button></div>
+		</form>
+	</dialog>
+	<script>
+	(function(){
+	  var lookup=document.querySelector('[data-cdo-lookup]');if(!lookup)return;
+	  document.querySelectorAll('[data-cdo-open]').forEach(function(button){
+	    button.addEventListener('click',function(){if(!lookup.open)lookup.showModal()});
+	  });
+	  lookup.querySelector('[data-cdo-close]').addEventListener('click',function(){lookup.close()});
+	})();
+	</script>
+	<?php
+}
+
 add_action( 'init', function () {
 	if ( empty( $_POST['c1904_cdo_action'] ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! c1904_cdo_can_counter() ) {
 		return;
 	}
 	$link = c1904_staff_link( 'cafe_chowdeck' );
 	$id = absint( $_POST['chowdeck_order'] ?? 0 );
-	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904_cdo'] ?? '' ) ), 'c1904_cdo_' . $id ) ) {
+	$action = sanitize_key( wp_unslash( $_POST['c1904_cdo_action'] ) );
+	$nonce_action = 'lookup' === $action ? 'c1904_cdo_lookup' : 'c1904_cdo_' . $id;
+	if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904_cdo'] ?? '' ) ), $nonce_action ) ) {
 		c1904_redirect_with( $link, 'Your session expired. Please try again.', true );
 	}
-	$action = sanitize_key( wp_unslash( $_POST['c1904_cdo_action'] ) );
+	if ( 'lookup' === $action ) {
+		$provider_order = c1904_cdo_find_order( sanitize_text_field( wp_unslash( $_POST['chowdeck_number'] ?? '' ) ) );
+		if ( is_wp_error( $provider_order ) ) {
+			c1904_redirect_with( $link, $provider_order->get_error_message(), true );
+		}
+		$id = c1904_cdo_queue( $provider_order['reference'], $provider_order );
+		if ( ! $id ) {
+			c1904_redirect_with( $link, 'Could not load that order into the Counter. Try again.', true );
+		}
+		$target = c1904_staff_link( 'cafe_chowdeck', array( 'chowdeck_order' => $id ) ) . '#cds-order-' . $id;
+		$result = c1904_cdo_sync( $id );
+		if ( is_wp_error( $result ) ) {
+			c1904_redirect_with( $target, $result->get_error_message(), true );
+		}
+		c1904_redirect_with( $target, 'pending' === $result ? 'Order found. Review it and tap Accept and send to prep.' : 'Order found. Check its current status below.' );
+	}
 	if ( 'seen' === $action ) {
 		global $wpdb;
 		$wpdb->update( c1904_table( 'chowdeck_orders' ), array( 'counter_seen' => 1 ), array( 'id' => $id, 'source' => 'API', 'sync_state' => 'sent' ) );
