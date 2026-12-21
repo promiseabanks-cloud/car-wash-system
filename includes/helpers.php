@@ -50,7 +50,7 @@ function c1904_payment_methods() {
 
 /** Labels for every payment method, so older records always read properly. */
 function c1904_payment_labels() {
-	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Card (online)' );
+	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Card (online)', 'CHOWDECK' => 'Chowdeck' );
 }
 
 function c1904_label( $map, $key ) {

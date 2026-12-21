@@ -9,7 +9,7 @@
  *    Later status events (preparing, awaiting_pickup, in_transit, success, rejected) update the same row, so
  *    "fulfilled" is known without anyone typing. Rows still missing an amount are retried hourly.
  *  - Fallback: manual entry and CSV import, labelled as such, for anything the API has not delivered.
- *  - Money: Chowdeck keeps a commission (setting, default 20%). Each row stores the rate it was booked at, so
+ *  - Money: Configured commission is a commission (setting, default 20%). Each row stores the rate it was booked at, so
  *    changing the setting never rewrites history. "Net received" counts fulfilled orders only; orders still in
  *    progress are shown as "on the way". A row can carry the exact payout from Chowdeck, which beats the rate.
  */
@@ -18,7 +18,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const C1904_CDS_DB = 1;
+const C1904_CDS_DB = 2;
+
+require_once __DIR__ . '/chowdeck-orders.php';
 
 /* ---------- Settings and schema ---------- */
 
@@ -28,6 +30,11 @@ function c1904_cds_rate() {
 }
 
 function c1904_cds_can_view() {
+	return function_exists( 'c1904_feat_can' ) ? c1904_feat_can( 'chowdeck_sales', c1904_cds_can_view_built() ) : c1904_cds_can_view_built();
+}
+
+/** The built-in rule, used until the super admin saves this feature under Settings > Who can open what. */
+function c1904_cds_can_view_built() {
 	return is_user_logged_in() && ( is_super_admin() || current_user_can( 'c1904_manage' ) || current_user_can( 'c1904_ceo' ) || current_user_can( 'c1904_finance' ) );
 }
 
@@ -58,35 +65,23 @@ add_action(
 			source varchar(10) NOT NULL DEFAULT 'API',
 			note varchar(250) NOT NULL DEFAULT '',
 			raw mediumtext NULL,
+			sync_state varchar(16) NOT NULL DEFAULT 'legacy',
+			sync_error varchar(250) NOT NULL DEFAULT '',
+			counter_seen tinyint(1) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			UNIQUE KEY ref (ref),
 			KEY placed_at (placed_at)
 		) " . $wpdb->get_charset_collate() . ';'
 		);
-		update_site_option( 'c1904_cds_db', C1904_CDS_DB );
+		if ( $wpdb->get_var( "SHOW COLUMNS FROM $t LIKE 'counter_seen'" ) ) { // phpcs:ignore
+			add_site_option( 'c1904_cdo_started', wp_date( 'Y-m-d H:i:s', null, new DateTimeZone( 'Africa/Lagos' ) ) );
+			update_site_option( 'c1904_cds_db', C1904_CDS_DB );
+		}
 	},
 	20
 );
 
 /* ---------- Reading Chowdeck data ---------- */
-
-/** First scalar found for any of $keys, looking through nested arrays. */
-function c1904_cds_find( $a, $keys ) {
-	if ( ! is_array( $a ) ) {
-		return null;
-	}
-	foreach ( $keys as $k ) {
-		if ( isset( $a[ $k ] ) && is_scalar( $a[ $k ] ) && '' !== (string) $a[ $k ] ) {
-			return $a[ $k ];
-		}
-	}
-	foreach ( $a as $v ) {
-		if ( is_array( $v ) && null !== ( $f = c1904_cds_find( $v, $keys ) ) ) {
-			return $f;
-		}
-	}
-	return null;
-}
 
 function c1904_cds_status( $s ) {
 	$s = strtolower( str_replace( array( ' ', '-' ), '_', trim( (string) $s ) ) );
@@ -103,118 +98,23 @@ function c1904_cds_status_label( $s ) {
 	return $l[ $s ] ?? ucfirst( (string) $s );
 }
 
-/** Webhook entry point: create or update a row from a signed event, then fill in details from the API. */
-function c1904_cds_ingest( $e, $body = '' ) {
+/** Manual refresh and the existing hourly retry use the same provider sync as the live queue. */
+function c1904_cds_enrich( $id ) {
+	return ! is_wp_error( c1904_cdo_sync( (int) $id ) );
+}
+
+add_action( 'c1904_cds_retry', function () {
 	global $wpdb;
-	$ref = c1904_cds_find( $e, array( 'orderReference', 'order_reference', 'orderRef' ) );
-	if ( null === $ref ) {
-		$ref = c1904_cds_find( isset( $e['data'] ) ? $e['data'] : $e, array( 'reference' ) );
-	}
-	$ref = sanitize_text_field( (string) $ref );
-	if ( '' === $ref || ( function_exists( 'c1904_cd_ref' ) && $ref === c1904_cd_ref() ) ) {
-		return;
-	}
-	$t   = c1904_table( 'chowdeck_orders' );
-	$now = c1904_now();
-	$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE ref = %s", $ref ) ); // phpcs:ignore
-	$st  = c1904_cds_status( c1904_cds_find( $e, array( 'status', 'order_status', 'orderStatus' ) ) );
-	$cat = strtoupper( (string) ( $e['category'] ?? '' ) );
-	if ( '' === $st && false !== strpos( $cat, 'REJECT' ) ) {
-		$st = 'rejected';
-	}
-	if ( ! $row ) {
-		$gross = c1904_cds_find( $e, array( 'total_price', 'totalPrice' ) );
-		$wpdb->insert(
-			$t,
-			array(
-				'ref'        => $ref,
-				'placed_at'  => $now,
-				'updated_at' => $now,
-				'status'     => $st ? $st : 'received',
-				'gross'      => null === $gross ? null : round( (float) $gross / 100, 2 ),
-				'rate'       => c1904_cds_rate(),
-				'source'     => 'API',
-				'raw'        => mb_substr( (string) $body, 0, 8000 ),
-			)
-		);
-		$id = (int) $wpdb->insert_id;
-	} else {
-		$id = (int) $row->id;
-		if ( $st ) {
-			$wpdb->update( $t, array( 'status' => $st, 'updated_at' => $now ), array( 'id' => $id ) );
-		}
-	}
-	if ( $id ) {
+	$t = c1904_table( 'chowdeck_orders' );
+	$ids = $wpdb->get_col( "SELECT id FROM $t WHERE source = 'API' AND sync_state = 'legacy' AND placed_at > DATE_SUB(NOW(), INTERVAL 3 DAY) ORDER BY id DESC LIMIT 3" ); // phpcs:ignore
+	foreach ( (array) $ids as $id ) {
 		c1904_cds_enrich( $id );
 	}
-}
-
-/** Read the order from the Merchant API: total_price (kobo), status, items, placed time. Quiet on failure. */
-function c1904_cds_enrich( $id ) {
-	global $wpdb;
-	if ( ! function_exists( 'c1904_cd_request' ) || '' === c1904_cd_key() || '' === c1904_cd_ref() ) {
-		return false;
-	}
-	$t = c1904_table( 'chowdeck_orders' );
-	$o = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $t WHERE id = %d", $id ) ); // phpcs:ignore
-	if ( ! $o ) {
-		return false;
-	}
-	$j = c1904_cd_request( 'GET', '/order/' . rawurlencode( $o->ref ) );
-	if ( is_wp_error( $j ) ) {
-		c1904_cd_log( 'error', 'Could not read order ' . $o->ref . ': ' . $j->get_error_message() );
-		return false;
-	}
-	$d   = isset( $j['data'] ) && is_array( $j['data'] ) ? $j['data'] : $j;
-	$upd = array( 'updated_at' => c1904_now() );
-	$tp  = c1904_cds_find( $d, array( 'total_price', 'totalPrice' ) );
-	if ( null !== $tp ) {
-		$upd['gross'] = round( (float) $tp / 100, 2 );
-	}
-	if ( $s = c1904_cds_status( c1904_cds_find( $d, array( 'status' ) ) ) ) {
-		$upd['status'] = $s;
-	}
-	if ( ! empty( $d['items'] ) && is_array( $d['items'] ) ) {
-		$names = array();
-		foreach ( $d['items'] as $it ) {
-			if ( ! is_array( $it ) ) {
-				continue;
-			}
-			$n       = (string) ( $it['name'] ?? $it['item_name'] ?? ( is_array( $it['menu_item'] ?? null ) ? ( $it['menu_item']['name'] ?? '' ) : '' ) );
-			$q       = (int) ( $it['quantity'] ?? $it['qty'] ?? 1 );
-			$names[] = ( $q > 1 ? $q . ' x ' : '' ) . $n;
-		}
-		$upd['items'] = mb_substr( implode( ', ', array_filter( $names ) ), 0, 900 );
-	}
-	$wpdb->update( $t, $upd, array( 'id' => (int) $id ) );
-	return true;
-}
-
-add_action( 'c1904_cd_event', 'c1904_cds_ingest', 10, 2 );
-
-/** Hourly: retry rows still missing an amount (for example while Chowdeck was refusing the lookup). */
-add_action(
-	'init',
-	function () {
-		if ( ! wp_next_scheduled( 'c1904_cds_retry' ) ) {
-			wp_schedule_event( time() + 600, 'hourly', 'c1904_cds_retry' );
-		}
-	}
-);
-add_action(
-	'c1904_cds_retry',
-	function () {
-		global $wpdb;
-		$t = c1904_table( 'chowdeck_orders' );
-		foreach ( (array) $wpdb->get_col( "SELECT id FROM $t WHERE source = 'API' AND ( gross IS NULL OR status IN ('received','preparing','awaiting_pickup','in_transit') ) AND placed_at > DATE_SUB(NOW(), INTERVAL 3 DAY) ORDER BY id DESC LIMIT 20" ) as $id ) { // phpcs:ignore
-			c1904_cds_enrich( (int) $id );
-		}
-	}
-);
+} );
 
 /* ---------- Numbers ---------- */
 
-/** What Chowdeck keeps and what lands with us, for one row. Null gross = amount not known yet. */
+/** What Configured commission is and what lands with us, for one row. Null gross = amount not known yet. */
 function c1904_cds_money( $o ) {
 	if ( null === $o->gross ) {
 		return array( 'gross' => null, 'fee' => null, 'net' => null );
@@ -407,10 +307,11 @@ function c1904_cds_post() {
 		$id  = (int) ( $p['id'] ?? 0 );
 		$st  = c1904_cds_status( $p['status'] ?? '' );
 		$upd = array( 'updated_at' => c1904_now(), 'payout' => '' !== trim( (string) ( $p['payout'] ?? '' ) ) ? (float) $p['payout'] : null );
-		if ( $st ) {
+		$imported = c1904_cdo_row( $id );
+		if ( $st && ! $imported ) {
 			$upd['status'] = $st;
 		}
-		if ( '' !== trim( (string) ( $p['gross'] ?? '' ) ) && (float) $p['gross'] > 0 ) {
+		if ( ! $imported && '' !== trim( (string) ( $p['gross'] ?? '' ) ) && (float) $p['gross'] > 0 ) {
 			$upd['gross'] = (float) $p['gross'];
 		}
 		$wpdb->update( $t, $upd, array( 'id' => $id ) );
@@ -497,16 +398,16 @@ function c1904_cds_dashboard() {
 	global $wpdb;
 	$all  = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . c1904_table( 'chowdeck_orders' ) ); // phpcs:ignore
 	$apin = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . c1904_table( 'chowdeck_orders' ) . " WHERE source = 'API'" ); // phpcs:ignore
-	$linked = function_exists( 'c1904_cd_key' ) && '' !== c1904_cd_key() && '' !== c1904_cd_ref() && '' !== c1904_cd_whsec();
+	$linked = function_exists( 'c1904_cd_key' ) && '' !== c1904_cd_key() && '' !== c1904_cd_ref();
 	$rate = c1904_cds_rate();
 
 	echo '<div class="cd-dash cds"><div class="cx-top"><div><span class="cx-eyebrow">Cafe sales channels</span><h2>Chowdeck sales</h2></div><span class="cd-pill ' . ( $apin ? 'is-on' : '' ) . '">' . ( $apin ? 'Live from Chowdeck' : ( $linked ? 'Waiting for first order' : 'Not linked yet' ) ) . '</span></div>'; // phpcs:ignore
 
 	if ( ! $apin ) {
-		echo '<div class="ui-card cds-note"><b>No Chowdeck orders have arrived through the link yet.</b><p class="ui-fine">' . ( $linked ? 'The link is saved. The first order Chowdeck sends will appear here by itself.' : 'Finish the Chowdeck link first (secret key, merchant reference, webhook secret).' ) . ' Until then every figure below is zero' . ( $all ? ', except orders added by hand' : '' ) . '. <a href="' . esc_url( function_exists( 'c1904_cd_link' ) ? c1904_cd_link() : '#' ) . '">Open Chowdeck settings</a></p></div>'; // phpcs:ignore
+		echo '<div class="ui-card cds-note"><b>No Chowdeck orders have arrived through the link yet.</b><p class="ui-fine">' . ( $linked ? 'The link is saved. The first order Chowdeck sends will appear here by itself.' : 'Finish the Chowdeck link first (secret key and merchant reference).' ) . ' Until then every figure below is zero' . ( $all ? ', except orders added by hand' : '' ) . '. <a href="' . esc_url( function_exists( 'c1904_cd_link' ) ? c1904_cd_link() : '#' ) . '">Open Chowdeck settings</a></p></div>'; // phpcs:ignore
 	}
 	if ( $s['unknown'] ) {
-		echo '<div class="ui-card cds-note"><b>' . (int) $s['unknown'] . ' order' . ( 1 === $s['unknown'] ? '' : 's' ) . ' without an amount.</b><p class="ui-fine">Chowdeck told us about the order, but the amount could not be read yet. They are counted as orders, not as sales, and retried every hour.</p></div>'; // phpcs:ignore
+		echo '<div class="ui-card cds-note"><b>' . (int) $s['unknown'] . ' order' . ( 1 === $s['unknown'] ? '' : 's' ) . ' without an amount.</b><p class="ui-fine">Chowdeck told us about the order, but the amount could not be read yet. They are counted as orders, not as sales, and retried in the background.</p></div>'; // phpcs:ignore
 	}
 
 	$tabs = array( 'today' => 'Today', 'week' => 'This week', 'month' => 'This month', '30' => 'Last 30 days' );
@@ -515,15 +416,15 @@ function c1904_cds_dashboard() {
 		echo '<a class="' . ( (string) $k === $r ? 'is-on' : '' ) . '" href="' . esc_url( c1904_cds_link( array( 'r' => $k ) ) ) . '">' . esc_html( $l ) . '</a>'; // phpcs:ignore
 	}
 	echo '</nav><form method="get" class="cds-custom"><input type="hidden" name="tab" value="cafe_pay"><input type="hidden" name="view" value="chowdeck_sales"><input type="hidden" name="r" value="custom"><input type="date" name="from" value="' . esc_attr( $from ) . '"><span>to</span><input type="date" name="to" value="' . esc_attr( $to ) . '"><button class="ui-btn ui-btn--ghost" type="submit">Show</button></form>'; // phpcs:ignore
-	echo '<p class="ui-fine">' . esc_html( mysql2date( 'j M Y', $from ) . ( $from === $to ? '' : ' to ' . mysql2date( 'j M Y', $to ) ) ) . '. Chowdeck keeps ' . esc_html( rtrim( rtrim( number_format( $rate, 2 ), '0' ), '.' ) ) . '% of every order.</p>';
+	echo '<p class="ui-fine">' . esc_html( mysql2date( 'j M Y', $from ) . ( $from === $to ? '' : ' to ' . mysql2date( 'j M Y', $to ) ) ) . '. Configured commission is ' . esc_html( rtrim( rtrim( number_format( $rate, 2 ), '0' ), '.' ) ) . '%.</p>';
 
 	$tile = fn( $label, $val, $sub = '' ) => '<div class="cds-tile"><span>' . esc_html( $label ) . '</span><b>' . $val . '</b>' . ( $sub ? '<small>' . esc_html( $sub ) . '</small>' : '' ) . '</div>';
 	echo '<div class="cds-tiles">' . // phpcs:ignore
 		$tile( 'Orders', (int) $s['orders'], $s['fulfilled'] . ' fulfilled, ' . $s['progress'] . ' in progress' ) .
-		$tile( 'Gross sales', esc_html( c1904_naira( $s['gross'] ) ), 'What customers paid' ) .
-		$tile( 'Chowdeck commission', '-' . esc_html( c1904_naira( $s['fee'] ) ), 'Their automatic cut' ) .
-		$tile( 'Net inflow received', esc_html( c1904_naira( $s['received'] ) ), 'From fulfilled orders' ) .
-		$tile( 'Net on the way', esc_html( c1904_naira( $s['coming'] ) ), 'Orders not yet fulfilled' ) .
+		$tile( 'Gross sales', esc_html( c1904_naira( $s['gross'] ) ), 'Menu items before commission' ) .
+		$tile( 'Commission', '-' . esc_html( c1904_naira( $s['fee'] ) ), 'Estimated when actual payout is unavailable' ) .
+		$tile( 'Net for fulfilled orders', esc_html( c1904_naira( $s['received'] ) ), 'Actual payouts where recorded, otherwise estimated' ) .
+		$tile( 'Estimated net in progress', esc_html( c1904_naira( $s['coming'] ) ), 'Orders not yet fulfilled' ) .
 		$tile( 'Rejected', (int) $s['rejected'], 'Not counted in sales' ) .
 		'</div>';
 
@@ -544,7 +445,9 @@ function c1904_cds_dashboard() {
 		if ( null !== $m['gross'] ) {
 			echo '<p class="ui-fine">Gross ' . esc_html( c1904_naira( $m['gross'] ) ) . ' minus Chowdeck ' . esc_html( c1904_naira( $m['fee'] ) ) . ' (' . esc_html( null !== $o->payout ? 'actual payout entered' : rtrim( rtrim( (string) $o->rate, '0' ), '.' ) . '%' ) . ') = ' . esc_html( c1904_naira( $m['net'] ) ) . '.</p>'; // phpcs:ignore
 		}
-		if ( $edit ) {
+		if ( $edit && 'API' === $o->source ) {
+			echo c1904_cds_form( 'edit', '<input type="hidden" name="id" value="' . (int) $o->id . '">' ) . '<div class="cds-edit"><label class="ui-field"><span>Actual payout</span><input type="number" min="0" step="0.01" name="payout" value="' . esc_attr( $o->payout ?? '' ) . '"></label><button class="ui-btn ui-btn--ghost" type="submit">Save payout</button></div></form>'; // phpcs:ignore
+		} elseif ( $edit ) {
 			$opts = '';
 			foreach ( array( 'received', 'preparing', 'awaiting_pickup', 'in_transit', 'success', 'rejected' ) as $k ) {
 				$opts .= '<option value="' . $k . '"' . selected( $o->status, $k, false ) . '>' . esc_html( c1904_cds_status_label( $k ) ) . '</option>';
@@ -569,30 +472,32 @@ function c1904_cds_dashboard() {
 
 /* ---------- Counter screen: Chowdeck orders, next to Orders in the cafe app ---------- */
 
-/** Orders Chowdeck has sent that nobody has moved past "received" yet. This drives the bubble. */
+/** Counter alerts include accepted orders that staff have not yet seen. */
 function c1904_cds_new_count() {
 	global $wpdb;
 	$t = c1904_table( 'chowdeck_orders' );
-	if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) ) { // phpcs:ignore
-		return 0;
-	}
-	return (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t WHERE status = 'received' AND placed_at > DATE_SUB(NOW(), INTERVAL 2 DAY)" ); // phpcs:ignore
+	$cutoff = c1904_cdo_time( gmdate( 'c', time() - 12 * HOUR_IN_SECONDS ) );
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE source = 'API' AND placed_at >= %s
+	 AND (sync_state IN ('queued','pending','mapping') OR (sync_state = 'sent' AND counter_seen = 0))", $cutoff ) ); // phpcs:ignore
 }
 
 /** Tiny JSON answer for the bubble: ?c1904_cds_count=1 on the staff site, logged-in staff only. */
 add_action(
 	'init',
 	function () {
-		if ( empty( $_GET['c1904_cds_count'] ) || ! is_user_logged_in() || ! function_exists( 'c1904_is_staff' ) || ! c1904_is_staff() ) { // phpcs:ignore
+		if ( empty( $_GET['c1904_cds_count'] ) || ! c1904_cdo_can_counter() ) { // phpcs:ignore
 			return;
 		}
 		nocache_headers();
 		wp_send_json( array( 'n' => c1904_cds_new_count() ) );
 	},
-	8
+	22
 );
 
 function c1904_staff_screen_cafe_chowdeck() {
+	if ( ! c1904_cdo_can_counter() ) {
+		return;
+	}
 	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/chowdeck.css?v=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/chowdeck.css' ) ) . '">'; // phpcs:ignore
 	$today = substr( c1904_now(), 0, 10 );
 	$rows  = c1904_cds_rows( $today, $today );
@@ -606,30 +511,50 @@ function c1904_staff_screen_cafe_chowdeck() {
 		echo '<p class="ui-fine">No Chowdeck orders yet today. New ones appear here by themselves, with a bubble on the Chowdeck tab.</p>';
 	}
 	foreach ( $rows as $o ) {
-		echo '<div class="cds-row cds-st-' . esc_attr( $o->status ) . '"><span class="cds-line"><span><b>' . esc_html( $o->ref ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $o->placed_at ) ) . ' · ' . esc_html( c1904_cds_status_label( $o->status ) ) . '</small></span><span class="cds-amt">' . ( null === $o->gross ? '<em>amount pending</em>' : esc_html( c1904_naira( $o->gross ) ) ) . '</span></span>' . ( $o->items ? '<p class="ui-fine">' . esc_html( $o->items ) . '</p>' : '' ) . '</div>'; // phpcs:ignore
+		echo '<div class="cds-row cds-st-' . esc_attr( $o->status ) . '"><span class="cds-line"><span><b>' . esc_html( $o->ref ) . '</b><small>' . esc_html( mysql2date( 'g:i a', $o->placed_at ) ) . ' · ' . esc_html( c1904_cds_status_label( $o->status ) ) . '</small></span><span class="cds-amt">' . ( null === $o->gross ? '<em>amount pending</em>' : esc_html( c1904_naira( $o->gross ) ) ) . '</span></span>' . ( $o->items ? '<p class="ui-fine">' . esc_html( $o->items ) . '</p>' : '' ) . c1904_cdo_actions( $o ) . '</div>'; // phpcs:ignore
 	}
 	echo '</div></div>';
-	echo '<script>setTimeout(function(){location.reload()},45000)</script>';
+	echo '<script>setInterval(function(){if(!document.hidden && !document.querySelector(".cds-service :focus"))location.reload()},15000)</script>';
 }
 
 /** Bubble on the Chowdeck tab of the cafe app, refreshed every 20 seconds. */
 add_action(
 	'wp_footer',
 	function () {
-		if ( ! function_exists( 'c1904_cafe_mode' ) || ! c1904_cafe_mode() || ! is_user_logged_in() ) {
+		if ( ! function_exists( 'c1904_cafe_mode' ) || ! c1904_cafe_mode() || ! c1904_cdo_can_counter() ) {
 			return;
 		}
 		$n = c1904_cds_new_count();
 		?>
-<style>.ui-tabbar--n8 .ui-tabbar__item{font-size:9.5px;letter-spacing:-.01em;min-width:0}.ui-tabbar--n8{padding-left:2px;padding-right:2px}.cds-bubble{display:inline-flex;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#D93A2B;color:#fff;font-size:11px;font-weight:800;align-items:center;justify-content:center;position:absolute;top:2px;margin-left:14px;line-height:1}.cds-bubble[hidden]{display:none}.ui-tabbar__item{position:relative}.cds-line{display:flex;justify-content:space-between;gap:12px}.cds-line small{display:block;color:var(--muted);font-size:12.5px}</style>
+<style>.ui-tabbar--n8 .ui-tabbar__item{font-size:9.5px;letter-spacing:-.01em;min-width:0}.ui-tabbar--n8{padding-left:2px;padding-right:2px}.cds-bubble{display:inline-flex;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#a03327;color:#fff;font-size:11px;font-weight:800;align-items:center;justify-content:center;margin-inline-start:6px}.cds-bubble[hidden],.cds-counter-alert[hidden]{display:none}.cds-line{display:flex;justify-content:space-between;gap:12px}.cds-line small{display:block;color:var(--muted);font-size:12.5px}.cds-service{margin-block:.8rem}.cds-counter-alert{margin-block:0 1rem}</style>
 <script>
 (function(){
-var a=document.querySelector('.ui-tabbar a[href*="tab=cafe_chowdeck"]');if(!a)return;
-var b=document.createElement('i');b.className='cds-bubble';b.hidden=true;a.appendChild(b);
-function set(n){n=+n||0;b.textContent=n>99?'99+':n;b.hidden=!n;}
+var links=document.querySelectorAll('a[href*="tab=cafe_chowdeck"]');
+var form=document.getElementById('cafe-form');
+if(!links.length&&!form)return;
+var badges=Array.from(links,function(link){
+  var badge=document.createElement('span'); badge.className='cds-bubble'; badge.hidden=true; link.appendChild(badge); return badge;
+});
+var alert;
+if(form){
+  alert=document.createElement('div'); alert.className='cds-counter-alert'; alert.hidden=true; alert.setAttribute('aria-live','polite');
+  var open=document.createElement('a'); open.className='ui-btn'; open.href=<?php echo wp_json_encode( c1904_staff_link( 'cafe_chowdeck' ), JSON_HEX_TAG | JSON_HEX_AMP ); ?>;
+  alert.appendChild(open); form.before(alert);
+}
+var last;
+function set(n){
+  n=Number(n)||0; if(n===last)return; last=n;
+  badges.forEach(function(b){b.textContent=n>99?'99+':n;b.hidden=!n;});
+  if(alert){open.textContent=n+' Chowdeck '+(n===1?'order':'orders')+' to review';alert.hidden=!n;}
+}
 set(<?php echo (int) $n; ?>);
-function poll(){fetch('<?php echo esc_url_raw( home_url( '/?c1904_cds_count=1' ) ); ?>',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(j){set(j.n)}).catch(function(){});}
-setInterval(poll,20000);
+function poll(){
+  if(document.hidden || !navigator.onLine)return;
+  fetch(<?php echo wp_json_encode( home_url( '/?c1904_cds_count=1' ), JSON_HEX_TAG | JSON_HEX_AMP ); ?>,{credentials:'same-origin',cache:'no-store'})
+    .then(function(r){if(r.ok)return r.json();}).then(function(j){if(j)set(j.n);}).catch(function(){});
+}
+setInterval(poll,8000);
+document.addEventListener('visibilitychange',poll);
 })();
 </script>
 		<?php

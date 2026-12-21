@@ -64,7 +64,7 @@ function c1904_fc_collect( $from, $to ) {
 				$lines[] = (int) $qty . ' × ' . $name;
 			}
 		}
-		$by    = (int) $o->cashier_id > 0 ? ( '' !== (string) $o->cashier_name ? $o->cashier_name : c1904_fc_user_name( $o->cashier_id ) ) : 'Online order';
+		$by    = (int) $o->cashier_id > 0 ? ( '' !== (string) $o->cashier_name ? $o->cashier_name : c1904_fc_user_name( $o->cashier_id ) ) : c1904_cafe_source_label( $o->source ?? 'ONLINE' ) . ' order';
 		$out[] = array(
 			'unit'   => 'cafe',
 			'method' => (string) $o->payment_method,
@@ -146,13 +146,13 @@ function c1904_fc_overview( array $tx, $u, $k, $l ) {
 	}
 	$sales = array_sum( $cnt );
 	$noun  = 'carwash' === $u ? ( 1 === $sales ? 'car' : 'cars' ) : ( 'cafe' === $u ? ( 1 === $sales ? 'order' : 'orders' ) : ( 1 === $sales ? 'sale' : 'sales' ) );
-	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Money in, ' . esc_html( strtolower( $l ) ) . ' · ' . esc_html( c1904_fc_units()[ $u ] ) . '</span><b data-count="' . (int) $total . '">' . esc_html( c1904_naira( $total ) ) . '</b><small>' . (int) $sales . ' ' . esc_html( $noun ) . ( 'both' === $u ? ' across car wash and cafe' : '' ) . '</small></div></div>'; // phpcs:ignore
+	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Sales, ' . esc_html( strtolower( $l ) ) . ' · ' . esc_html( c1904_fc_units()[ $u ] ) . '</span><b data-count="' . (int) $total . '">' . esc_html( c1904_naira( $total ) ) . '</b><small>' . (int) $sales . ' ' . esc_html( $noun ) . ( 'both' === $u ? ' across car wash and cafe' : '' ) . '</small></div></div>'; // phpcs:ignore
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>By channel</h3><small class="fc-hint">Tap one to see every sale</small></div><div class="fc-grid">';
 	foreach ( c1904_fc_channels( $by ) as $m ) {
 		$a   = (float) ( $by[ $m ] ?? 0 );
 		$n   = (int) ( $cnt[ $m ] ?? 0 );
 		$bar = $total > 0 ? max( $a > 0 ? 4 : 0, (int) round( $a / $total * 100 ) ) : 0;
-		echo '<a class="fc-ch fc-ch--' . esc_attr( strtolower( $m ) ) . '" href="' . esc_url( c1904_fc_url( array( 'range' => $k, 'u' => $u, 'ch' => $m ) ) ) . '"><span>' . esc_html( c1904_label( $labels, $m ) ) . '</span><b>' . esc_html( c1904_naira( $a ) ) . '</b><small>' . (int) $n . ' ' . ( 1 === $n ? 'sale' : 'sales' ) . '</small><i style="width:' . (int) $bar . '%"></i></a>'; // phpcs:ignore
+		echo '<a class="fc-ch fc-ch--' . esc_attr( strtolower( $m ) ) . '" href="' . esc_url( c1904_fc_url( array( 'range' => $k, 'u' => $u, 'ch' => $m ) ) ) . '"><span>' . esc_html( 'CHOWDECK' === $m ? 'Chowdeck gross sales' : c1904_label( $labels, $m ) ) . '</span><b>' . esc_html( c1904_naira( $a ) ) . '</b><small>' . (int) $n . ' ' . ( 1 === $n ? 'sale' : 'sales' ) . '</small><i style="width:' . (int) $bar . '%"></i></a>'; // phpcs:ignore
 	}
 	echo '</div><a class="fc-all" href="' . esc_url( c1904_fc_url( array( 'range' => $k, 'u' => $u, 'ch' => 'ALL' ) ) ) . '">' . c1904_icon( 'list' ) . '<span>History: every sale, with search and dates</span></a></section>'; // phpcs:ignore
 	if ( 'both' === $u ) {

@@ -151,20 +151,22 @@ function kq19_decorate(&$out,$items,$day){
  $begin=$day===$today?gmdate('Y-m-d',strtotime($day.' -1 day')):$day;
  $end=gmdate('Y-m-d',strtotime($day.' +1 day'));
  $t=c1904_table('cafe_orders');
- $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.order_key,o.items,o.created_at,o.customer_name,o.note,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source='COUNTER' AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
+ $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.order_key,o.items,o.created_at,o.customer_name,o.note,o.status,o.source,o.stage,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source IN ('COUNTER','CHOWDECK') AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
  foreach($rows as $o){
  $done=maybe_unserialize($o->completed);
  if($done){if(substr($done['at'],0,10)===$day)$out['done'][]=$done;continue;}
+ if(!kb19_order_in_prep($o))continue;
+ $delivery=$o->source==='CHOWDECK';
  $sig=kq19_ticket($o,$items);
  if(!$sig)continue;
  $take=get_option('dining1904_'.$o->id,[]);
  $lines=[];
  foreach(c1904_cafe_lines($o) as $l){
  $id=(int)$l['id'];$qty=(int)$l['qty'];
- if(($items[$id]??'')==='fresh')$lines[]=['id'=>$id,'name'=>$l['name'],'qty'=>$qty,'service'=>dining1904_label($qty,(int)($take[$id]??0))];
+ if(($items[$id]??'')==='fresh')$lines[]=['id'=>$id,'name'=>$l['name'],'qty'=>$qty,'service'=>$delivery?'Delivery':dining1904_label($qty,(int)($take[$id]??0))];
  }
  $lines=kq19_pre_subtract($lines,$o->order_key??'');if(!$lines)continue;
- $out['queue'][]=['id'=>(int)$o->id,'sig'=>$sig,'ref'=>c1904_cafe_receipt_no($o),'name'=>trim($o->customer_name??'')?:'Walk-in','epoch'=>(new DateTimeImmutable($o->created_at,wp_timezone()))->getTimestamp(),'server'=>get_option('cafe1904_waiter_order_'.$o->id,[])['name']??'','at'=>mysql2date('j M · g:i a',$o->created_at),'note'=>$o->note,'lines'=>$lines];
+ $out['queue'][]=['id'=>(int)$o->id,'sig'=>$sig,'ref'=>c1904_cafe_receipt_no($o),'name'=>trim($o->customer_name??'')?:($delivery?'Chowdeck customer':'Walk-in'),'via'=>$delivery?'Chowdeck':'','epoch'=>(new DateTimeImmutable($o->created_at,wp_timezone()))->getTimestamp(),'server'=>get_option('cafe1904_waiter_order_'.$o->id,[])['name']??'','at'=>mysql2date('j M · g:i a',$o->created_at),'note'=>$o->note,'lines'=>$lines];
  }
  kq19_pre_merge($out,$items,$day,$bar);
 }
@@ -173,8 +175,8 @@ function kq19_finish($ticket,$table,$opts){
  if(false===$wpdb->query('START TRANSACTION'))return false;
  try{
  $id=(int)$ticket['id'];
- $o=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND status='OK' AND source='COUNTER' FOR UPDATE",$id));
- if(!$o)return false;
+ $o=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d FOR UPDATE",$id));
+ if(!kb19_order_in_prep($o))return false;
  $items=kb19_items(kb19_bar());
  if(!$ticket['sig']||kq19_ticket($o,$items)!==$ticket['sig'])return false;
  $record=['at'=>current_time('mysql'),'actor'=>get_current_user_id(),'by'=>wp_get_current_user()->display_name,'ref'=>c1904_cafe_receipt_no($o),'sig'=>$ticket['sig'],'items'=>$ticket['lines']];
@@ -207,10 +209,10 @@ function k1904_data($day,$chef=false){
     $bar=kb19_bar();$items=kb19_items($bar);
     $all=c1904_cafe_orders_between($day,$day);
     if($all && function_exists('wp_prime_option_caches'))wp_prime_option_caches(array_merge(array_map(fn($o)=>'cafe1904_waiter_order_'.$o->id,$all),array_map(fn($o)=>'dining1904_'.$o->id,$all)));
-    $out=['day'=>$day,'fresh'=>0,'ready'=>0,'unknown'=>0,'counter'=>0,'online'=>0,'void'=>0,'orders'=>[],'staff'=>$chef?[]:k1904_roster($day),'pastries'=>k1904_pastries(),'batches'=>k1904_batches($day)];
+    $out=['day'=>$day,'fresh'=>0,'ready'=>0,'unknown'=>0,'counter'=>0,'online'=>0,'chowdeck'=>0,'void'=>0,'orders'=>[],'staff'=>$chef?[]:k1904_roster($day),'pastries'=>k1904_pastries(),'batches'=>k1904_batches($day)];
     foreach($all as $o){
         if($o->status!=='OK'){if($o->status==='VOID')$out['void']++;continue;}
-        $src=$o->source==='ONLINE'?'online':'counter';
+        $src=['ONLINE'=>'online','CHOWDECK'=>'chowdeck'][$o->source]??'counter';
         
         $profile=get_option('cafe1904_waiter_order_'.$o->id);
         $take=get_option('dining1904_'.$o->id,[]);
@@ -219,10 +221,10 @@ function k1904_data($day,$chef=false){
             if(!isset($items[$line['id']??0]))continue;$type=$items[$line['id']];
             $qty=(int)$line['qty'];
             $out[$type]+=$qty;
-            $lines[]=['id'=>(int)$line['id'],'service'=>isset($take[$line['id']])?dining1904_label($qty,$take[$line['id']]):'','name'=>$line['name'],'qty'=>$qty,'type'=>$type];
+            $lines[]=['id'=>(int)$line['id'],'service'=>$src==='chowdeck'?'Delivery':(isset($take[$line['id']])?dining1904_label($qty,$take[$line['id']]):''),'name'=>$line['name'],'qty'=>$qty,'type'=>$type];
         }
         if(!$lines)continue;$out[$src]++;
-        $out['orders'][]=['id'=>(int)$o->id,'ref'=>c1904_cafe_receipt_no($o),'at'=>substr($o->created_at,11,5),'time'=>mysql2date('g:i a',$o->created_at),'name'=>explode(' ',trim($o->customer_name??''))[0]?:'Walk-in','via'=>$src,'server'=>$profile['name']??'','stage'=>$o->stage?:'Paid','lines'=>$lines];
+        $out['orders'][]=['id'=>(int)$o->id,'ref'=>c1904_cafe_receipt_no($o),'at'=>substr($o->created_at,11,5),'time'=>mysql2date('g:i a',$o->created_at),'name'=>trim($o->customer_name??'')?:($src==='chowdeck'?'Chowdeck customer':'Walk-in'),'via'=>$src,'server'=>$profile['name']??'','stage'=>$o->stage?:'Paid','lines'=>$lines];
     }
     $out['editNonce']=(!$bar&&k1904_can_edit_batch())?wp_create_nonce('k1904_batch_edit'):'';
     kq19_decorate($out,$items,$day);if($bar)foreach(['staff','pastries','batches','counts','stock','opening'] as $k)$out[$k]=[];
@@ -373,7 +375,7 @@ body .stats26{margin:16px 0}.stats26 h2{font-size:21px}.stats26 table{font-size:
 <?php endif; ?>
 <a href="<?=esc_url(wp_logout_url(home_url('/')))?>">Sign out →</a></div>
 <h2 id="date"></h2><div class="tiles" id="tiles"></div><a id="bestDay26" href="/?tab=demand&amp;date=<?=$day?>"></a>
-<div class="row tabs"><strong id="section26">Live queue</strong><?php if(!$bar): ?><button data-view="pastries">Pastries</button><?php endif;?><?php if(!$chef): ?><button data-view="staff">Kitchen staff</button><?php endif; ?></div><div id="filters19" hidden><input type="search" id="find19" aria-label="Find an order" placeholder="Search customer, item, waiter or receipt"><select id="state19" aria-label="Order status"><option value="">All orders</option><option value="open">In queue</option><option value="done">Fulfilled</option><option value="online">Online</option></select><output id="results19"></output></div><div id="production" hidden>
+<div class="row tabs"><strong id="section26">Live queue</strong><?php if(!$bar): ?><button data-view="pastries">Pastries</button><?php endif;?><?php if(!$chef): ?><button data-view="staff">Kitchen staff</button><?php endif; ?></div><div id="filters19" hidden><input type="search" id="find19" aria-label="Find an order" placeholder="Search customer, item, waiter or receipt"><select id="state19" aria-label="Order status"><option value="">All orders</option><option value="open">In queue</option><option value="done">Fulfilled</option><option value="online">Online</option><option value="chowdeck">Chowdeck</option></select><output id="results19"></output></div><div id="production" hidden>
 <?php if(isset($_GET['batch']))echo '<p role="status">'.($_GET['batch']==='saved'?'Batch recorded.':'Batch not added. Check the time, quantity and existing entries.').'</p>'; if(!$bar)k1904_batch_form($day);else echo '<div id="batch" hidden><form id="record"></form></div>'; ?>
 <section id="report26"><h3>Report hours · Lagos</h3><label>From<input type="time" id="from" value="00:00"></label><label>Through<input type="time" id="through" value="23:59"></label><button id="fullDay">Full day</button><button onclick="window.print()">Print</button></section></div><div id="body"></div>
 <div class="dock26" role="navigation" aria-label="Station">
@@ -402,7 +404,7 @@ function filter19(){
  const term=el('find19').value.trim().toLowerCase(),state=el('state19').value;
  let count=0;
  for(const c of document.querySelectorAll('#body .history19')){
- c.hidden=!(c.textContent.toLowerCase().includes(term)&&(!state||c.dataset.state===state||state==='online'&&c.dataset.online==='1'));
+ c.hidden=!(c.textContent.toLowerCase().includes(term)&&(!state||c.dataset.state===state||c.dataset.source===state));
  if(!c.hidden)count++
  }
  el('results19').textContent=count+' of '+data.orders.length+' orders'
@@ -487,11 +489,11 @@ function board(body){
  q.forEach((o,i)=>{
  const card=node('article','',i?'nextTicket':'primaryTicket');
  const line=node('div','','pair ticketTop');
- line.append(node('span',i?'#'+(i+1)+'   ·   '+o.ref:bar?'Prepare drinks':'Prepare now','stationLabel'));
+ line.append(node('span',i?'#'+(i+1)+'   ·   '+o.ref+(o.via?' · '+o.via:''):bar?'Prepare drinks':'Prepare now','stationLabel'));
  const clock=node('b',o.at,'waitTime');if(o.epoch)clock.dataset.tick=o.epoch;line.append(clock);card.append(line);
  if(!i){
  const identity=node('div','','identity');
- identity.append(node('strong',o.ref),node('h2',o.name),node('div',[o.at,o.server?'Waiter · '+o.server:''].filter(Boolean).join('   /   '),'when'));
+ identity.append(node('strong',o.ref),node('h2',o.name),node('div',[o.at,o.via,o.server?'Waiter · '+o.server:''].filter(Boolean).join('   /   '),'when'));
  card.append(identity);
  }else card.append(node('h3',o.name));
  const lines=node('div','','ticketLines');
@@ -568,8 +570,8 @@ const tile=node('button',label,'tile');tile.append(node('b',value));tile.onclick
     }else if(view==='summary'){
         const start=el('from').value||'00:00',end=el('through').value||'23:59';
         if(start>end){body.append(node('p','Choose a start time before the end time.'));return}
-        const sales=data.orders.filter(o=>o.at>=start&&o.at<=end),online=sales.filter(o=>o.via==='online').length;
-        body.append(node('h2',start==='00:00'&&end==='23:59'?(data.day===live.today?'Day summary so far':'End-of-day summary'):'Sales · '+start+' – '+end),node('p',(sales.length-online)+' counter orders · '+online+' online orders · voided orders excluded'));
+        const sales=data.orders.filter(o=>o.at>=start&&o.at<=end),online=sales.filter(o=>o.via==='online').length,chowdeck=sales.filter(o=>o.via==='chowdeck').length;
+        body.append(node('h2',start==='00:00'&&end==='23:59'?(data.day===live.today?'Day summary so far':'End-of-day summary'):'Sales · '+start+' – '+end),node('p',(sales.length-online-chowdeck)+' counter orders · '+online+' online orders · '+chowdeck+' Chowdeck orders'));
         for(const [type,label] of Object.entries(labels)){
             if(type==='unknown'&&!data.unknown)continue;
             const card=node('article'),counts=new Map();
@@ -584,12 +586,12 @@ grid.classList.add('photoGrid');const done19=new Map(data.done.map(d=>[d.ref,d])
         if(!data.orders.length)body.append(node('p','No paid orders for this day.'));
 for(const o of [...data.orders].sort((a,b)=>b.id-a.id)){
  const card=node('article','','history19'), completed=done19.get(o.ref),waiting=queue19.has(o.id),top=node('div','','pair');
- card.dataset.state=completed?'done':waiting?'open':'paid';card.dataset.online=o.via==='online'?'1':'0';
+ card.dataset.state=completed?'done':waiting?'open':'paid';card.dataset.source=o.via;
  top.append(node('small',o.ref+' · '+o.time),node('span',completed?'Fulfilled':waiting?'In queue':o.stage||'Paid',waiting?'pill19 open19':'pill19'));
  card.append(top,node('h3',o.name));
 for(const l of o.lines)card.append(meal19(l));
 
-card.append(node('footer',[o.via==='online'?'Online':'Counter',o.server,completed?completed.by+' · '+completed.at.slice(11,16):''].filter(Boolean).join(' · ')));grid.append(card);
+card.append(node('footer',[({online:'Online',chowdeck:'Chowdeck'})[o.via]||'Counter',o.server,completed?completed.by+' · '+completed.at.slice(11,16):''].filter(Boolean).join(' · ')));grid.append(card);
         }
     }
     body.append(grid);if(view==='orders')filter19();
@@ -697,7 +699,7 @@ async function poll(){if(location.protocol==='about:'){el('status').textContent=
         }
         if(added.length){
             unread+=added.length;
-            for(const o of added.reverse())el('history').prepend(node('p',o.time+' · '+o.ref+' · '+o.lines.map(l=>l.qty+' × '+l.name).join(', ')));
+            for(const o of added.reverse())el('history').prepend(node('p',[o.at,o.via,o.ref,o.lines.map(l=>l.qty+' × '+l.name).join(', ')].filter(Boolean).join(' · ')));
             el('alerts').textContent='Order notifications ('+el('history').childElementCount+')';
             el('msg').textContent=unread+' new paid '+(unread===1?'order':'orders')+' · '+added.at(-1).ref;
             el('bell26').querySelector('b').textContent=String(unread||'•');el('notice').hidden=false;document.title='('+unread+') New orders · Kitchen';

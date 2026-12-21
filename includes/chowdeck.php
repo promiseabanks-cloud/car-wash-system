@@ -4,7 +4,7 @@
  *  - Private settings box (secret key, merchant reference, webhook secret). Saved as network options,
  *    never printed back, never in Git.
  *  - Webhook receiver at /wp-json/c1904/v1/chowdeck: checks the x-chowdeck-signature HMAC and logs events.
- *    It does not create orders yet; the log shows real payloads so the order import is built on facts.
+ *    Signed order events are queued for the Café Counter and prep stations.
  *  - Pastry stock for the day: staff batches (Codex's kitchen form, options k1904_batch_<day>_*) minus paid
  *    sales from every channel. At zero a tracked pastry is marked sold out here and on Chowdeck.
  *    Starts every morning at zero. OFF until a super admin switches it on.
@@ -49,13 +49,13 @@ function c1904_cd_log( $kind, $msg, $payload = '' ) {
 }
 
 /** @return array|WP_Error decoded JSON */
-function c1904_cd_request( $method, $path, $body = null ) {
+function c1904_cd_request( $method, $path, $body = null, $timeout = 20 ) {
 	if ( '' === c1904_cd_key() || '' === c1904_cd_ref() ) {
 		return new WP_Error( 'c1904_cd', 'Chowdeck is not set up yet. Save the secret key and merchant reference first.' );
 	}
 	$args = array(
 		'method'  => $method,
-		'timeout' => 20,
+		'timeout' => $timeout,
 		'headers' => array( 'Authorization' => 'Bearer ' . c1904_cd_key(), 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
 	);
 	if ( null !== $body ) {
@@ -146,7 +146,7 @@ function c1904_ps_blocks( $it, $qty ) {
 /** Makes the menu match the ledger: sold out at zero here and on Chowdeck, back on sale after a new batch. */
 function c1904_ps_sync() {
 	static $busy = false;
-	if ( $busy || ! c1904_ps_on() ) {
+	if ( $busy || ! c1904_ps_on() || ! c1904_is_staff_site() ) { // only the cafe site holds batch data
 		return;
 	}
 	$busy   = true;
@@ -247,13 +247,26 @@ function c1904_cd_webhook( WP_REST_Request $r ) {
 	// Chowdeck's docs do not say which secret signs the message, so try the webhook secret and the API secret key.
 	$how = c1904_cd_sig_match( $body, $sig );
 	if ( '' === $how ) {
-		c1904_cd_log( 'rejected', 'Wrong or missing signature. ' . ( '' === $sig ? 'No x-chowdeck-signature header.' : 'Header present, length ' . strlen( $sig ) . '.' ) . ( '' === c1904_cd_whsec() ? ' Webhook secret not saved.' : '' ), mb_substr( $body, 0, 1500 ) );
 		return new WP_REST_Response( array( 'ok' => false ), 401 );
 	}
-	$e   = json_decode( $body, true );
-	$cat = is_array( $e ) ? sanitize_text_field( (string) ( $e['category'] ?? '' ) ) : '';
-	c1904_cd_log( 'event', ( $cat ? $cat : 'Unknown event' ) . ' received (signed with ' . $how . ')', $body );
-	do_action( 'c1904_cd_event', is_array( $e ) ? $e : array(), $body ); // Sales ledger (chowdeck-sales.php).
+	$event = json_decode( $body, true );
+	if ( ! is_array( $event ) ) {
+		return new WP_REST_Response( array( 'ok' => false ), 400 );
+	}
+	$staff_site = c1904_is_staff_site();
+	if ( ! $staff_site ) {
+		switch_to_blog( 3 );
+	}
+	try {
+		$saved = c1904_cdo_receive( $event );
+	} finally {
+		if ( ! $staff_site ) {
+			restore_current_blog();
+		}
+	}
+	if ( is_wp_error( $saved ) ) {
+		return new WP_REST_Response( array( 'ok' => false ), 'chowdeck_reference' === $saved->get_error_code() ? 400 : 503 );
+	}
 	return new WP_REST_Response( array( 'ok' => true ), 200 );
 }
 

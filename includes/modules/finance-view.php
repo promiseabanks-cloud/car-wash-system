@@ -87,7 +87,7 @@ function fv_totals($a,$b,$units){
  foreach($units as $k=>$label){
  $cw=$k==='carwash';
  $t=c1904_table($cw?'washes':'cafe_orders');
- $src=$cw?"IF(booking_id>0,'Booking','Walk-in')":"IF(source='ONLINE','Online','Counter')";
+ $src=$cw?"IF(booking_id>0,'Booking','Walk-in')":"CASE source WHEN 'CHOWDECK' THEN 'Chowdeck' WHEN 'ONLINE' THEN 'Online' ELSE 'Counter' END";
  $share=$cw?'IF(washer_id>0,amount,0)':'0';
  $rows=$wpdb->get_results($wpdb->prepare("SELECT payment_method AS method,$src AS origin,COUNT(*) AS n,SUM(amount) AS total,SUM($share) AS base FROM $t WHERE status='OK' AND created_at>=%s AND created_at<%s GROUP BY method,origin",$a.' 00:00:00',gmdate('Y-m-d',strtotime($b.' +1 day')).' 00:00:00'));
  $unit=['sales'=>0,'count'=>0,'by'=>[]];
@@ -129,6 +129,18 @@ function fv_bars($title,$data){
  }
  echo '</section>';
 }
+function fv_chowdeck_payouts($a,$b){
+ global $wpdb;
+ $table=c1904_table('chowdeck_orders');
+ return $wpdb->get_row($wpdb->prepare(
+  "SELECT COUNT(*) AS orders, COUNT(payout) AS paid,
+    SUM(payout) AS recorded,
+    SUM(CASE WHEN status='success' AND payout IS NULL AND gross IS NOT NULL THEN 1 ELSE 0 END) AS awaiting,
+    SUM(CASE WHEN status='success' AND payout IS NULL THEN ROUND(gross * (1 - rate / 100), 2) ELSE 0 END) AS estimate
+   FROM $table WHERE status <> 'rejected' AND placed_at >= %s AND placed_at < %s",
+  $a.' 00:00:00',gmdate('Y-m-d',strtotime($b.' +1 day')).' 00:00:00'
+ ));
+}
 function fv_report($page,$role){
  global $wpdb;
  [$a,$b,$key]=fv_period();$args=$key==='date'?['date'=>$a]:['period'=>$key];
@@ -152,6 +164,18 @@ function fv_report($page,$role){
  echo '</section>';
  }
  echo '</div><div class="fvGrid">';fv_bars('Sales sources',$x['sources']);fv_bars('Payment methods',$x['channels']);echo '</div>';
+ if(isset($units['cafe'])&&function_exists('c1904_cds_can_view')&&c1904_cds_can_view()){
+ $payouts=fv_chowdeck_payouts($a,$b);
+ if(isset($x['channels']['Chowdeck'])||!empty($payouts->orders)){
+ echo '<section><h2>Chowdeck</h2>';
+ fv_line('Gross merchant sales',$x['channels']['Chowdeck']??0,'Synced orders already included in Café sales');
+ if(!empty($payouts->paid))fv_line('Recorded payouts',(float)$payouts->recorded,'Settlement amounts grouped by original order date');
+ if(!empty($payouts->awaiting))fv_line('Estimated payout due',(float)$payouts->estimate,'Completed orders awaiting a recorded payout');
+ if(empty($payouts->paid)&&empty($payouts->awaiting))echo '<small>No settlement amounts for this period.</small>';
+ if(current_user_can('manage_network_options'))echo '<a class="chip" href="'.esc_url(c1904_cds_link(['r'=>'custom','from'=>$a,'to'=>$b])).'">View Chowdeck settlements</a>';
+ echo '</section>';
+ }
+ }
  echo '<section><h2>Sales adjustments</h2>';fv_line('Café refunds · '.$x['refunds'],$x['refund'],'Already reflected in sales by original sale date');
  echo '<small>'.(int)$x['void'].' other voids excluded. Wallet payments count as sales, not new deposits.</small></section>';
  }
@@ -162,6 +186,7 @@ function fv_report($page,$role){
  echo '<section><h2>Profit &amp; loss</h2>';
  foreach($x['units'] as $k=>$u)fv_line($k.' sales',$u['sales']);
  if(isset($units['carwash']))fv_line('Washer pay',-$x['washer']);fv_line('Taxes collected',-$x['taxDue']);fv_line('Posted expenses',-$x['expenses']);fv_line('Net after recorded costs',$x['net']);
+ if(isset($x['channels']['Chowdeck']))echo '<p>Café sales include gross Chowdeck sales. <a href="'.esc_url(fh_url('revenue',$args)).'">Revenue</a> shows payouts separately.</p>';
  echo '<p>Unreconciled advances are excluded. Only costs posted to Expenses and washer pay are deducted.</p></section>';
  }
  if($page==='revenue'){
@@ -171,7 +196,7 @@ function fv_report($page,$role){
  echo '<details open><summary>'.esc_html($name.' · '.$x['units'][$name]['count'].' paid').'</summary>';
  foreach(($cw?c1904_washes_between($a,$b):c1904_cafe_orders_between($a,$b)) as $o){
  if(!in_array($o->status,['OK','VOID'],true))continue;
- $title=$cw?'Wash #'.$o->id.' · '.$o->wash_name:c1904_cafe_receipt_no($o).' · '.($o->source==='ONLINE'?'Online':'Counter');
+ $title=$cw?'Wash #'.$o->id.' · '.$o->wash_name:c1904_cafe_receipt_no($o).' · '.c1904_cafe_source_label($o->source??'');
  $desc=mysql2date('j M, g:i a',$o->created_at).' · '.(c1904_payment_labels()[$o->payment_method]??$o->payment_method);
  if($o->status==='VOID')$desc.=' · '.($o->void_reason==='Refunded in full'?'Refunded':'Voided');
  if(!$cw&&$o->status==='OK'&&rf19_gross($o)>$o->amount)$desc.=' · Partial refund '.fv_money(rf19_gross($o)-$o->amount);

@@ -197,8 +197,11 @@ function c1904_fin_range_chips( $screen, $cur ) {
 function c1904_fin_donut( array $by, $total ) {
 	$labels = c1904_payment_labels();
 	$cols   = array( 'CASH' => 'var(--accent)', 'POS' => 'var(--deep)', 'TRANSFER' => 'var(--sun)', 'WALLET' => 'var(--mint)' );
+	if ( isset( $by['CHOWDECK'] ) ) {
+		$cols['CHOWDECK'] = 'var(--muted)';
+	}
 	$r      = 15.9155; // circumference 100
-	$h      = '<div class="fin-donut"><svg viewBox="0 0 42 42" role="img" aria-label="Money by payment channel"><circle cx="21" cy="21" r="' . $r . '" fill="none" stroke="var(--soft)" stroke-width="6"/>';
+	$h      = '<div class="fin-donut"><svg viewBox="0 0 42 42" role="img" aria-label="Sales by payment channel"><circle cx="21" cy="21" r="' . $r . '" fill="none" stroke="var(--soft)" stroke-width="6"/>';
 	$off    = 25;
 	$legend = '';
 	foreach ( $cols as $k => $col ) {
@@ -232,13 +235,13 @@ function c1904_staff_screen_fin_today() {
 	echo c1904_fin_range_chips( 'fin_today', $k ); // phpcs:ignore
 	$cash = (int) ( $m['by']['CASH'] ?? 0 );
 	$sales = $m['carwash']['count'] + $m['cafe']['count'];
-	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Money in, ' . esc_html( strtolower( $l ) ) . '</span><b data-count="' . (int) $m['total'] . '">' . esc_html( c1904_naira( $m['total'] ) ) . '</b><small>' . (int) $sales . ' ' . ( 1 === $sales ? 'sale' : 'sales' ) . ' across car wash and cafe</small></div>'; // phpcs:ignore
+	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Sales, ' . esc_html( strtolower( $l ) ) . '</span><b data-count="' . (int) $m['total'] . '">' . esc_html( c1904_naira( $m['total'] ) ) . '</b><small>' . (int) $sales . ' ' . ( 1 === $sales ? 'sale' : 'sales' ) . ' across car wash and cafe</small></div>'; // phpcs:ignore
 	echo c1904_stat_tile( 'Car Wash', $m['carwash']['total'], $m['carwash']['count'] . ' cars' ); // phpcs:ignore
 	echo c1904_stat_tile( 'Cafe', $m['cafe']['total'], $m['cafe']['count'] . ' orders' ); // phpcs:ignore
 	echo c1904_stat_tile( 'Cash to bank', $cash, 'Cash taken, to be counted' ); // phpcs:ignore
 	echo c1904_stat_tile( 'Wallet spend', (int) ( $m['by']['WALLET'] ?? 0 ), 'Paid from customer wallets' ); // phpcs:ignore
 	echo '</div>';
-	echo '<div class="fin-grid"><section class="ui-sec"><div class="ui-sec__head"><h3>Money by channel</h3></div><div class="ui-card">' . c1904_fin_donut( $m['by'], $m['total'] ) . '</div></section>'; // phpcs:ignore
+	echo '<div class="fin-grid"><section class="ui-sec"><div class="ui-sec__head"><h3>Sales by channel</h3></div><div class="ui-card">' . c1904_fin_donut( $m['by'], $m['total'] ) . '</div></section>'; // phpcs:ignore
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>By business</h3></div><div class="ui-card">';
 	foreach ( array( 'carwash' => 'Car Wash', 'cafe' => 'Cafe' ) as $u => $lab ) {
 		$bar = $m['total'] > 0 ? max( 3, (int) round( $m[ $u ]['total'] / $m['total'] * 100 ) ) : 0;
@@ -256,7 +259,7 @@ function c1904_staff_screen_fin_pnl() {
 	echo c1904_fin_range_chips( 'fin_pnl', $k ); // phpcs:ignore
 	$neg = $p['net'] < 0;
 	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Net profit, ' . esc_html( strtolower( $l ) ) . '</span><b>' . esc_html( ( $neg ? '-' : '' ) . c1904_naira( abs( $p['net'] ) ) ) . '</b><small>' . esc_html( $f === $t ? mysql2date( 'j M Y', $f ) : mysql2date( 'j M', $f ) . ' to ' . mysql2date( 'j M Y', $t ) ) . '</small></div>'; // phpcs:ignore
-	echo c1904_stat_tile( 'Money in', $m['total'], 'Both businesses' ); // phpcs:ignore
+	echo c1904_stat_tile( 'Sales', $m['total'], 'Both businesses' ); // phpcs:ignore
 	echo c1904_stat_tile( 'Money out', $p['washer'] + $p['expenses'], 'Washer pay and expenses' ); // phpcs:ignore
 	echo '</div><div class="fin-grid">';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Car Wash</h3></div><div class="ui-card fin-pnl">';
@@ -266,6 +269,9 @@ function c1904_staff_screen_fin_pnl() {
 	echo '</div></section>';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Cafe</h3></div><div class="ui-card fin-pnl">';
 	echo c1904_fin_row( 'Takings', $m['cafe']['total'], $m['cafe']['count'] . ' orders' ); // phpcs:ignore
+	if ( isset( $m['cafe']['by']['CHOWDECK'] ) ) {
+		echo c1904_fin_row( 'Chowdeck gross sales', $m['cafe']['by']['CHOWDECK'], 'Included above. See Chowdeck Sales for payouts.' ); // phpcs:ignore
+	}
 	echo '<div class="fin-note">Ingredient costs are not recorded yet, so cafe profit shows takings only.</div>';
 	echo '</div></section></div>';
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Expenses</h3></div><div class="ui-card fin-pnl">';

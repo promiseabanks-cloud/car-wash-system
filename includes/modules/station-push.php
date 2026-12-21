@@ -75,12 +75,16 @@ add_action('init',function(){
  else update_option($key,['endpoint'=>$ep,'user'=>get_current_user_id(),'bar'=>kb19_bar(),'session'=>hash('sha256',wp_get_session_token())],false);
  wp_send_json(true);
 },7);
+/** Counter sales and confirmed Chowdeck orders enter the same station queues. */
+function kb19_order_in_prep($o){
+ return $o && $o->status==='OK' && ($o->source==='COUNTER' || ($o->source==='CHOWDECK' && $o->stage==='PREPARING'));
+}
 function kb19_dispatch($id){
  global $wpdb;
  if(get_current_blog_id()!==3||!$id)return;
  $subs=$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM $wpdb->options WHERE option_name LIKE %s",$wpdb->esc_like('kb19_sub_').'%'));
  if(!$subs)return;
- $o=c1904_cafe_get_order($id);if(!$o||$o->status!=='OK'||$o->source!=='COUNTER')return;
+ $o=c1904_cafe_get_order($id);if(!kb19_order_in_prep($o))return;
  $auth=[];
  foreach([false,true] as $bar){
  $lines=kb19_items($bar);

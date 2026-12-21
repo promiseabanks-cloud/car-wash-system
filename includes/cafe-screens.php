@@ -245,7 +245,10 @@ function c1904_staff_screen_cafe_sales() {
 	$orders = c1904_cafe_orders_between( $from, $to );
 	$t      = c1904_cafe_totals( $orders );
 	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Total</span><b data-count="' . (int) $t['total'] . '">' . esc_html( c1904_naira( $t['total'] ) ) . '</b><small>' . (int) $t['orders'] . ' ' . ( 1 === $t['orders'] ? 'order' : 'orders' ) . ' · ' . (int) $t['items'] . ' items</small></div>'; // phpcs:ignore
-	foreach ( c1904_payment_methods() as $k => $l ) {
+	foreach ( c1904_cafe_sales_methods() as $k => $l ) {
+		if ( 'CHOWDECK' === $k && ! isset( $t['by_method'][ $k ] ) ) {
+			continue;
+		}
 		echo '<div class="ui-stat"><span>' . esc_html( str_replace( array( 'Customer wallet', 'POS / Card', 'Bank transfer' ), array( 'Wallet', 'POS', 'Transfer' ), $l ) ) . '</span><b data-count="' . (int) ( $t['by_method'][ $k ] ?? 0 ) . '">' . esc_html( c1904_naira( $t['by_method'][ $k ] ?? 0 ) ) . '</b></div>'; // phpcs:ignore
 	}
 	echo '</div>';
@@ -282,6 +285,7 @@ function c1904_cafe_order_list( array $orders, $manage ) {
 	foreach ( array_slice( $orders, 0, 150 ) as $o ) {
 		$void = 'VOID' === $o->status;
 		$lines = c1904_cafe_lines( $o );
+		$chowdeck = 'CHOWDECK' === ( $o->source ?? '' );
 		?>
 		<details class="ui-wash <?php echo $void ? 'is-void' : ''; ?>">
 			<summary>
@@ -291,13 +295,17 @@ function c1904_cafe_order_list( array $orders, $manage ) {
 			</summary>
 			<dl>
 				<dt>Items</dt><dd><?php echo esc_html( implode( ', ', array_map( fn( $l ) => $l['qty'] . '× ' . $l['name'], $lines ) ) ); ?></dd>
-				<dt>Cashier</dt><dd><?php echo esc_html( $o->cashier_name ); ?></dd>
+				<?php if ( $chowdeck ) : ?>
+					<dt>Source</dt><dd>Chowdeck</dd>
+				<?php else : ?>
+					<dt>Cashier</dt><dd><?php echo esc_html( $o->cashier_name ); ?></dd>
+				<?php endif; ?>
 				<?php if ( $o->customer_name ) : ?><dt>Customer</dt><dd><?php echo esc_html( $o->customer_name . ( $o->customer_id ? ' · ' . c1904_customer_code( $o->customer_id ) : '' ) ); ?></dd><?php endif; ?>
 				<?php if ( $o->note ) : ?><dt>Note</dt><dd><?php echo esc_html( $o->note ); ?></dd><?php endif; ?>
 				<?php if ( $void ) : ?><dt>Voided</dt><dd><?php echo esc_html( $o->void_reason ); ?></dd><?php endif; ?>
 			</dl>
 			<p class="cafe-sales__links"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="<?php echo esc_url( c1904_staff_link( 'cafe_receipt', array( 'id' => $o->id ) ) ); ?>">Open receipt</a></p>
-			<?php if ( ! $void && $manage ) : ?>
+			<?php if ( ! $void && $manage && ! $chowdeck ) : ?>
 				<form method="post" class="ui-voidform" data-confirm="Void this order<?php echo 'WALLET' === $o->payment_method ? ' and refund the customer\'s wallet' : ''; ?>?" data-confirm-title="Void order" data-confirm-ok="Void" data-tone="danger">
 					<?php echo c1904_s_nonce( 'cafe_void' ); // phpcs:ignore ?>
 					<input type="hidden" name="order_id" value="<?php echo (int) $o->id; ?>">
@@ -317,7 +325,7 @@ function c1904_staff_screen_cafe_orders() {
 	c1904_co_board();
 	$orders = c1904_cafe_orders_between( c1904_today(), c1904_today() );
 	$t      = c1904_cafe_totals( $orders );
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Taken today</span><b data-count="' . (int) $t['total'] . '">' . esc_html( c1904_naira( $t['total'] ) ) . '</b><small>' . (int) $t['orders'] . ' ' . ( 1 === $t['orders'] ? 'order' : 'orders' ) . '</small></div></div>'; // phpcs:ignore
+	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Sales today</span><b data-count="' . (int) $t['total'] . '">' . esc_html( c1904_naira( $t['total'] ) ) . '</b><small>' . (int) $t['orders'] . ' ' . ( 1 === $t['orders'] ? 'order' : 'orders' ) . '</small></div></div>'; // phpcs:ignore
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Today\'s orders</h3></div>';
 	c1904_cafe_order_list( $orders, current_user_can( 'c1904_manage' ) );
 	echo '</section>';

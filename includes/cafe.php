@@ -327,6 +327,15 @@ function c1904_cafe_get_order( $id ) {
 	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'cafe_orders' ) . ' WHERE id = %d', $id ) );
 }
 
+/** Café sales reports recognize Chowdeck without offering it at checkout. */
+function c1904_cafe_sales_methods() {
+	return c1904_payment_methods() + array( 'CHOWDECK' => 'Chowdeck gross sales' );
+}
+
+function c1904_cafe_source_label( $source ) {
+	return array( 'ONLINE' => 'Online', 'CHOWDECK' => 'Chowdeck' )[ $source ] ?? 'Counter';
+}
+
 /** Receipt number printed on the slip, e.g. CF-00012. */
 function c1904_cafe_receipt_no( $o ) {
 	return 'CF-' . str_pad( (string) (int) $o->id, 5, '0', STR_PAD_LEFT );
@@ -447,6 +456,9 @@ function c1904_cafe_void_order( $id, $reason, $actor ) {
 	if ( ! $o || 'VOID' === $o->status ) {
 		return new WP_Error( 'c1904_cafe', 'Order not found or already voided.' );
 	}
+	if ( 'CHOWDECK' === ( $o->source ?? '' ) ) {
+		return new WP_Error( 'c1904_cafe', 'Use Chowdeck to cancel or refund this order.' );
+	}
 	if ( 'WALLET' === $o->payment_method && $o->customer_id ) {
 		$r = c1904_wallet_apply( $o->customer_id, (int) $o->amount, 'REFUND', 'CAFEVOID-' . $o->id, 'Refund: 1904 Cafe ' . c1904_cafe_receipt_no( $o ), $actor );
 		if ( is_wp_error( $r ) && 'c1904_duplicate' !== $r->get_error_code() ) {
@@ -495,8 +507,10 @@ function c1904_cafe_totals( array $orders ) {
 		$t['items'] += (int) $o->item_count;
 		$t['total'] += (int) $o->amount;
 		$t['by_method'][ $o->payment_method ] = ( $t['by_method'][ $o->payment_method ] ?? 0 ) + (int) $o->amount;
-		$c                                    = $o->cashier_name ? $o->cashier_name : 'Unknown';
-		$t['by_cashier'][ $c ]                = array( ( $t['by_cashier'][ $c ][0] ?? 0 ) + 1, ( $t['by_cashier'][ $c ][1] ?? 0 ) + (int) $o->amount );
+		if ( 'CHOWDECK' !== ( $o->source ?? '' ) ) {
+			$c = $o->cashier_name ? $o->cashier_name : 'Unknown';
+			$t['by_cashier'][ $c ] = array( ( $t['by_cashier'][ $c ][0] ?? 0 ) + 1, ( $t['by_cashier'][ $c ][1] ?? 0 ) + (int) $o->amount );
+		}
 		foreach ( c1904_cafe_lines( $o ) as $l ) {
 			$n                   = $l['name'];
 			$t['by_item'][ $n ]  = array( ( $t['by_item'][ $n ][0] ?? 0 ) + (int) $l['qty'], ( $t['by_item'][ $n ][1] ?? 0 ) + (int) $l['line'] );
@@ -514,10 +528,10 @@ function c1904_cafe_export_csv( $from, $to ) {
 	header( 'Content-Disposition: attachment; filename="1904-cafe-sales-' . $from . '-to-' . $to . '.csv"' );
 	$f = fopen( 'php://output', 'w' );
 	fwrite( $f, "\xEF\xBB\xBF" );
-	fputcsv( $f, array( 'Receipt', 'Date', 'Time', 'Items', 'Item count', 'Amount (NGN)', 'Paid by', 'Customer', 'Customer ID', 'Note', 'Cashier', 'Status', 'Void reason' ) );
+	fputcsv( $f, array( 'Receipt', 'Date', 'Time', 'Items', 'Item count', 'Amount (NGN)', 'Paid by', 'Customer', 'Customer ID', 'Note', 'Cashier', 'Status', 'Void reason', 'Source' ) );
 	foreach ( $rows as $o ) {
 		$items = implode( '; ', array_map( fn( $l ) => $l['qty'] . ' x ' . $l['name'], c1904_cafe_lines( $o ) ) );
-		fputcsv( $f, c1904_csv_safe( array( c1904_cafe_receipt_no( $o ), mysql2date( 'Y-m-d', $o->created_at ), mysql2date( 'H:i', $o->created_at ), $items, $o->item_count, $o->amount, c1904_label( c1904_payment_labels(), $o->payment_method ), $o->customer_name, $o->customer_id ? c1904_customer_code( $o->customer_id ) : '', $o->note, $o->cashier_name, $o->status, $o->void_reason ) ) );
+		fputcsv( $f, c1904_csv_safe( array( c1904_cafe_receipt_no( $o ), mysql2date( 'Y-m-d', $o->created_at ), mysql2date( 'H:i', $o->created_at ), $items, $o->item_count, $o->amount, c1904_label( c1904_payment_labels(), $o->payment_method ), $o->customer_name, $o->customer_id ? c1904_customer_code( $o->customer_id ) : '', $o->note, $o->cashier_name, $o->status, $o->void_reason, c1904_cafe_source_label( $o->source ?? '' ) ) ) );
 	}
 	fclose( $f );
 	exit;
@@ -618,8 +632,8 @@ function c1904_cafe_daily_summary( $date = '', $force = false ) {
 			$to[ $a->ID ] = $a->user_email;
 		}
 	}
-	$sum = array( 'Orders' => $t['orders'], 'Items sold' => $t['items'], 'Total taken' => c1904_naira( $t['total'] ) );
-	foreach ( c1904_payment_methods() as $k => $l ) {
+	$sum = array( 'Orders' => $t['orders'], 'Items sold' => $t['items'], 'Total sales' => c1904_naira( $t['total'] ) );
+	foreach ( c1904_cafe_sales_methods() as $k => $l ) {
 		if ( ! empty( $t['by_method'][ $k ] ) ) {
 			$sum[ $l ] = c1904_naira( $t['by_method'][ $k ] );
 		}
