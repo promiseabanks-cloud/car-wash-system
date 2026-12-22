@@ -28,6 +28,10 @@ add_action(
 			// Admin: junior to the manager. A clerk who can also log expenses; no stats, reports, voids or staff accounts.
 			add_role( 'c1904_admin', 'Admin', array( 'read' => true, 'c1904_staff' => true, 'c1904_expenses' => true, 'c1904_admin' => true ) );
 		}
+		if ( ! get_role( 'c1904_cashier' ) ) {
+			// Cashier: car wash counter. Logs washes, takes payments (wallet top-ups, bookings) and sees the car wash cashflow, view only.
+			add_role( 'c1904_cashier', 'Cashier', array( 'read' => true, 'c1904_staff' => true, 'c1904_cashier' => true ) );
+		}
 		if ( ! get_role( 'c1904_ceo' ) ) {
 			add_role( 'c1904_ceo', 'CEO', array( 'read' => true, 'c1904_staff' => true, 'c1904_manage' => true, 'c1904_expenses' => true, 'c1904_ceo' => true ) );
 		}

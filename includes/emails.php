@@ -309,6 +309,9 @@ function c1904_role_powers( $role ) {
 		'log'       => 'Log washes, see Today, start Bookings, and look up customers and top up wallets',
 		'concern'   => 'Report a concern privately to the CEO',
 	);
+	if ( 'c1904_cashier' === $role ) {
+		$p += array( 'cashflow' => 'Cashflow: car wash money in by cash, POS, transfer and wallet (view only)' );
+	}
 	if ( in_array( $role, array( 'c1904_manager', 'c1904_ceo' ), true ) ) {
 		$p += array(
 			'dashboard' => 'Dashboard and highs: today against yesterday, best day, week and month',
@@ -336,6 +339,9 @@ function c1904_role_guide_steps( $role ) {
 		array( 'img' => 'staff-3-bookings.jpg', 'title' => 'Bookings', 'text' => 'Washes customers booked in the app. Tap <b>Start</b> when the car arrives and it fills in the log for you.' ),
 		array( 'img' => 'staff-4-customers.jpg', 'title' => 'Customers and wallets', 'text' => 'Search any customer to see their cars and wash history, or top up their wallet at the counter.' ),
 	);
+	if ( 'c1904_cashier' === $role ) {
+		$steps[] = array( 'title' => 'Cashflow', 'text' => 'Open <b>Cashflow</b> to see the car wash money taken today or in any period, split by cash, POS, transfer and wallet. You can look but not change anything. When you top up a wallet or log a wash, pick how the customer paid.' );
+	}
 	if ( $senior ) {
 		$steps[] = array( 'img' => 'staff-5-stats.jpg', 'title' => 'Stats and dashboard', 'text' => 'Open <b>Stats</b>, or <b>More &rarr; Dashboard and highs</b>, for today against yesterday, your best day, week and month, the most washed car makes and what was spent.' );
 		$steps[] = array( 'img' => 'staff-6-expenses.jpg', 'title' => 'Expenses', 'text' => 'Open <b>Expenses</b> to log fuel, water, electricity, washing materials or anything else. Add the amount, the litres for fuel or units for electricity, and a photo or video of the receipt or pump as proof.' );
