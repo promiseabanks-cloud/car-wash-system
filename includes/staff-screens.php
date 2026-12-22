@@ -574,7 +574,7 @@ function c1904_install_chip( $uid ) {
 }
 
 function c1904_staff_screen_team() {
-	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ) ) );
+	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ) ) );
 	$boss  = current_user_can( 'c1904_ceo' );
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Team</h3></div><div class="ui-list">';
 	if ( ! $users ) {
@@ -587,14 +587,14 @@ function c1904_staff_screen_team() {
 		if ( $boss && (int) $u->ID !== get_current_user_id() && ! is_super_admin( $u->ID ) && ! in_array( 'administrator', (array) $u->roles, true ) ) {
 			// CEO and super admins can move anyone between Clerk, Manager and CEO (0.9.1).
 			$cur = 'c1904_clerk';
-			foreach ( array( 'c1904_ceo', 'c1904_cfo', 'c1904_accountant', 'c1904_hr', 'c1904_manager', 'c1904_admin' ) as $rr ) {
+			foreach ( array( 'c1904_ceo', 'c1904_cfo', 'c1904_accountant', 'c1904_hr', 'c1904_manager', 'c1904_admin', 'c1904_cashier' ) as $rr ) {
 				if ( in_array( $rr, (array) $u->roles, true ) ) {
 					$cur = $rr;
 					break;
 				}
 			}
 			echo '<form method="post" class="ui-roleform" data-confirm="Make ' . esc_attr( $u->display_name ) . ' a {role}? We will email them a guide to their new access." data-confirm-title="Change role" data-confirm-ok="Change role" data-tone="role">' . c1904_s_nonce( 'change_role' ) . '<input type="hidden" name="user_id" value="' . (int) $u->ID . '"><label><select name="role" aria-label="Role for ' . esc_attr( $u->display_name ) . '">'; // phpcs:ignore
-			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_admin' => 'Admin', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' ) as $k => $l ) {
+			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_admin' => 'Admin', 'c1904_cashier' => 'Cashier', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' ) as $k => $l ) {
 				echo '<option value="' . esc_attr( $k ) . '"' . selected( $cur, $k, false ) . '>' . esc_html( $l ) . '</option>';
 			}
 			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Change role</button></form>';
@@ -632,6 +632,7 @@ function c1904_staff_screen_team() {
 			<div class="ui-seg ui-seg--chips">
 				<label><input type="radio" name="role" value="c1904_clerk" checked><span>Clerk</span></label>
 				<label><input type="radio" name="role" value="c1904_admin"><span>Admin</span></label>
+				<label><input type="radio" name="role" value="c1904_cashier"><span>Cashier</span></label>
 				<?php if ( $boss ) : // Only the CEO and super admins can add managers and CEOs. ?>
 				<label><input type="radio" name="role" value="c1904_manager"><span>Manager</span></label>
 				<label><input type="radio" name="role" value="c1904_ceo"><span>CEO</span></label>
