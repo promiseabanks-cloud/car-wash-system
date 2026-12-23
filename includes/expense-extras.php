@@ -190,8 +190,8 @@ function c1904_exp_more_photos( $reuse = false ) {
 		<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_meter" accept="image/*" data-xp-meter-in><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?><span data-xp-meter-txt>Take or choose meter photo</span></label>
 	</div>
 	<div class="xp-more" data-xp-more data-max="<?php echo (int) $max; ?>">
-		<p class="xp-more__h"><b>More receipts, bus tickets or photos</b> <small>optional, up to <?php echo (int) $max; ?></small></p>
-		<p class="ui-fine">For example a second fuel receipt, a bus ticket, or each page of a long receipt.</p>
+		<p class="xp-more__h"><b>More receipts or photos</b> <small>optional, up to <?php echo (int) $max; ?></small></p>
+		<p class="ui-fine">For example a second fuel receipt, or each page of a long receipt.</p>
 		<div class="xp-tray" data-xp-tray></div>
 		<div class="ui-row2 xp-btns">
 			<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" accept="image/*" capture="environment" data-xp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take another</label>

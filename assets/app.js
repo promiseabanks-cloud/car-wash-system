@@ -671,7 +671,7 @@
       catLabel.parentNode.classList.toggle('is-set', !!c);
       other.hidden = !o; otherIn.required = o;
       fuelBox.hidden = !f; litres.required = f; items.hidden = f;
-      hint.textContent = f ? m.hint : 'Snap the receipt, the payment alert or the items bought. For a bus or transport expense, snap the ticket or receipt. A short video works too.';
+      hint.textContent = f ? m.hint : 'Snap the receipt, the payment alert or the items bought. A short video works too.';
       $$('[data-exp-quick]', exp).forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-exp-quick').toLowerCase() === c.toLowerCase()); });
       var a = num(amount.value), l = num(litres.value);
       sum.textContent = naira(a);

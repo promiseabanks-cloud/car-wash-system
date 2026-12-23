@@ -689,7 +689,7 @@ function c1904_staff_screen_expense() {
 
 		<section class="ui-step" <?php echo $src ? 'hidden' : ''; ?>>
 			<h3><span>4</span>Receipt and photos</h3>
-			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. For a bus or transport expense, snap the ticket or receipt. A short video works too.'; ?></p>
+			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. A short video works too.'; ?></p>
 			<div class="ui-row2 ui-exp-cams">
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_photo" accept="image/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take photo</label>
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_video" accept="video/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'video' ); // phpcs:ignore ?>Record video</label>
