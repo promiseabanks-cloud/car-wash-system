@@ -47,7 +47,7 @@ function c1904_is_fuel( $category ) {
 /** What a category is measured in, or null. Stored in the litres column. */
 function c1904_expense_measure( $category ) {
 	$all = array(
-		'fuel'        => array( 'label' => 'Litres', 'field' => 'Litres bought', 'short' => 'L', 'one' => 'litre', 'many' => 'litres', 'ask' => 'Enter how many litres of fuel were bought.', 'hint' => 'Snap the pump showing the litres and amount, or the receipt.' ),
+		'fuel'        => array( 'label' => 'Litres', 'field' => 'Litres bought', 'short' => 'L', 'one' => 'litre', 'many' => 'litres', 'ask' => 'Enter how many litres of fuel were bought.', 'hint' => 'Upload the fuel receipt here, then add a photo of the pump meter below.' ),
 		'electricity' => array( 'label' => 'Units', 'field' => 'Units bought', 'short' => 'units', 'one' => 'unit', 'many' => 'units', 'ask' => 'Enter how many units of electricity were bought.', 'hint' => 'Snap the token receipt or the meter showing the units, or the payment alert.' ),
 	);
 	return $all[ strtolower( trim( (string) $category ) ) ] ?? null;
@@ -688,8 +688,8 @@ function c1904_staff_screen_expense() {
 		</section>
 
 		<section class="ui-step" <?php echo $src ? 'hidden' : ''; ?>>
-			<h3><span>4</span>Proof</h3>
-			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. A short video works too.'; ?></p>
+			<h3><span>4</span>Receipt and photos</h3>
+			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. For a bus or transport expense, snap the ticket or receipt. A short video works too.'; ?></p>
 			<div class="ui-row2 ui-exp-cams">
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_photo" accept="image/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take photo</label>
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_video" accept="video/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'video' ); // phpcs:ignore ?>Record video</label>

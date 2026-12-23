@@ -78,6 +78,7 @@ function fh_need($ok,$why='Could not save. Refresh and try again.'){if(!$ok)thro
 function fh_num($v,$zero=false){
  fh_need(is_scalar($v)&&preg_match('/^[0-9]{1,10}$/D',(string)$v)&&($zero||(int)$v>0),'Enter a valid whole amount in naira.');return (int)$v;
 }
+function fh_opt($v,$max=400){return mb_substr(is_string($v)?trim(sanitize_text_field($v)):'',0,$max);}
 function fh_txt($v,$max=150){$s=is_string($v)?trim(sanitize_text_field($v)):'';fh_need($s!==''&&mb_strlen($s)<=$max,'Check the required fields and lengths.');return $s;}
 function fh_plan($side,$month){
  global $wpdb;$t=c1904_table('rq');$e=c1904_table('expenses');
@@ -87,6 +88,12 @@ function fh_plan($side,$month){
  return [$limit,$used,$held,$limit-$used-$held];
 }
 function fh_meta($r){return json_decode($r->note,true)?:[];}
+function fh_more_uploads($key){
+ $f=$_FILES[$key]??null;$out=[];
+ if(!$f||!is_array($f['name']??null))return $out;
+ foreach(array_slice(array_keys($f['name']),0,8) as $i){if(UPLOAD_ERR_NO_FILE===(int)$f['error'][$i])continue;$out[]=['name'=>$f['name'][$i],'type'=>$f['type'][$i],'tmp_name'=>$f['tmp_name'][$i],'error'=>$f['error'][$i],'size'=>$f['size'][$i]];}
+ return $out;
+}
 function fh_upload($key){
  $f=c1904_store_expense_proof($_FILES[$key]??null,'Requisition');
  if(is_wp_error($f))throw new RuntimeException($f->get_error_message());
@@ -95,7 +102,7 @@ function fh_upload($key){
 function fh_save($p,$role,$uid){
  global $wpdb;
  $t=c1904_table('rq');$it=c1904_table('rq_items');$now=current_time('mysql');$id=absint($p['id']??0);
- $log=fh_txt($p['reason']??'',400);$verb=$p['go']??'';
+ $log=fh_opt($p['reason']??'',400);$verb=$p['go']??'';
  $who=wp_get_current_user()->display_name;
  if(!$id){
  fh_need($verb==='new'&&in_array($role,['manager','admin'],true)&&isset(fh_units()[$p['side']??'']),'Department access required.');
@@ -118,7 +125,7 @@ function fh_save($p,$role,$uid){
  if($verb==='reject'){
  fh_need(in_array($r->status,['REQUEST','QUOTE','VERIFY','SIGN','LIMIT','RELEASE'],true));$next='REJECTED';$u['closed_at']=$now;
  }elseif($verb==='query'){
- fh_need(in_array($r->status,['RECEIVE','CHECK','POST'],true));$next='REWORK';$m['query']=$log;unset($m['receive'],$m['check']);
+ fh_need(in_array($r->status,['RECEIVE','CHECK','POST'],true));$next='REWORK';$m['query']=$log?:'See activity';unset($m['receive'],$m['check']);
  }else{
  fh_need($verb==='advance');foreach(fx19_checks($r->status,$items) as $key=>$label)fh_need(($p['confirm'][$key]??'')==='1','Complete each verification before continuing.');
  switch($r->status){
@@ -157,6 +164,8 @@ function fh_save($p,$role,$uid){
  if(isset($m['returnProof']))$m['priorReturns'][]=$m['returnProof']; if($back)$m['returnProof']=fh_upload('return_proof');else unset($m['returnProof']);
  $f=fh_upload('proof');
  fh_need($wpdb->insert(c1904_table('rq_files'),['rq_id'=>$id,'proof_file'=>$f['file'],'proof_kind'=>$f['kind'],'created_by'=>$uid,'created_at'=>$now]));
+ foreach(fh_more_uploads('proof_more') as $up){$_FILES['_fh_more']=$up;$g=fh_upload('_fh_more');fh_need($wpdb->insert(c1904_table('rq_files'),['rq_id'=>$id,'proof_file'=>$g['file'],'proof_kind'=>$g['kind'],'created_by'=>$uid,'created_at'=>$now]));}
+ if(!empty($_FILES['meter_proof']['name'])&&UPLOAD_ERR_NO_FILE!==(int)$_FILES['meter_proof']['error'])$m['meter']=fh_upload('meter_proof');
  $u['actual_total']=$sum;$log.=' · '.implode(' / ',$actual).' · Returned '.c1904_naira($back).' '.$m['returnRef'];$next='RECEIVE';break;
  case 'RECEIVE':
  foreach($items as $i){
@@ -235,7 +244,7 @@ function fh_read($r){
 }
 function fh_proof($r,$key){
  $m=fh_meta($r);$file='';
- if(in_array($key,['quote','payment','returnProof'],true))$file=$m[$key]['file']??'';
+ if(in_array($key,['quote','payment','returnProof','meter'],true))$file=$m[$key]['file']??'';
  elseif(is_string($key)&&preg_match('/^past([0-9]+)$/D',$key,$match))$file=$m['priorReturns'][(int)$match[1]]['file']??'';
  else foreach($r->files as $f)if((int)$f->id===absint($key))$file=$f->proof_file;
  $up=wp_upload_dir(null,false);$root=realpath($up['basedir'].'/1904-expenses');$path=realpath($up['basedir'].'/'.ltrim($file,'/'));
@@ -248,7 +257,7 @@ function fh_new(){
  <label>Request title<input name="title" maxlength="150" required></label>
  <div id="lines"><div class="row line"><label>Item<input name="item[]" required maxlength="150"></label><label>Category<select name="category[]"><?php foreach(c1904_expense_categories() as $v)echo '<option>'.esc_html($v).'</option>';?></select></label><label>Quantity<input type="number" min=".01" step=".01" name="qty[]" required></label><label>Unit<input name="unit[]" maxlength="20" placeholder="kg, litres, boxes" required></label><button type="button" class="minor" onclick="if(this.parentNode.parentNode.children.length>1)this.parentNode.remove()">Remove</button></div></div>
  <button type="button" class="minor" onclick="const box=document.getElementById('lines'),copy=box.firstElementChild.cloneNode(true);copy.querySelectorAll('input').forEach(i=>i.value='');if(box.children.length<25)box.append(copy)">+ Add item</button>
- <label>Why it’s needed and stock on hand<textarea name="reason" maxlength="400" required></textarea></label>
+ <label>Why it’s needed and stock on hand <small>optional</small><textarea name="reason" maxlength="400"></textarea></label>
  <label><input type="checkbox" name="risk"> Emergency, capital purchase or related supplier</label>
  <button name="go" value="new">Send to Procurement</button></form>
  <?php
@@ -261,7 +270,7 @@ function fh_detail($r){
  foreach($r->items as $i)echo '<div class="pair"><span>'.esc_html($i->item.($i->to_stock?' · Stock':'').' · '.$i->category.' · '.(float)$i->qty.' '.$i->unit).'</span><b>'.esc_html('Quote '.c1904_naira($i->est_price*$i->qty).' · Bought '.(float)$i->act_qty.' for '.c1904_naira($i->act_amount)).'</b></div>';
  foreach(['Requested'=>$r->est_total,'Released'=>$r->released,'Purchased'=>$r->actual_total,'Returned'=>$m['returned']??0,'Unaccounted'=>$r->released-$r->actual_total-($m['returned']??0)] as $key=>$amount)echo '<div class="pair">'.$key.'<b>'.esc_html(c1904_naira($amount)).'</b></div>';
  echo '<p>'.esc_html(trim($r->disb_method.' '.$r->disb_ref.' '.($m['returnRef']??''))).'</p>';
- $files=[];if(isset($m['payment']))$files['payment']='Release proof';if(isset($m['returnProof']))$files['returnProof']='Return proof';if(isset($m['quote']))$files['quote']='Supplier quote';foreach($m['priorReturns']??[] as $k=>$unused)$files['past'.$k]='Previous return proof '.($k+1);
+ $files=[];if(isset($m['payment']))$files['payment']='Release proof';if(isset($m['returnProof']))$files['returnProof']='Return proof';if(isset($m['quote']))$files['quote']='Supplier quote';if(isset($m['meter']))$files['meter']='Pump meter photo';foreach($m['priorReturns']??[] as $k=>$unused)$files['past'.$k]='Previous return proof '.($k+1);
  foreach($r->files as $i=>$f)$files[$f->id]='Receipt '.($i+1);
  foreach($files as $key=>$label)echo '<a class="chip" target="_blank" rel="noopener" href="'.esc_url(fh_url('detail',['id'=>$r->id,'proof'=>$key])).'">'.$label.'</a>';
  echo '</section>';
@@ -279,12 +288,13 @@ function fh_detail($r){
  }
  if($s==='VERIFY'){[$limit,$used,$held,$room]=fh_plan($r->side,current_time('Y-m'));echo '<p>Available after commitments · '.esc_html(c1904_naira($room)).'</p><label><input type="checkbox" name="risk"> Require executive review</label>';}
  if($s==='RELEASE')echo '<p>Record only after payment. This app does not send funds.</p><label>Method<select name="method"><option>Transfer</option><option>Cash</option></select></label><label>Payment or voucher reference<input required name="reference" maxlength="80"></label>';
+ if(in_array($s,['BUY','REWORK'],true))echo '<label>More receipts or bus tickets <small>optional, up to 8</small><input type="file" name="proof_more[]" accept="image/*,video/*" multiple></label><label>Pump meter photo, for fuel <small>optional</small><input type="file" name="meter_proof" accept="image/*"></label>';
  if(in_array($s,['BUY','REWORK'],true))echo '<label>Unused funds returned (₦)<input name="returned" type="number" min="0" required value="0"></label><label>Return reference if applicable<input name="return_ref"></label><label>Return evidence if applicable<input type="file" name="return_proof" accept="image/*,video/*"></label>';
  if(in_array($s,['QUOTE','RELEASE','BUY','REWORK'],true))echo '<label>'.($s==='RELEASE'?'Payment proof':($s==='QUOTE'?'Supplier quote or price evidence':'Purchase receipt or combined evidence')).' · photo or video<input name="proof" type="file" accept="image/*,video/*" required></label>';
  foreach(fx19_checks($s,$r->items) as $key=>$label)echo '<label><input type="checkbox" required name="confirm['.esc_attr($key).']" value="1"> '.esc_html($label).'</label>';
  if($s==='RECEIVE')foreach($r->items as $line)if($line->act_qty>0)echo '<label><input type="checkbox" name="stock['.(int)$line->id.']" value="1"> Add '.esc_html($line->item.' × '.$line->act_qty.' '.$line->unit).' to procurement stock at closing</label>';
  $buttons=['REQUEST'=>'Take ownership and prepare quote','QUOTE'=>'Submit quote','VERIFY'=>'Verify and route','SIGN'=>'Approve','LIMIT'=>'Approve','RELEASE'=>'Record release','BUY'=>'Submit purchases','REWORK'=>'Resubmit evidence','RECEIVE'=>'Confirm quantity and quality','CHECK'=>'Verify evidence','POST'=>'Reconcile and post to Expenses'];
- echo '<label>Decision notes<textarea name="reason" required maxlength="400"></textarea></label><div class="row"><button name="go" value="advance" '.(!empty($blocked)?'disabled':'').'>'.(!empty($blocked)?'Payment blocked':$buttons[$s]).'</button>';
+ echo '<label>Remark <small>optional</small><textarea name="reason" maxlength="400"></textarea></label><div class="row"><button name="go" value="advance" '.(!empty($blocked)?'disabled':'').'>'.(!empty($blocked)?'Payment blocked':$buttons[$s]).'</button>';
  if(in_array($s,['REQUEST','QUOTE','VERIFY','SIGN','LIMIT','RELEASE'],true))echo '<button class="minor" name="go" value="reject" formnovalidate>Reject</button>';
  if(in_array($s,['RECEIVE','CHECK','POST'],true))echo '<button class="minor" name="go" value="query" formnovalidate>Return for correction</button>';
  echo '</div></form>';

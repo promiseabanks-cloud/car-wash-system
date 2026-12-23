@@ -36,7 +36,7 @@ function c1904_parse_money( $s ) {
 /** Makes the database ready: amount with kobo, and the table for the extra proofs. Runs once. */
 function c1904_exp_migrate( $force = false ) {
 	global $wpdb;
-	if ( ! $force && (int) get_site_option( 'c1904_exp3_db', 0 ) >= 1 ) {
+	if ( ! $force && (int) get_site_option( 'c1904_exp3_db', 0 ) >= 2 ) {
 		return;
 	}
 	$t   = c1904_table( 'expenses' );
@@ -56,14 +56,16 @@ function c1904_exp_migrate( $force = false ) {
 		proof_file varchar(255) NOT NULL DEFAULT '',
 		proof_kind varchar(10) NOT NULL DEFAULT '',
 		proof_size bigint(20) NOT NULL DEFAULT 0,
+		label varchar(40) NOT NULL DEFAULT '',
 		created_at datetime NOT NULL,
 		PRIMARY KEY  (id),
 		KEY expense_id (expense_id)
 		) " . $wpdb->get_charset_collate() . ';'
 	);
 	$col = $wpdb->get_row( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $t . ' LIKE %s', 'amount' ) ); // phpcs:ignore
-	if ( $col && false !== stripos( (string) $col->Type, 'decimal' ) ) { // phpcs:ignore WordPress.NamingConventions
-		update_site_option( 'c1904_exp3_db', 1 );
+	$lab = $wpdb->get_row( $wpdb->prepare( 'SHOW COLUMNS FROM ' . c1904_table( 'expense_files' ) . ' LIKE %s', 'label' ) ); // phpcs:ignore
+	if ( $col && $lab && false !== stripos( (string) $col->Type, 'decimal' ) ) { // phpcs:ignore WordPress.NamingConventions
+		update_site_option( 'c1904_exp3_db', 2 );
 	}
 }
 add_action(
@@ -121,6 +123,17 @@ function c1904_exp_store_extras( $expense_id ) {
 	}
 	$kept = 0;
 	$fail = 0;
+	// Pump meter photo: its own labelled upload, kept with the proof.
+	$meter = $_FILES['proof_meter'] ?? null; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( $meter && ! is_array( $meter['name'] ?? null ) && UPLOAD_ERR_NO_FILE !== (int) ( $meter['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
+		$p = c1904_store_expense_proof( $meter, $e->category );
+		if ( is_wp_error( $p ) ) {
+			$GLOBALS['c1904_exp_early'] = trim( ( $GLOBALS['c1904_exp_early'] ?? '' ) . ' The meter photo could not be saved (' . $p->get_error_message() . ')' );
+		} else {
+			$wpdb->insert( c1904_table( 'expense_files' ), array( 'expense_id' => (int) $e->id, 'proof_url' => $p['url'], 'proof_file' => $p['file'], 'proof_kind' => $p['kind'], 'proof_size' => $p['size'], 'label' => 'Pump meter', 'created_at' => c1904_now() ) );
+			++$kept;
+		}
+	}
 	foreach ( array_slice( c1904_exp_extra_uploads(), 0, C1904_EXP_EXTRA_MAX ) as $file ) {
 		$p = c1904_store_expense_proof( $file, $e->category );
 		if ( is_wp_error( $p ) ) {
@@ -171,9 +184,14 @@ function c1904_exp_more_photos( $reuse = false ) {
 	}
 	$max = C1904_EXP_EXTRA_MAX;
 	?>
+	<div class="xp-meter" data-xp-meter hidden>
+		<p class="xp-more__h"><b>Pump meter photo</b> <small>fuel only</small></p>
+		<p class="ui-fine">Snap the pump showing the litres and amount at the filling station, or add a screenshot of it. This is kept separately from the receipt.</p>
+		<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_meter" accept="image/*" data-xp-meter-in><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?><span data-xp-meter-txt>Take or choose meter photo</span></label>
+	</div>
 	<div class="xp-more" data-xp-more data-max="<?php echo (int) $max; ?>">
-		<p class="xp-more__h"><b>More photos or videos</b> <small>optional, up to <?php echo (int) $max; ?></small></p>
-		<p class="ui-fine">For example the pump and the receipt, or each page of a long receipt.</p>
+		<p class="xp-more__h"><b>More receipts, bus tickets or photos</b> <small>optional, up to <?php echo (int) $max; ?></small></p>
+		<p class="ui-fine">For example a second fuel receipt, a bus ticket, or each page of a long receipt.</p>
 		<div class="xp-tray" data-xp-tray></div>
 		<div class="ui-row2 xp-btns">
 			<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" accept="image/*" capture="environment" data-xp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take another</label>
@@ -192,6 +210,9 @@ function c1904_exp_extra_gallery( $e ) {
 	}
 	echo '<div class="xp-gal"><p class="xp-gal__h">More proof (' . count( $files ) . ')</p><div class="xp-gal__grid">';
 	foreach ( $files as $f ) {
+		if ( ! empty( $f->label ) ) {
+			echo '<p class="xp-gal__lab">' . esc_html( $f->label ) . '</p>';
+		}
 		$url = add_query_arg( 'n', (int) $f->id, c1904_private_file_url( 'expense', $e->id ) );
 		if ( 'video' === $f->proof_kind ) {
 			echo '<video src="' . esc_url( $url ) . '" controls playsinline preload="metadata"></video>';

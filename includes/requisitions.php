@@ -723,9 +723,6 @@ function c1904_rq_post() {
 			c1904_rq_mail( c1904_rq_ceo_emails(), 'Requisition to approve: ' . $rq->title, array( 'The accountant vetted ' . $ref . ' and sent it to you.', $rq->title . ' - ' . c1904_naira( $rq->est_total ) . ' for ' . $rq->requested_by ), $id );
 			c1904_redirect_with( $back, 'Sent to the CEO.' );
 		}
-		if ( mb_strlen( $note ) < 3 ) {
-			c1904_redirect_with( $back, 'Say why you are rejecting it.', true );
-		}
 		c1904_rq_log( $id, 'Rejected by accounts', $note );
 		c1904_rq_set_status( $id, 'REJECTED', array( 'closed_at' => $now ) );
 		c1904_rq_mail( c1904_rq_creator_email( $rq ), 'Requisition rejected: ' . $rq->title, array( 'The accountant rejected ' . $ref . '.', '"' . $note . '"' ), $id );
@@ -737,9 +734,6 @@ function c1904_rq_post() {
 			c1904_rq_set_status( $id, 'APPROVED' );
 			c1904_rq_mail( array_merge( c1904_rq_users( 'c1904_accountant' ), c1904_rq_creator_email( $rq ) ), 'Requisition approved: ' . $rq->title, array( 'The CEO approved ' . $ref . '.', $rq->title . ' - ' . c1904_naira( $rq->est_total ), 'The accountant can now release the money.' ), $id );
 			c1904_redirect_with( $back, 'Approved. Accounts will release the money.' );
-		}
-		if ( mb_strlen( $note ) < 3 ) {
-			c1904_redirect_with( $back, 'Say why you are rejecting it.', true );
 		}
 		c1904_rq_log( $id, 'Rejected by the CEO', $note );
 		c1904_rq_set_status( $id, 'REJECTED', array( 'closed_at' => $now ) );
@@ -815,9 +809,6 @@ function c1904_rq_post() {
 			c1904_rq_set_status( $id, 'CLOSED', array( 'closed_at' => $now ) );
 			c1904_rq_mail( c1904_rq_creator_email( $rq ), 'Requisition closed: ' . $rq->title, array( 'The accountant approved the proof for ' . $ref . '. It is closed.' ), $id );
 			c1904_redirect_with( $back, 'Approved. This requisition is closed.' );
-		}
-		if ( mb_strlen( $note ) < 3 ) {
-			c1904_redirect_with( $back, 'Say what HR must fix.', true );
 		}
 		c1904_rq_log( $id, 'Sent back to HR', $note );
 		c1904_rq_set_status( $id, 'DISBURSED' );
@@ -1120,9 +1111,9 @@ function c1904_rq_actions( $r ) {
 		return;
 	}
 	if ( 'ACCOUNTS' === $r->status ) {
-		c1904_rq_decide_form( $r, 'acct_vet', 'Vetted, send to CEO', 'Reject', 'needed if you reject' );
+		c1904_rq_decide_form( $r, 'acct_vet', 'Vetted, send to CEO', 'Reject', 'optional' );
 	} elseif ( 'CEO' === $r->status ) {
-		c1904_rq_decide_form( $r, 'ceo_decide', 'Approve', 'Reject', 'needed if you reject' );
+		c1904_rq_decide_form( $r, 'ceo_decide', 'Approve', 'Reject', 'optional' );
 	} elseif ( 'APPROVED' === $r->status ) {
 		echo '<section class="ui-sec rq-act"><div class="ui-sec__head"><h3>Release the money</h3></div><form method="post" class="ui-form ui-card" data-busy>' . c1904_rq_nonce( 'disburse', $r->id ); // phpcs:ignore
 		echo '<label class="ui-field"><span>Amount (₦)</span><input type="text" inputmode="decimal" name="amount" value="' . esc_attr( rtrim( rtrim( number_format( (float) $r->est_total, 2, '.', '' ), '0' ), '.' ) ) . '" required></label>';
@@ -1140,7 +1131,7 @@ function c1904_rq_actions( $r ) {
 		echo '<label class="ui-field"><span>Note <small>optional</small></span><textarea name="note" rows="2" maxlength="600"></textarea></label>';
 		echo '<button class="ui-btn ui-btn--block" type="submit">Send to accounts</button></form></section>';
 	} elseif ( 'PROOF' === $r->status ) {
-		c1904_rq_decide_form( $r, 'close', 'Approve and close', 'Send back', 'needed if you send it back' );
+		c1904_rq_decide_form( $r, 'close', 'Approve and close', 'Send back', 'optional' );
 	}
 }
 

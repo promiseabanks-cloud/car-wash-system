@@ -98,3 +98,21 @@
     if (fuel && both.checked) both.checked = false;
   }, 250);
 })();
+
+/* Pump meter photo: shown for Fuel only, with a confirmation once a photo is chosen. */
+(function () {
+  var cat = document.querySelector('[data-exp-cat]');
+  var box = document.querySelector('[data-xp-meter]');
+  if (!cat || !box) return;
+  var inp = box.querySelector('[data-xp-meter-in]');
+  var txt = box.querySelector('[data-xp-meter-txt]');
+  inp.addEventListener('change', function () {
+    txt.textContent = inp.files && inp.files.length ? 'Meter photo added (tap to change)' : 'Take or choose meter photo';
+  });
+  var tick = function () {
+    var fuel = String(cat.value || '').trim().toLowerCase() === 'fuel';
+    box.hidden = !fuel;
+    if (!fuel && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('change')); }
+  };
+  setInterval(tick, 250); tick();
+})();
