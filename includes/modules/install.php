@@ -25,19 +25,23 @@ add_action('init',function(){
         echo 'const quick19='.wp_json_encode(function_exists('oc19_shell')?oc19_shell():null).";\n";
         echo <<<'WORKER'
 self.addEventListener('push',event=>event.waitUntil((async()=>{
- let data=null;
+ let data=null,staff=null;
  try{
  const sub=await self.registration.pushManager.getSubscription();
  if(sub){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
  try{const r=await fetch('/?stationNotice=1',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,body:new URLSearchParams({endpoint:sub.endpoint})});if(r.ok)data=await r.json()}finally{clearTimeout(timer)}
  }
+ if(!data){const c2=new AbortController(),t2=setTimeout(()=>c2.abort(),2500);try{const r2=await fetch('/?staffAlertFetch=1',{method:'POST',credentials:'same-origin',cache:'no-store',signal:c2.signal,body:new URLSearchParams({endpoint:sub.endpoint})});if(r2.ok){const d2=await r2.json();if(d2&&d2.title)staff=d2}}finally{clearTimeout(t2)}}
  }catch{}
+ if(staff){await self.registration.showNotification(staff.title,{body:staff.body,icon:'/wp-content/plugins/1904-core/assets/icon-192.png',vibrate:[250,100,250],tag:staff.tag||'1904-staff',renotify:true,data:{url:staff.url||'/'}});return}
  const title=data?.test?'1904 Café · Test alert':'1904 Café · New order';
  await self.registration.showNotification(title,{body:data?.test?'Phone alerts are connected. No order was placed.':(data?.ref?data.ref+' · ':'')+'Tap to open your order queue.',icon:'/wp-content/plugins/1904-core/assets/icon-cafe-192.png',vibrate:[350,100,350,100,550],tag:'1904-'+(data?.ref||Date.now()),renotify:true,requireInteraction:true});
 })()));
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
+ const go=event.notification.data&&event.notification.data.url;
+ if(go){event.waitUntil(self.clients.openWindow(go));return}
  event.waitUntil((async()=>{
  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
  for(const c of windows)if(new URL(c.url).searchParams.has('station19')){await c.focus();c.postMessage('station19');return}

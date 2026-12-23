@@ -248,6 +248,7 @@ function c1904_create_booking( $user_id, array $in ) {
 		),
 		'A customer booked a wash.'
 	);
+	do_action( 'c1904_booking_created', $id, trim( "$car->make $car->plate" ) . ' · ' . mysql2date( 'D j M', $date ) . ', ' . $times[ $tod ] );
 	return $id;
 }
 

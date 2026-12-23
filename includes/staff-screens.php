@@ -509,6 +509,9 @@ function c1904_staff_screen_more() {
 	echo '<a href="' . esc_url( c1904_app_url( '/' ) ) . '">' . c1904_icon( 'globe' ) . '<span>Open the customer app</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	echo '<button type="button" data-install hidden>' . c1904_icon( 'download' ) . '<span>Add to home screen</span>' . c1904_icon( 'chevron' ) . '</button>'; // phpcs:ignore
 	echo c1904_theme_picker(); // phpcs:ignore
+	if ( function_exists( 'sa_alerts_card' ) ) {
+		echo sa_alerts_card(); // phpcs:ignore
+	}
 	echo '</nav>';
 	c1904_password_change_card();
 	echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( wp_logout_url( home_url( '/' ) ) ) . '">' . c1904_icon( 'logout' ) . 'Log out</a>'; // phpcs:ignore
