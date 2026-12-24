@@ -206,6 +206,16 @@ function c1904_cdo_apply( $row, array $data ) {
 	return $values['sync_state'];
 }
 
+/** Auto-send paid Chowdeck orders to the kitchen (default ON). Turn off with option c1904_cdo_auto = '0'. */
+function c1904_cdo_auto_on() {
+	return '0' !== (string) get_site_option( 'c1904_cdo_auto', '1' );
+}
+
+function c1904_cdo_auto_minutes() {
+	$m = (int) get_site_option( 'c1904_cdo_auto_minutes', 20 );
+	return in_array( $m, array( 10, 15, 20, 25, 30, 40, 60 ), true ) ? $m : 20;
+}
+
 /** Serialize confirmation, webhook delivery and reconciliation for one reference. */
 function c1904_cdo_sync( $id, $minutes = 0 ) {
 	global $wpdb;
@@ -231,6 +241,12 @@ function c1904_cdo_sync( $id, $minutes = 0 ) {
 			return $data;
 		}
 		$state = c1904_cdo_apply( $row, $data );
+		// Chowdeck orders are already paid: accept and send to the kitchen on arrival. The counter's manual
+		// "Accept and send to prep" stays as a backup; both paths only act while the order is still 'pending',
+		// so nothing is sent twice. Failed accepts stay 'pending' and the 2-minute reconcile retries them.
+		if ( ! $minutes && 'pending' === $state && c1904_cdo_auto_on() && strtotime( (string) $row->placed_at ) > strtotime( c1904_now() ) - 3 * HOUR_IN_SECONDS ) {
+			$minutes = c1904_cdo_auto_minutes();
+		}
 		if ( ! $minutes || 'pending' !== $state ) {
 			return $state;
 		}
@@ -387,7 +403,7 @@ add_action( 'init', function () {
 		if ( is_wp_error( $result ) ) {
 			c1904_redirect_with( $target, $result->get_error_message(), true );
 		}
-		c1904_redirect_with( $target, 'pending' === $result ? 'Order found. Review it and tap Accept and send to prep.' : 'Order found. Check its current status below.' );
+		c1904_redirect_with( $target, 'pending' === $result ? 'Order found. Tap Accept and send to prep.' : 'Order found. Check its current status below.' );
 	}
 	if ( 'seen' === $action ) {
 		global $wpdb;
