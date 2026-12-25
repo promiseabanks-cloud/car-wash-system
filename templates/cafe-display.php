@@ -56,5 +56,6 @@ $v = rawurlencode( C1904_VERSION );
 </main>
 <script>window.C1904_DISPLAY = <?php echo wp_json_encode( array( 'rest' => esc_url_raw( rest_url( 'c1904/v1/' ) ) ) ); ?>;</script>
 <script src="<?php echo esc_url( C1904_URL . 'assets/cafe-display.js?ver=' . $v ); ?>"></script>
+<?php do_action( 'c1904_page_end' ); ?>
 </body>
 </html>

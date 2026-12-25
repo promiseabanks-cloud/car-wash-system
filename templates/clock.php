@@ -50,5 +50,6 @@ $cfg = array(
 </div>
 <script>window.C1904CLOCK = <?php echo wp_json_encode( $cfg ); ?>;</script>
 <script src="<?php echo esc_url( C1904_URL . 'assets/clock.js?ver=' . $ver( 'clock.js' ) ); ?>" defer></script>
+<?php do_action( 'c1904_page_end' ); ?>
 </body>
 </html>

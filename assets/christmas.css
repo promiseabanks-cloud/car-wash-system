@@ -1,0 +1,118 @@
+/* 1904 Christmas look. Every rule is under html.xm, which christmas.js adds, so without the script nothing changes.
+   Everything drawn here ignores taps and clicks, and nothing here prints. */
+.xm-snow,.xm-lights,.xm-hat,.xm-scene,.xm-cap,.xm-tree{pointer-events:none;user-select:none}
+
+.xm-scene text{font-style:normal}
+.xm-snow{position:absolute;inset:0;width:100%;height:100%;display:block}
+.xm-hat{position:absolute;display:block;transform-origin:20% 90%;z-index:2}
+.xm-hat svg,.xm-tree svg,.xm-scene svg{display:block;width:100%;height:100%;overflow:visible}
+
+/* string lights: four colours, two quiet twinkle groups */
+.xm-lights{position:absolute;left:0;right:0;height:34px;display:block;overflow:visible;z-index:1}
+.xm-lights svg{position:absolute;left:0;top:0;overflow:visible;display:block}
+.xm-wire{fill:none;stroke:#3C4668;stroke-width:1.4}
+.xm-cap0{fill:#4A5478}
+.xm-c0{fill:#FFC531}.xm-c1{fill:#FF6B57}.xm-c2{fill:#4CC38A}.xm-c3{fill:#6F95FF}
+.xm-halo{opacity:.2}
+.xm-tw{animation:xm-tw 3.6s ease-in-out infinite}
+.xm-tw--b{animation-delay:-1.8s}
+@keyframes xm-tw{0%,100%{opacity:1}50%{opacity:.35}}
+.xm-lights.is-still .xm-tw{animation:none}
+
+/* the tree: baubles wait dimly, then light up one by one */
+.xm-bauble{opacity:.42;transition:opacity .35s}
+.xm-bauble .xm-halo{opacity:0;transition:opacity .35s}
+.xm-bauble.is-lit{opacity:1}.xm-bauble.is-lit .xm-halo{opacity:.3}
+.xm-star{fill:#8C7A3C;transition:fill .5s;transform-box:fill-box;transform-origin:center}
+.xm-star-ray{opacity:0;transition:opacity .6s}
+.xm-tree.is-full .xm-star{fill:#FFC531;animation:xm-star .9s cubic-bezier(.33,1.5,.5,1)}
+.xm-tree.is-full .xm-star-ray{opacity:.22}
+@keyframes xm-star{40%{transform:scale(1.35) rotate(18deg)}}
+
+/* the night scene behind the log-in pages and the home page */
+.xm-scene{position:absolute;left:0;right:0;bottom:0;height:min(32vh,290px);overflow:hidden}
+.xm-scene svg{position:absolute;left:0;bottom:0}
+.xm-car{animation:xm-drive 34s linear infinite}
+@keyframes xm-drive{0%{transform:translateX(-220px)}70%,100%{transform:translateX(1700px)}}
+.xm-wheel{transform-box:fill-box;transform-origin:center;animation:xm-spin 1.6s linear infinite}
+@keyframes xm-spin{to{transform:rotate(360deg)}}
+.xm-steam{fill:none;stroke:#C8D2F0;stroke-width:3;stroke-linecap:round;opacity:.0;animation:xm-steam 4s ease-in-out infinite}
+.xm-steam+.xm-steam{animation-delay:-2s}
+@keyframes xm-steam{0%{opacity:0;transform:translateY(8px)}40%{opacity:.5}100%{opacity:0;transform:translateY(-14px)}}
+
+/* snow resting on the log-in card */
+.xm-cap{position:absolute;left:14px;right:14px;top:-9px;height:26px;overflow:hidden;z-index:3}
+.xm-cap svg{display:block;height:26px}
+
+/* ---- staff log-in ---- */
+.xm .sa-login{background:radial-gradient(70% 60% at 50% 0,#14265C 0,rgba(20,38,92,0) 72%),#060A18}
+.xm .sa-login>.xm-snow,.xm .sa-login>.xm-scene,.xm .sa-login>.xm-lights{position:fixed;z-index:0}
+.xm .sa-login>.xm-lights{top:0;bottom:auto}
+.xm .sa-frame{padding-top:calc(var(--st) + 44px)}
+.xm .sa-copy .sa-face{margin-top:20px}
+.xm .sa-foot{color:rgba(244,241,234,.72)}
+.xm .sa-title{max-width:11ch}
+.xm-face-hat{transform-box:view-box;transform-origin:52px 44px;transition:transform .8s cubic-bezier(.33,1.4,.5,1)}
+.xm-pom{transform-box:view-box;transform-origin:120px 0;animation:xm-pom 5s ease-in-out infinite}
+@keyframes xm-pom{50%{transform:rotate(5deg)}}
+.sa-face[data-state=yay] .xm-face-hat,.sa-face[data-state=happy] .xm-face-hat{transform:translateY(-9px) rotate(-6deg)}
+.sa-face[data-state=shock] .xm-face-hat{transform:translateY(-16px) rotate(4deg)}
+.sa-face[data-state=sleepy] .xm-face-hat{transform:translateY(13px) rotate(5deg)}
+.sa-face[data-state=shy] .xm-face-hat{transform:translateY(9px)}
+
+/* ---- customer log-in ---- */
+.xm .ui--bare:not(.ui-clock) .ui-scene--backdrop{background:radial-gradient(70% 60% at 50% 0,#2A1F33 0,rgba(42,31,51,0) 72%),#141210!important}
+.xm .ui--bare .ui-scene--backdrop>.xm-snow,.xm .ui--bare .ui-scene--backdrop>.xm-scene{z-index:2}
+.xm .ui--bare .ui-scene--backdrop>.xm-lights{top:0;z-index:3}
+.xm .ui--bare .ui-welcome{padding-top:22px}
+.xm .ui-welcome__hero,.xm .ui-welcome__card{position:relative}
+
+/* the tree beside the log-in form */
+.xm-tree{position:absolute;z-index:1}
+.sa-copy .xm-tree{right:2px;bottom:-30px;width:112px;height:150px}
+.ui-welcome__hero .xm-tree{right:18px;top:calc(var(--st) + 64px);width:92px;height:122px}
+@media (max-height:700px) and (max-width:899px){.sa-copy .xm-tree{width:84px;height:112px}}
+@media (min-width:900px){
+	.xm .sa-frame{padding-top:52px}
+	.sa-copy .xm-tree{position:fixed;left:50%;right:auto;bottom:88px;width:min(17vw,250px);height:min(44vh,360px);margin-left:-3vw}
+	.ui-welcome__hero .xm-tree{position:fixed;left:50%;top:auto;right:auto;bottom:70px;width:min(17vw,250px);height:min(44vh,360px);margin-left:-5vw}
+}
+@media (max-width:899px){.xm .sa-sub{max-width:calc(100% - 112px)}.xm .sa-login>.xm-scene,.xm .ui--bare .xm-scene{display:none}}
+
+/* ---- inside the apps: a line of lights under the top bar, hats on the logo ---- */
+.ui-top>.xm-lights,.cx-top>.xm-lights{top:100%;height:18px;z-index:0}
+.ui-top>.xm-lights .xm-wire,.cx-top>.xm-lights .xm-wire{stroke:#8B93A8}
+.xm .ui-tabbar__brand,.xm .cx-brand,.xm .t-brand,.xm .ck-brand,.xm .brand a{position:relative}
+.xm .ui-scene>.xm-snow{z-index:0}
+.xm .ui-scene>.xm-lights{top:0}
+
+/* ---- website ---- */
+.t-header>.xm-lights{top:100%;margin-top:-4px;transition:opacity .4s;z-index:-1}
+.t-header.is-scrolled>.xm-lights,.t-nav-open .t-header>.xm-lights{opacity:0}
+.xm .h-hero{background:#070D1F}
+.h-hero__sky>.xm-scene{height:min(34vh,310px)}
+.h-hero__sky .xm-tree{right:6vw;bottom:min(12vh,110px);width:min(21vw,300px);height:min(50vh,430px)}
+.h-hero__sky .xm-tree .xm-bauble{opacity:1}
+.xm .h-hero__num{opacity:.5}
+.h-hero__sky .xm-wash{transform:translateX(-200px)}.h-hero__sky .xm-cafe{transform:translateX(-790px)}
+@media (max-width:899px){
+	.xm .h-hero .h-kicker{letter-spacing:.08em}
+	.h-hero__sky .xm-tree{right:8px;bottom:112px;width:112px;height:150px}
+	.h-hero__sky>.xm-scene{height:210px}
+	.h-hero__sky .xm-wash,.h-hero__sky .xm-cafe{display:none}
+}
+.xm .t-footer{position:relative}
+.t-footer>.xm-cap{left:0;right:0;top:-1px;height:30px}
+.t-footer>.xm-cap svg{height:30px}
+
+/* ---- customer screen in the cafe ---- */
+.cd>.xm-snow{position:fixed;z-index:4;opacity:.55}
+.cd>.xm-lights{position:fixed;top:0;z-index:5}
+.xm-cdmsg{color:#FFC531;font-weight:700}
+
+/* ---- table menu ---- */
+.xm .brand>.xm-lights{top:100%;height:18px}
+.xm .brand{position:relative}
+
+@media (prefers-reduced-motion:reduce){.xm-tw,.xm-car,.xm-wheel,.xm-steam,.xm-pom,.xm-tree.is-full .xm-star{animation:none}.xm-car{transform:translateX(560px)}}
+@media print{.xm-snow,.xm-lights,.xm-hat,.xm-scene,.xm-cap,.xm-tree,.xm-cdmsg{display:none!important}}
