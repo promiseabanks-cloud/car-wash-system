@@ -5,11 +5,31 @@
 <title>1904 Counter</title>
 <link rel="stylesheet" href="generated/app.css"><link rel="stylesheet" href="generated/cafe-app.css"><link rel="stylesheet" href="generated/cafe.css"><link rel="stylesheet" href="offline.css"><link rel="stylesheet" href="desktop.css">
 </head><body class="ui ui--staff ui--cafe">
-<header class="desktop-status" aria-label="Offline Counter status">
-  <strong>1904 Café</strong><span id="state" role="status">Opening offline Counter…</span>
-  <button class="ui-btn ui-btn--sm" id="print" type="button" hidden>Print last receipt</button>
-  <button class="ui-btn ui-btn--sm" id="online" type="button">Open online Counter</button>
-</header>
+<div class="oc-shell">
+<nav class="oc-rail" aria-label="Offline menu">
+  <div class="oc-brand">1904<small>Café</small></div>
+  <button type="button" data-view="counter" class="is-on">Counter</button>
+  <button type="button" data-view="orders">Orders</button>
+  <button type="button" data-view="kitchen">Kitchen</button>
+  <button type="button" data-view="expenses">Expenses</button>
+  <button type="button" data-view="stock">Stock</button>
+  <button type="button" data-view="stats">Stats</button>
+  <span class="oc-grow"></span>
+  <label class="oc-printer">Receipt printer<select id="printer" aria-label="Receipt printer"></select></label>
+  <button type="button" id="print" hidden>Print receipt (last sale)</button>
+  <button type="button" id="update">Check for updates</button>
+  <button type="button" id="online">Open online Counter</button>
+</nav>
+<div class="oc-body">
+<header class="desktop-status" aria-label="Offline Counter status"><strong>OFFLINE</strong><span id="state" role="status">Opening offline Counter…</span></header>
+<div id="toast" role="alert" hidden></div>
+<section id="view-orders" class="oc-view" hidden></section>
+<section id="view-kitchen" class="oc-view" hidden></section>
+<section id="view-expenses" class="oc-view" hidden></section>
+<section id="view-stock" class="oc-view" hidden></section>
+<section id="view-stats" class="oc-view" hidden></section>
+<div id="parked" class="oc-parked" hidden></div>
 <main class="ui-main" id="counter"></main>
+</div></div>
 <script src="offline.js"></script>
 </body></html>

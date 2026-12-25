@@ -35,7 +35,7 @@ function c1904_concern_people( $except = 0 ) {
 	$users = get_users(
 		array(
 			'blog_id'  => $site ? $site : get_current_blog_id(),
-			'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'administrator' ),
+			'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier', 'c1904_manager', 'c1904_ceo', 'administrator' ),
 			'orderby'  => 'display_name',
 		)
 	);

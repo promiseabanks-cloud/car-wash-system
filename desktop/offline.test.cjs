@@ -67,3 +67,15 @@ test('rejects expired access, invalid quantities and a different quoted total', 
   assert.equal(db.summary(17).pending, 0);
   db.close();
 });
+
+test('takeout adds one flat pack fee per order, not per item', () => {
+  const cat = { ...catalog, rates: [0, 0], fee: 700, menu: { 1: ['A', 1000], 2: ['B', 2000] } };
+  const eat = orderFromCatalog(cat, { 1: 2, 2: 1 }, '', now, 'CASH', {});
+  assert.equal(eat.money.total, 4000);
+  const one = orderFromCatalog(cat, { 1: 2, 2: 1 }, '', now, 'CASH', { 1: 1 });
+  assert.equal(one.money.total, 4700);
+  const all = orderFromCatalog(cat, { 1: 2, 2: 1 }, '', now, 'CASH', { 1: 2, 2: 1 });
+  assert.equal(all.money.total, 4700);
+  assert.equal(all.packet.total, 4700);
+  assert.equal(orderFromCatalog({ ...cat, fee: 0 }, { 1: 1 }, '', now, 'CASH', { 1: 1 }).money.total, 1000);
+});

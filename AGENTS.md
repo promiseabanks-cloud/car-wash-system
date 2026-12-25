@@ -9,3 +9,12 @@ Read the 1904 handover before changing production. This project uses two private
 - Keep the handover current and link any related change in the other repository.
 
 Feature modules live in `includes/modules/` (see `docs/MODULES.md`); do not add PHP to `wp-content/novamira-sandbox/`. Read `docs/FOR-CODEX.md` before writing code.
+
+## Git and the live site must match
+
+`main` is the one true copy. On 25 December 2026 it was rebuilt from the live site: 16 code files had been changed live and saved nowhere.
+
+- Start every change from `main`, never from an old `claude/project-thread-*` branch. Those are history.
+- Before editing and after deploying, compare with `tools/live-files.php` and `tools/live-check.py`. Merge into `main` in the same session as the deploy.
+- Try risky changes on the test copy first, once it exists.
+- Backups go in `/home/s1904/1904-backups/` on the server. Never put them under `wp-content`: nginx serves anything there to the public.

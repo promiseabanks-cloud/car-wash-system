@@ -110,6 +110,9 @@ function c1904_hub_groups() {
 	}
 
 	$dev = array();
+	if ( $sa && function_exists( 'fa_link' ) ) {
+		$dev[] = array( 'Who can open what', 'Choose which roles open Inventory, Requisitions and more', fa_link(), 'users', null );
+	}
 	if ( $sa ) {
 		$dev[] = array( 'Receipt printers', 'Shared printer profiles (opens Network Admin)', network_admin_url( 'settings.php?page=1904-printers' ), 'receipt', null );
 	}
@@ -121,6 +124,11 @@ function c1904_hub_groups() {
 function c1904_hub_route() {
 	if ( ! c1904_hub_active() || ! c1904_hub_allowed() ) {
 		return false;
+	}
+	if ( 'access' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'fa_screen' ) ) { // phpcs:ignore
+		echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
+		fa_screen();
+		return true;
 	}
 	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/settings-hub.css' ) ) . '">'; // phpcs:ignore
 	echo '<section class="sh-head"><h2>Settings</h2><p>Everything you can set up, in one place. Tap a card to open it.</p></section>';

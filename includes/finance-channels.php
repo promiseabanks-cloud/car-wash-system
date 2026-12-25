@@ -216,13 +216,16 @@ function c1904_fc_route() {
 	}
 	$u                     = sanitize_key( $_GET['u'] ?? 'both' ); // phpcs:ignore
 	$u                     = isset( c1904_fc_units()[ $u ] ) ? $u : 'both';
+	if ( c1904_is_cashier_only() ) {
+		$u = 'carwash'; // Cashier sees the car wash only.
+	}
 	$ch                    = strtoupper( sanitize_key( $_GET['ch'] ?? '' ) ); // phpcs:ignore
 	$tx                    = c1904_fc_collect( $f, $t );
 	if ( $ch && 'ALL' !== $ch && ! in_array( $ch, c1904_fc_channels( array_column( $tx, 'method', 'method' ) ), true ) ) {
 		$ch = '';
 	}
 	c1904_hello( $me, c1904_role_label( $me ) );
-	echo c1904_fc_chips( $k, $u, $ch ) . c1904_fc_tabs( $u, $k ); // phpcs:ignore
+	echo c1904_fc_chips( $k, $u, $ch ) . ( c1904_is_cashier_only() ? '' : c1904_fc_tabs( $u, $k ) ); // phpcs:ignore
 	if ( $ch ) {
 		c1904_fc_list( $tx, $u, $k, $l, $ch );
 	} else {

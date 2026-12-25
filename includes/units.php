@@ -246,6 +246,11 @@ function c1904_staff_screen_cafe_dash() {
 	echo '</section>';
 }
 
+/** True for a Cashier who has no manager or finance powers. */
+function c1904_is_cashier_only() {
+	return is_user_logged_in() && current_user_can( 'c1904_cashier' ) && ! current_user_can( 'c1904_finance' ) && ! current_user_can( 'c1904_manage' ) && ! is_super_admin();
+}
+
 /** Keeps each person on their own side: returns the screen they may open (or their home screen). */
 function c1904_unit_gate( $screen ) {
 	if ( 0 === strpos( $screen, 'hr_' ) ) {
@@ -253,6 +258,12 @@ function c1904_unit_gate( $screen ) {
 	}
 	if ( c1904_hr_only() ) {
 		return in_array( $screen, array( 'more', 'profile', 'report', 'expenses', 'expense', 'exp_items', 'exp_day' ), true ) ? $screen : 'hr_home';
+	}
+	if ( current_user_can( 'c1904_cashier' ) && ! current_user_can( 'c1904_finance' ) && ! current_user_can( 'c1904_manage' ) ) {
+		// Cashier: car wash cashflow (view only). Every other finance screen goes back to the log.
+		if ( 0 === strpos( $screen, 'fin_' ) ) {
+			return 'fin_today' === $screen ? $screen : c1904_home_screen();
+		}
 	}
 	if ( 0 === strpos( $screen, 'fin_' ) ) {
 		// Finance screens: Accountant, CFO, CEO and super admins. The audit trail is for the CFO and CEO only.

@@ -9,6 +9,10 @@
 .cd-row b{text-align:right}
 .cd-row.is-out{border-color:#E0A0A0;background:#FBEDED}
 .cd-name{display:flex;align-items:center;gap:10px;font-weight:700}
+.cd-rows--price .cd-row{grid-template-columns:1fr 76px 84px}
+.cd-name input{flex:none}
+.cd-price-all{margin-top:16px}
+.cd-name small{display:block;color:var(--muted);font-weight:400}
 .cd-ref{grid-column:1/-1}
 .cd-ref input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px}
 .cd-log{display:grid;gap:6px}

@@ -1,0 +1,14 @@
+.fa-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;color:var(--ink)!important;text-decoration:none!important;font-weight:600}
+.fa-back svg{width:18px;height:18px}
+.fa-form{display:grid;gap:12px}
+.fa-card{padding:16px}
+.fa-head{display:grid;gap:2px;margin-bottom:12px}
+.fa-head b{font-size:16px}
+.fa-head small{color:var(--muted,#6b7280)}
+.fa-head em{font-style:normal;font-size:12px;color:var(--muted,#6b7280);margin-top:4px}
+.fa-roles{display:flex;flex-wrap:wrap;gap:8px}
+.fa-chip{position:relative;cursor:pointer}
+.fa-chip input{position:absolute;opacity:0;pointer-events:none}
+.fa-chip span{display:inline-block;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;transition:background .25s,color .25s,border-color .25s}
+.fa-chip input:checked+span{background:var(--ink);color:var(--bg,#fff);border-color:var(--ink)}
+.fa-chip input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}

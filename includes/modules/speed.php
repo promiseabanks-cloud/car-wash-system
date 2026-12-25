@@ -69,7 +69,7 @@ add_filter('template_include',function($file){
     addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(shown==='idle')startSlides()},200)});
 JS;
     $src=substr($src,0,$a).$list.substr($src,$b);
-    $src=str_replace(['missingPhotos.clear();','setTimeout(tick, 1500)','state?display=1&code='],['','setTimeout(tick, document.hidden?6000:shown==="idle"?3000:1500)','state?display=1&board=1&code='],$src);
+    $src=str_replace(['missingPhotos.clear();','setTimeout(tick, 1500)','state?display=1&code='],['','setTimeout(tick, document.hidden?10000:shown==="idle"?6000:2500)','state?display=1&board=1&code='],$src);
     $style='<style>.cd-idle{grid-template-rows:minmax(0,1fr) auto}.cd-idle .cd-slide{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;align-content:stretch;gap:1vh;padding:2vh 3vw 1vh;animation:none}.cd-slide h1{font-size:4.4vmin;color:var(--cream);text-align:center}.menu-columns{display:grid;gap:3vw;min-height:0;line-height:1.28}.menu-columns h2{font-size:1.12em;color:var(--sun);margin:.65em 0 .22em}.menu-columns section>div{display:flex;justify-content:space-between;gap:.6em;border-bottom:1px solid #ffffff1a;padding:.09em 0;overflow-wrap:anywhere}.menu-columns b{white-space:nowrap;font-variant-numeric:tabular-nums}</style>';
     ob_start(fn($html)=>preg_replace_callback('~<script src="[^"]*/assets/cafe-display\.js[^"]*"></script>~',fn()=>$style.'<script>'.$src.'</script>',$html,1));
     return $file;

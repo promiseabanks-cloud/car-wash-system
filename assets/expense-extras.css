@@ -1,5 +1,8 @@
 /* Expense extras: more proof photos. Flat, no shadows under buttons. */
 .xp-more{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.xp-meter{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.xp-meter[hidden]{display:none}
+.xp-gal__lab{grid-column:1/-1;margin:6px 0 -2px;font-weight:700;font-size:13px;color:var(--muted)}
 .xp-more__h{margin:0 0 2px;font-size:15px}
 .xp-more__h small{color:var(--muted);font-weight:500}
 .xp-tray{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}

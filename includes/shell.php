@@ -258,7 +258,7 @@ function c1904_shell() {
 			}
 			if ( 0 === strpos( $screen, 'hr_' ) || c1904_hr_only() ) {
 				$s['nav'] = c1904_hr_nav();
-			} elseif ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ) {
+			} elseif ( ( 0 === strpos( $screen, 'fin_' ) && ! c1904_is_cashier_only() ) || c1904_finance_only() ) {
 				$s['nav'] = c1904_fin_nav();
 			} elseif ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
 				$s['nav'] = array(
@@ -291,7 +291,12 @@ function c1904_shell() {
 				if ( ! current_user_can( 'c1904_expenses' ) ) {
 					unset( $s['nav']['expenses'] );
 				}
+				if ( c1904_is_cashier_only() ) {
+					// Cashier: Cashflow tab (car wash money, view only) in place of Stats.
+					$s['nav'] = array_slice( $s['nav'], 0, 2, true ) + array( 'fin_today' => array( 'Cashflow', 'wallet' ) ) + array_slice( $s['nav'], 2, null, true );
+				}
 			}
+			$s['nav'] = apply_filters( 'c1904_staff_nav', $s['nav'], $screen, ! empty( $s['cafe'] ) ); // Modules add their own sidebar button (modules/inventory.php).
 			if ( in_array( $screen, array( 'fin_run', 'fin_profile' ), true ) ) {
 				$s['back'] = c1904_staff_link( 'fin_payroll' );
 			}
@@ -319,7 +324,7 @@ function c1904_shell() {
 		}
 		// Every screen gets a Back button (0.28.1): to the page it was opened from, else up to the side's home screen.
 		if ( '' === $s['back'] && is_user_logged_in() && c1904_is_staff() && ! in_array( $screen, array( 'login', 'denied', 'forgot', 'reset' ), true ) ) {
-			$root = $s['cafe'] ? ( current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe' ) : ( 0 === strpos( $screen, 'fin_' ) || c1904_finance_only() ? 'fin_today' : c1904_home_screen() );
+			$root = $s['cafe'] ? ( current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe' ) : ( ( 0 === strpos( $screen, 'fin_' ) && ! c1904_is_cashier_only() ) || c1904_finance_only() ? 'fin_today' : c1904_home_screen() );
 			if ( $screen !== $root ) {
 				$s['back'] = c1904_staff_link( $root );
 			}
