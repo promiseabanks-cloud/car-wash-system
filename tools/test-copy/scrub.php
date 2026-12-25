@@ -124,7 +124,7 @@ foreach ( rows( "SELECT meta_id, meta_value FROM {$p}sitemeta WHERE meta_key = '
 }
 foreach ( $hosts as $id => $host ) {
 	$o = $p . ( 1 === $id ? '' : $id . '_' ) . 'options';
-	$db->query( "DELETE FROM $o WHERE option_name REGEXP 'transient|novamira|fluentmail|fluentsmtp|fsmtp|gosmtp|^mailserver|secret|token|api_key|connect_site_key|private_key|encryption_key|^kb19|^kq19|^k1904|^m14_|^c1904_(paystack|flw|gk_|cd_)|loginizer|^recovery_|^cron$|password'" );
+	$db->query( "DELETE FROM $o WHERE option_name REGEXP 'transient|novamira|fluentmail|fluentsmtp|fsmtp|gosmtp|^mailserver|secret|token|api_key|connect_site_key|private_key|encryption_key|^counter1904_history|^oc1904_(log|rev|alert)|waiter_order_|^fh_once_|^fv_job_|^kb19|^kq19|^k1904|^m14_|^c1904_(paystack|flw|gk_|cd_)|loginizer|^recovery_|^cron$|password'" );
 	$db->query( "UPDATE $o SET option_value = 'nobody@example.invalid' WHERE option_name IN ('admin_email', 'new_admin_email')" );
 	$db->query( "UPDATE $o SET option_value = 'https://$host.1904solutions.com' WHERE option_name IN ('siteurl', 'home')" );
 	$db->query( "UPDATE $o SET option_value = '0' WHERE option_name = 'blog_public'" );
