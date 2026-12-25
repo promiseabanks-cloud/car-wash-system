@@ -30,11 +30,12 @@ jobs:
         run: |
           check() { # address, text the page must contain
             for try in 1 2 3; do
-              code=$(curl -sL -m 20 -o page -w '%{http_code}' "$1" || true)
-              if [ "$code" = 200 ] && grep -q "$2" page; then echo "ok   $1"; return; fi
+              code=$(curl -sSL -m 20 -o page -w '%{http_code} from %{remote_ip}' "$1" 2>error.txt || true)
+              if [ "${code%% *}" = 200 ] && grep -q "$2" page; then echo "ok   $1 ($code)"; return; fi
+              echo "try $try failed: $1 ($code) $(cat error.txt)"
               [ $try = 3 ] || sleep 20
             done
-            echo "DOWN $1 (answer: $code)" | tee -a down.txt
+            echo "DOWN $1 (answer: $code) $(cat error.txt)" | tee -a down.txt
           }
           touch down.txt
           if [ '${{ inputs.test_alert }}' = true ]; then echo 'This is only a test. Nothing is down.' > down.txt; exit 0; fi
