@@ -1,49 +1,67 @@
 name: 1904 outage check
-# Second pair of eyes beside the outside monitor. Opens an issue (GitHub emails the owner) when a site is down,
-# and closes it when all is well again. Half-hourly from 7 am to 10 pm Lagos time to stay inside the free minutes.
+# Opens an issue (GitHub emails the owner) when a site is down, and closes it when all is well again.
+# A failure must be seen from two different GitHub machines, because one machine sometimes cannot reach the server
+# while everyone else can. Half-hourly from 7 am to 10 pm Lagos time to stay inside the free minutes.
 on:
   workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Send a test alert even though nothing is down
+        type: boolean
+        default: false
   schedule:
     - cron: '7,37 6-20 * * *'
   push:
     paths:
       - '.github/workflows/1904-outage.yml'
+      - 'tools/outage-check.sh'
 permissions:
+  contents: read
   issues: write
 concurrency:
   group: outage-check
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TITLE: 1904 website is down
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TITLE: 1904 website is down
+    timeout-minutes: 8
+    outputs:
+      down: ${{ steps.visit.outputs.down }}
     steps:
+      - uses: actions/checkout@v4
       - name: Visit every site
+        id: visit
         run: |
-          check() { # address, text the page must contain
-            for try in 1 2 3; do
-              code=$(curl -sL -m 20 -o page -w '%{http_code}' "$1" || true)
-              if [ "$code" = 200 ] && grep -q "$2" page; then echo "ok   $1"; return; fi
-              [ $try = 3 ] || sleep 20
-            done
-            echo "DOWN $1 (answer: $code)" | tee -a down.txt
-          }
-          touch down.txt
-          check https://1904solutions.com/ '1904 Solutions'
-          check https://admin.1904solutions.com/ '1904 Staff'
-          check https://app.1904solutions.com/ '1904'
-          check https://clock.1904solutions.com/ '1904 Clock'
+          bash tools/outage-check.sh
+          if [ -s down.txt ]; then echo down=yes >> "$GITHUB_OUTPUT"; fi
+      - name: Close an old alert when all is well
+        if: steps.visit.outputs.down != 'yes'
+        run: |
+          for n in $(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment 'All sites are answering again.'
+          done
+      - name: Send a test alert
+        if: inputs.test_alert
+        run: |
+          gh issue create --title '1904 test alert, nothing is down' --assignee '${{ github.repository_owner }}' \
+            --body '@${{ github.repository_owner }} this is only a test. A real alert will look like this one and list what is down.'
+  confirm:
+    needs: check
+    if: needs.check.outputs.down == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look again from another machine
+        run: bash tools/outage-check.sh
       - name: Tell the owner
         run: |
-          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
-          if [ -s down.txt ]; then
-            [ -n "$open" ] && exit 1
-            { echo '@${{ github.repository_owner }} these did not answer three times in a row:'; echo; cat down.txt; } > body.md
+          [ -s down.txt ] || { echo 'Only the first machine had trouble. No alert.'; exit 0; }
+          if [ -z "$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')" ]; then
+            { echo '@${{ github.repository_owner }} two separate checks could not open:'; echo; cat down.txt; } > body.md
             gh issue create --title "$TITLE" --body-file body.md --assignee '${{ github.repository_owner }}'
-            exit 1
-          elif [ -n "$open" ]; then
-            gh issue close "$open" --comment 'All sites are answering again.'
           fi
+          exit 1
