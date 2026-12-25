@@ -31,6 +31,7 @@ function c1904_icon( $name, $class = '' ) {
 		'phone'    => '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
 		'sun'      => '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
 		'share'    => '<path d="M12 3.5v11M8 7.2l4-3.7 4 3.7"/><path d="M8.5 10.5H7a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5"/>',
+		'box'      => '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
 		'addbox'   => '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
 		'dots'     => '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
 		'moon'     => '<path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6z"/>',
@@ -277,6 +278,9 @@ function c1904_role_label( $u ) {
 	if ( in_array( 'c1904_hr', (array) $u->roles, true ) ) {
 		return 'HR';
 	}
+	if ( in_array( 'c1904_cashier', (array) $u->roles, true ) ) {
+		return 'Cashier';
+	}
 	if ( in_array( 'c1904_manager', (array) $u->roles, true ) ) {
 		return 'Manager';
 	}
@@ -285,7 +289,7 @@ function c1904_role_label( $u ) {
 
 /** Display name for a staff role slug. */
 function c1904_role_name( $role ) {
-	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_admin' => 'Admin', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' )[ $role ] ?? 'Clerk';
+	return array( 'c1904_ceo' => 'CEO', 'c1904_manager' => 'Manager', 'c1904_admin' => 'Admin', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR', 'c1904_cashier' => 'Cashier' )[ $role ] ?? 'Clerk';
 }
 
 function c1904_first_name( $u ) {

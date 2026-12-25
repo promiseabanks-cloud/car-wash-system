@@ -121,8 +121,8 @@ function c1904_staff_handle_post() {
 			}
 			$email = sanitize_email( $post['email'] ?? '' );
 			$name  = sanitize_text_field( $post['name'] ?? '' );
-			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_admin', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ), true ) ? $post['role'] : 'c1904_clerk';
-			if ( ! in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) && ! current_user_can( 'c1904_ceo' ) ) {
+			$role  = in_array( $post['role'] ?? '', array( 'c1904_manager', 'c1904_admin', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr', 'c1904_cashier' ), true ) ? $post['role'] : 'c1904_clerk';
+			if ( ! in_array( $role, array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier' ), true ) && ! current_user_can( 'c1904_ceo' ) ) {
 				c1904_redirect_with( $base, 'Only the CEO can add managers, CEOs, accountants and the CFO. You can add clerks and admins.', true );
 			}
 			$pass  = trim( (string) ( $post['password'] ?? '' ) );
@@ -155,8 +155,8 @@ function c1904_staff_handle_post() {
 				add_user_to_blog( get_current_blog_id(), $uid, $role );
 			}
 			$unit = sanitize_key( $post['unit'] ?? 'carwash' );
-			if ( ! in_array( $unit, array( 'carwash', 'cafe', 'both' ), true ) || ( 'both' === $unit && in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) ) ) {
-				$unit = in_array( $role, array( 'c1904_clerk', 'c1904_admin' ), true ) ? 'carwash' : 'both';
+			if ( ! in_array( $unit, array( 'carwash', 'cafe', 'both' ), true ) || ( 'both' === $unit && in_array( $role, array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier' ), true ) ) ) {
+				$unit = in_array( $role, array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier' ), true ) ? 'carwash' : 'both';
 			}
 			update_user_meta( $uid, 'c1904_unit', $unit );
 			if ( in_array( $role, array( 'c1904_accountant', 'c1904_cfo' ), true ) ) {
@@ -287,7 +287,7 @@ function c1904_staff_handle_post() {
  * @return string|WP_Error Success message or error.
  */
 function c1904_change_staff_role( $uid, $role, $by ) {
-	$roles = array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' );
+	$roles = array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' );
 	if ( ! current_user_can( 'c1904_ceo' ) ) {
 		return new WP_Error( 'c1904_role', 'Only the CEO can change staff roles.' );
 	}

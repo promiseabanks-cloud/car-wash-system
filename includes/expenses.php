@@ -10,11 +10,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * electricity the units bought (both kept in the litres column).
  */
 
-/** Categories offered in the picker. Saved as a network option so the list can grow. */
+/** Categories offered in the picker. Saved as a network option so the list can grow. Fuel is an item (Running costs), not a category. */
 function c1904_expense_categories() {
 	$list = get_site_option( 'c1904_expense_categories' );
 	if ( ! is_array( $list ) || ! $list ) {
-		$list = array( 'Fuel', 'Washing materials', 'Water', 'Electricity' );
+		$list = array( 'Washing materials', 'Water', 'Electricity' );
 	}
 	$list = array_values( array_filter( array_map( 'sanitize_text_field', $list ) ) );
 	// Food, Cleaning supplies and Equipment (and any group made on the items screen) are categories too.
@@ -29,6 +29,12 @@ function c1904_expense_categories() {
 			$list[] = $g;
 		}
 	}
+	// Fuel was a category once. It is now an item under Running costs, so it never shows here.
+	$list = array_values( array_filter( $list, fn( $c ) => ! c1904_is_fuel( $c ) && ! c1904_is_fuel_name( $c ) ) );
+	// Everyday order: food first, then supplies, running costs, utilities, then anything custom (kept in the order they were added).
+	$rank = array( 'food: proteins' => 1, 'food: perishables' => 2, 'food: storables' => 3, 'cleaning supplies' => 4, 'car wash supplies' => 5, 'washing materials' => 6, 'equipment and tools' => 7, 'running costs' => 8, 'water' => 9, 'electricity' => 10 );
+	$pos  = array_flip( $list );
+	usort( $list, fn( $a, $b ) => ( $rank[ strtolower( $a ) ] ?? 50 ) <=> ( $rank[ strtolower( $b ) ] ?? 50 ) ?: $pos[ $a ] <=> $pos[ $b ] );
 	return $list;
 }
 
@@ -37,17 +43,27 @@ function c1904_expense_custom_categories() {
 	global $wpdb;
 	$known = array_map( 'strtolower', c1904_expense_categories() );
 	$rows  = $wpdb->get_col( 'SELECT category FROM ' . c1904_table( 'expenses' ) . " WHERE status = 'OK' GROUP BY category ORDER BY COUNT(*) DESC LIMIT 40" ); // phpcs:ignore
-	return array_values( array_filter( (array) $rows, fn( $c ) => ! in_array( strtolower( $c ), $known, true ) ) );
+	return array_values( array_filter( (array) $rows, fn( $c ) => ! in_array( strtolower( $c ), $known, true ) && ! c1904_is_fuel( $c ) ) );
 }
 
 function c1904_is_fuel( $category ) {
 	return 'fuel' === strtolower( trim( (string) $category ) );
 }
 
+/** Fuel as an item: petrol, diesel, "fuel for the generator". */
+function c1904_is_fuel_name( $name ) {
+	return (bool) preg_match( '/\b(fuel|petrol|diesel|pms)\b/i', (string) $name );
+}
+
+/** An expense row that is fuel: the old Fuel category, or a fuel item bought under Running costs. */
+function c1904_is_fuel_row( $e ) {
+	return c1904_is_fuel( $e->category ?? '' ) || c1904_is_fuel_name( $e->item ?? '' );
+}
+
 /** What a category is measured in, or null. Stored in the litres column. */
 function c1904_expense_measure( $category ) {
 	$all = array(
-		'fuel'        => array( 'label' => 'Litres', 'field' => 'Litres bought', 'short' => 'L', 'one' => 'litre', 'many' => 'litres', 'ask' => 'Enter how many litres of fuel were bought.', 'hint' => 'Snap the pump showing the litres and amount, or the receipt.' ),
+		'fuel'        => array( 'label' => 'Litres', 'field' => 'Litres bought', 'short' => 'L', 'one' => 'litre', 'many' => 'litres', 'ask' => 'Enter how many litres of fuel were bought.', 'hint' => 'Upload the fuel receipt here, then add a photo of the pump meter below.' ),
 		'electricity' => array( 'label' => 'Units', 'field' => 'Units bought', 'short' => 'units', 'one' => 'unit', 'many' => 'units', 'ask' => 'Enter how many units of electricity were bought.', 'hint' => 'Snap the token receipt or the meter showing the units, or the payment alert.' ),
 	);
 	return $all[ strtolower( trim( (string) $category ) ) ] ?? null;
@@ -56,6 +72,9 @@ function c1904_expense_measure( $category ) {
 /** "25 litres" or "120.5 units" for an expense, or ''. */
 function c1904_expense_qty_text( $e ) {
 	$m = c1904_expense_measure( $e->category );
+	if ( ! $m && c1904_is_fuel_name( $e->item ?? '' ) && (float) $e->litres > 0 ) {
+		$m = c1904_expense_measure( 'fuel' ); // Fuel bought as an item.
+	}
 	$n = (float) $e->litres;
 	if ( ! $m || $n <= 0 ) {
 		return '';
@@ -150,7 +169,8 @@ function c1904_store_expense_proof( $file, $category, $folder = '/1904-expenses/
 	$ext  = $check['ext'] ? $check['ext'] : pathinfo( $file['name'], PATHINFO_EXTENSION );
 	$file['name'] = current_time( 'Ymd' ) . '-' . sanitize_title( $category ) . '-' . wp_generate_password( 16, false ) . '.' . strtolower( $ext );
 	add_filter( 'upload_dir', $dir );
-	$r = wp_handle_upload( $file, array( 'test_form' => false, 'mimes' => c1904_expense_mimes() ) );
+	$opts = array( 'test_form' => false, 'mimes' => c1904_expense_mimes() );
+	$r    = ! empty( $GLOBALS['c1904_proof_sideload'] ) ? wp_handle_sideload( $file, $opts ) : wp_handle_upload( $file, $opts );
 	remove_filter( 'upload_dir', $dir );
 	if ( ! empty( $r['error'] ) ) {
 		return new WP_Error( 'c1904_proof', $r['error'] );
@@ -204,6 +224,13 @@ function c1904_record_expense( array $post, $file, $uid ) {
 	if ( $measure && $litres <= 0 ) {
 		return new WP_Error( 'c1904_exp', $measure['ask'] );
 	}
+	// Fuel bought as an item (Running costs > Petrol): the quantity of the item is the litres.
+	$item_id   = (int) ( $post['item_id'] ?? 0 );
+	$item      = $item_id && function_exists( 'c1904_exp_item' ) ? c1904_exp_item( $item_id ) : null;
+	$fuel_item = ! $measure && c1904_is_fuel_name( $item ? $item->name : ( $post['item'] ?? '' ) );
+	if ( $fuel_item && $item ) {
+		$litres = (float) str_replace( ',', '', (string) ( $post['qty_num'] ?? '' ) );
+	}
 	$day = sanitize_text_field( $post['spent_on'] ?? '' );
 	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) || $day > c1904_today() ) {
 		$day = c1904_today();
@@ -212,7 +239,7 @@ function c1904_record_expense( array $post, $file, $uid ) {
 	if ( ! isset( c1904_expense_sides()[ $unit ] ) ) {
 		return new WP_Error( 'c1904_exp', 'Pick Car Wash, Cafe or Both for this item.' );
 	}
-	if ( 'both' === $unit && c1904_is_fuel( $cat ) ) {
+	if ( 'both' === $unit && ( c1904_is_fuel( $cat ) || $fuel_item ) ) {
 		return new WP_Error( 'c1904_exp', 'Fuel is for Car Wash or Cafe, not both. Pick one side.' );
 	}
 	$batch = '';
@@ -234,9 +261,7 @@ function c1904_record_expense( array $post, $file, $uid ) {
 			return $proof;
 		}
 	}
-	$fuel    = (bool) $measure;
-	$item_id = (int) ( $post['item_id'] ?? 0 );
-	$item    = $item_id && function_exists( 'c1904_exp_item' ) ? c1904_exp_item( $item_id ) : null;
+	$fuel    = (bool) $measure || ( $fuel_item && $litres > 0 );
 	$qty_num = 0;
 	$flag    = '';
 	$early   = null;
@@ -292,7 +317,17 @@ function c1904_get_expense( $id ) {
 }
 
 /** Expenses with spent_on between two dates (inclusive), newest first. Empty from = all time. */
+/** Expenses in a date range. A manager who works on one side only gets that side's expenses. */
 function c1904_expenses_between( $from, $to ) {
+	$rows = c1904_expenses_between_raw( $from, $to );
+	$sc   = function_exists( 'c1904_rq_scope' ) ? c1904_rq_scope() : '';
+	if ( $sc ) {
+		$rows = array_values( array_filter( (array) $rows, fn( $e ) => ( $e->unit ?? 'carwash' ) === $sc ) );
+	}
+	return $rows;
+}
+
+function c1904_expenses_between_raw( $from, $to ) {
 	global $wpdb;
 	$t = c1904_table( 'expenses' );
 	if ( ! $from ) {
@@ -608,7 +643,7 @@ function c1904_staff_screen_expense() {
 		'spent_on'       => sanitize_text_field( $p['spent_on'] ?? c1904_today() ),
 		'note'           => sanitize_text_field( $p['note'] ?? '' ),
 		'unit'           => sanitize_key( $p['unit'] ?? ( $_GET['side'] ?? '' ) ),
-		'item_id'        => (int) ( $p['item_id'] ?? 0 ),
+		'item_id'        => (int) ( $p['item_id'] ?? ( $_GET['item_id'] ?? 0 ) ),
 		'qty_num'        => sanitize_text_field( $p['qty_num'] ?? '' ),
 	);
 	// "Add another item": the receipt proof from the first item is reused.
@@ -688,7 +723,7 @@ function c1904_staff_screen_expense() {
 		</section>
 
 		<section class="ui-step" <?php echo $src ? 'hidden' : ''; ?>>
-			<h3><span>4</span>Proof</h3>
+			<h3><span>4</span>Receipt and photos</h3>
 			<p class="ui-fine" data-exp-proof-hint><?php echo $fuel ? esc_html( $mea['hint'] ) : 'Snap the receipt, the payment alert or the items bought. A short video works too.'; ?></p>
 			<div class="ui-row2 ui-exp-cams">
 				<label class="ui-btn ui-btn--ghost ui-exp-cam"><input type="file" name="proof_photo" accept="image/*" capture="environment" data-exp-cam><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Take photo</label>

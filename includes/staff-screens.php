@@ -8,22 +8,51 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 
 function c1904_staff_screen_login() {
+	$out  = sanitize_key( $_GET['out'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	$note = array(
+		'idle' => array( 'You were away for an hour, so we logged you out to keep the app safe.', 'Log in to pick up where you left off.' ),
+		'eod'  => array( 'That is the end of the day. The counter has been logged out.', 'See you tomorrow.' ),
+	)[ $out ] ?? null;
+	$next = 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification
 	?>
-	<section class="ui-welcome ui-welcome--staff">
-		<div class="ui-welcome__hero">
-			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
-			<h1>1904 Staff</h1>
-			<p>Log washes, start bookings and top up wallets from your phone.</p>
-		</div>
-		<div class="ui-welcome__card">
-			<form method="post" class="ui-form" data-busy>
-				<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
-				<input type="hidden" name="redirect" value="<?php echo esc_url( 'cafe' === sanitize_key( $_GET['app'] ?? '' ) || 0 === strpos( sanitize_key( $_GET['tab'] ?? '' ), 'cafe' ) ? home_url( '/?app=cafe' ) : home_url( '/' ) ); // phpcs:ignore WordPress.Security.NonceVerification ?>">
-				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email"></label>
-				<label class="ui-field"><span>Password</span><span class="ui-pass"><input type="password" name="password" required autocomplete="current-password"><button type="button" class="ui-pass__eye" data-reveal-pass>Show</button></span></label>
-				<button class="ui-btn ui-btn--block" type="submit">Log in</button>
-			</form>
-			<p class="ui-fine"><a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/' ) ) ); ?>">Forgot your password?</a> Ask a manager if you do not have an account yet.</p>
+	<section class="sa-login" data-sa-login>
+		<div class="sa-frame">
+			<header class="sa-bar">
+				<span class="sa-brand"><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="30" height="30"><b>1904</b><span>Solutions</span></span>
+				<span class="sa-clock" data-sa-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></span>
+			</header>
+			<div class="sa-copy">
+				<div class="sa-face" data-sa-face data-state="idle" aria-hidden="true"></div>
+				<p class="sa-kicker" data-sa-kicker>1904 Staff</p>
+				<h1 class="sa-title" data-sa-title>Welcome in.</h1>
+				<p class="sa-sub" data-sa-sub>Log in to start your shift.</p>
+				<ul class="sa-units" aria-label="1904 Solutions">
+					<li>Car Wash</li><li>Cafe</li><li>Kids</li><li>Farms</li>
+				</ul>
+			</div>
+			<div class="sa-card" data-sa-card>
+				<div class="sa-card__head">
+					<h2 class="sa-card__title">Sign in</h2>
+					<span class="sa-card__tag">Staff</span>
+				</div>
+				<div class="sa-who" data-sa-who hidden>
+					<span class="sa-who__av" data-sa-av></span>
+					<span class="sa-who__txt"><b data-sa-name></b><small data-sa-role></small></span>
+					<button type="button" class="sa-who__not" data-sa-not>Not you?</button>
+				</div>
+				<?php if ( $note ) : ?>
+					<p class="sa-note"><b><?php echo esc_html( $note[0] ); ?></b> <?php echo esc_html( $note[1] ); ?></p>
+				<?php endif; ?>
+				<form method="post" class="sa-form" data-busy data-sa-form>
+					<?php echo c1904_nonce( 'login' ); // phpcs:ignore ?>
+					<input type="hidden" name="redirect" value="<?php echo esc_url( $next ); ?>">
+					<label class="sa-field"><span>Email</span><input type="email" name="email" required autocomplete="username" inputmode="email" placeholder="you@1904solutions.com" data-sa-email></label>
+					<label class="sa-field"><span>Password</span><span class="sa-pass"><input type="password" name="password" required autocomplete="current-password" placeholder="Your password" data-sa-pass><button type="button" class="sa-pass__eye" data-sa-eye aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path class="sa-eye-x" d="M4 20 20 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></span></label>
+					<button class="sa-go" type="submit"><span data-sa-go>Log in</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+				</form>
+				<p class="sa-fine"><a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/' ) ) ); ?>">Forgot your password?</a><span>No account yet? Ask a manager.</span></p>
+			</div>
+			<footer class="sa-foot"><span>30A Iju Rd, Ifako-Ijaiye, Lagos</span><span>&copy; <?php echo esc_html( current_time( 'Y' ) ); ?> 1904 Solutions</span></footer>
 		</div>
 	</section>
 	<?php
@@ -574,7 +603,7 @@ function c1904_install_chip( $uid ) {
 }
 
 function c1904_staff_screen_team() {
-	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr' ) ) );
+	$users = get_users( array( 'role__in' => array( 'c1904_clerk', 'c1904_admin', 'c1904_cashier', 'c1904_manager', 'c1904_ceo', 'c1904_accountant', 'c1904_cfo', 'c1904_hr', 'c1904_waiter', 'c1904_kitchen', 'c1904_chef', 'c1904_linechef', 'c1904_assistant', 'c1904_barista' ) ) );
 	$boss  = current_user_can( 'c1904_ceo' );
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Team</h3></div><div class="ui-list">';
 	if ( ! $users ) {
@@ -582,19 +611,27 @@ function c1904_staff_screen_team() {
 	}
 	foreach ( $users as $u ) {
 		$role = c1904_role_label( $u );
+		$cafe_names = array( 'c1904_waiter' => 'Waiter', 'c1904_kitchen' => "Café Manager", 'c1904_chef' => 'Head Chef', 'c1904_linechef' => 'Chef', 'c1904_assistant' => 'Assistant Chef', 'c1904_barista' => 'Barista' );
+		$is_cafe_role = false;
+		foreach ( $cafe_names as $rk => $rl ) {
+			if ( in_array( $rk, (array) $u->roles, true ) ) {
+				$role         = $rl;
+				$is_cafe_role = true;
+			}
+		}
 		$tel = (string) get_user_meta( $u->ID, 'c1904_phone', true );
 		echo '<div class="ui-item">' . c1904_avatar( $u ) . '<span class="ui-item__body"><b>' . esc_html( $u->display_name ) . '</b><small>' . esc_html( implode( ' · ', array_filter( array( $role, $u->user_email, $tel ) ) ) ) . '</small>' . c1904_install_chip( $u->ID );
-		if ( $boss && (int) $u->ID !== get_current_user_id() && ! is_super_admin( $u->ID ) && ! in_array( 'administrator', (array) $u->roles, true ) ) {
+		if ( $boss && ! $is_cafe_role && (int) $u->ID !== get_current_user_id() && ! is_super_admin( $u->ID ) && ! in_array( 'administrator', (array) $u->roles, true ) ) {
 			// CEO and super admins can move anyone between Clerk, Manager and CEO (0.9.1).
 			$cur = 'c1904_clerk';
-			foreach ( array( 'c1904_ceo', 'c1904_cfo', 'c1904_accountant', 'c1904_hr', 'c1904_manager', 'c1904_admin' ) as $rr ) {
+			foreach ( array( 'c1904_ceo', 'c1904_cfo', 'c1904_accountant', 'c1904_hr', 'c1904_manager', 'c1904_admin', 'c1904_cashier' ) as $rr ) {
 				if ( in_array( $rr, (array) $u->roles, true ) ) {
 					$cur = $rr;
 					break;
 				}
 			}
 			echo '<form method="post" class="ui-roleform" data-confirm="Make ' . esc_attr( $u->display_name ) . ' a {role}? We will email them a guide to their new access." data-confirm-title="Change role" data-confirm-ok="Change role" data-tone="role">' . c1904_s_nonce( 'change_role' ) . '<input type="hidden" name="user_id" value="' . (int) $u->ID . '"><label><select name="role" aria-label="Role for ' . esc_attr( $u->display_name ) . '">'; // phpcs:ignore
-			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_admin' => 'Admin', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' ) as $k => $l ) {
+			foreach ( array( 'c1904_clerk' => 'Clerk', 'c1904_admin' => 'Admin', 'c1904_cashier' => 'Cashier', 'c1904_manager' => 'Manager', 'c1904_ceo' => 'CEO', 'c1904_accountant' => 'Accountant', 'c1904_cfo' => 'CFO', 'c1904_hr' => 'HR' ) as $k => $l ) {
 				echo '<option value="' . esc_attr( $k ) . '"' . selected( $cur, $k, false ) . '>' . esc_html( $l ) . '</option>';
 			}
 			echo '</select></label><button class="ui-btn ui-btn--sm ui-btn--ghost">Change role</button></form>';
@@ -632,6 +669,7 @@ function c1904_staff_screen_team() {
 			<div class="ui-seg ui-seg--chips">
 				<label><input type="radio" name="role" value="c1904_clerk" checked><span>Clerk</span></label>
 				<label><input type="radio" name="role" value="c1904_admin"><span>Admin</span></label>
+				<label><input type="radio" name="role" value="c1904_cashier"><span>Cashier</span></label>
 				<?php if ( $boss ) : // Only the CEO and super admins can add managers and CEOs. ?>
 				<label><input type="radio" name="role" value="c1904_manager"><span>Manager</span></label>
 				<label><input type="radio" name="role" value="c1904_ceo"><span>CEO</span></label>

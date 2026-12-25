@@ -1,8 +1,14 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net, shell, screen } = require('electron');
+const customer = require('./screen.cjs');
 const path = require('node:path');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync, appendFileSync, createWriteStream, unlinkSync } = require('node:fs');
+const { spawn } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const os = require('node:os');
 const { pathToFileURL } = require('node:url');
-const { Ledger, orderFromCatalog, reconcile } = require('./ledger.cjs');
+const { METHODS, Ledger, orderFromCatalog, reconcile, reconcileQueue } = require('./ledger.cjs');
 
 const origin = 'https://admin.1904solutions.com';
 const counter = origin + '/?tab=cafe';
@@ -10,7 +16,7 @@ const local = path.join(__dirname, 'ui', 'counter.html');
 const localUrl = pathToFileURL(local).href;
 const printUrl = pathToFileURL(path.join(__dirname, 'ui', 'receipt.html')).href;
 const partition = 'persist:1904-counter';
-let window, ledger, authorization, syncJob, printer = '', timing, cache, photoJob;
+let autoOffline = false, down = 0, window, ledger, authorization, syncJob, printer = '', timing, cache, photoJob;
 const desktopCSS = readFileSync(path.join(__dirname, 'ui', 'desktop.css'), 'utf8');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -21,12 +27,14 @@ function owner(event, expected) {
 }
 function money(n) { return '₦' + n.toLocaleString('en-NG', { maximumFractionDigits: 2 }); }
 
-async function request(mode, nonce, packet) {
-  const response = await session.fromPartition(partition).fetch(origin + '/?oc19=' + mode, {
+async function request(mode, nonce, packet, param = 'oc19') {
+  const response = await session.fromPartition(partition).fetch(origin + '/?' + param + '=' + mode, {
     method: 'POST', credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(12000),
     headers: { 'X-OC19': nonce, 'Content-Type': 'application/json' }, body: JSON.stringify(packet ?? {}),
   });
-  return { status: response.status, ...(response.ok ? await response.json() : {}) };
+  let body = {};
+  try { const j = await response.json(); if (j && typeof j === 'object') body = j; } catch { /* no JSON body */ }
+  return { status: response.status, ...body };
 }
 
 async function capture(event, data) {
@@ -45,7 +53,23 @@ async function capture(event, data) {
   if (!Object.keys(clean).length) throw Error('No priced items are available for offline sales.');
   owner(event, counter);
   const issued = Date.now();
-  const catalog = { uid: data.uid, name: remote.name, menu: clean, rates: data.rates,
+  const staff = {};
+  for (const [id, name] of Object.entries(remote.staff && typeof remote.staff === 'object' ? remote.staff : {})) {
+    if (/^[\w-]{1,40}$/.test(id) && typeof name === 'string' && name.length <= 60) staff[id] = name;
+  }
+  let extras = null;
+  try {
+    const q = await request('load', data.nonce, null, 'oc19q');
+    if (q.status === 200 && Array.isArray(q.cats)) {
+      extras = { can_expense: !!q.can_expense, cats: q.cats.filter(c => typeof c === 'string').slice(0, 200),
+        sides: q.sides && typeof q.sides === 'object' ? Object.fromEntries(Object.entries(q.sides).filter(([k, v]) => /^[a-z]{2,12}$/.test(k) && typeof v === 'string')) : {},
+        stock_side: typeof q.stock_side === 'string' ? q.stock_side : '',
+        stock: Array.isArray(q.stock) ? q.stock.filter(i => Array.isArray(i) && Number.isSafeInteger(i[0]) && typeof i[1] === 'string').slice(0, 800).map(i => [i[0], i[1], String(i[2] ?? '')]) : [] };
+    }
+  } catch { /* old server or offline: keep whatever was cached */ }
+  if (!extras && cache?.uid === data.uid) extras = cache.extras ?? null;
+  const fee = Number.isSafeInteger(remote.fee) && remote.fee >= 0 && remote.fee <= 100000 ? remote.fee : (cache?.uid === data.uid && Number.isSafeInteger(cache.fee) ? cache.fee : 700);
+  const catalog = { uid: data.uid, name: remote.name, menu: clean, staff, extras, fee, rates: data.rates,
     issued, expires: Math.min(data.end, issued + 12 * 3600000), form: data.form, photos: {} };
   const photoUrls = Object.entries(data.photos ?? {}).slice(0, 150);
   const cached = cache;
@@ -80,33 +104,314 @@ async function hydratePhotos(catalog, photoUrls) {
 async function sync() {
   if (syncJob || !authorization || authorization.expires <= Date.now()) return;
   const a = authorization;
-  syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 });
+  syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 })
+    .then(async summary => {
+      await reconcileQueue(ledger, a.uid, (kind, packet) => authorization === a ? request(kind, a.nonce, packet, 'oc19q') : { status: 403 });
+      return summary;
+    });
   try { return await syncJob; } finally { syncJob = null; }
 }
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-async function print(order) {
-  const deviceName = printer || (await window.webContents.getPrintersAsync()).find(p => /xp[- ]?80|xprinter/i.test(p.name))?.name;
-  if (!deviceName) throw Error('Select a receipt printer in the Windows app menu.');
-  for (const label of ['Customer copy', 'Cashier copy']) {
-    const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
-    try {
-      await printing.loadURL(printUrl);
-      const date = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(order.packet.at * 1000);
-      const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
-      const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name, money(x.price * x.quantity)]),
-        ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)])];
-      const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + date +
-        '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + '</p><hr>' +
-        rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
-        '<hr><b>Cash · ' + money(order.money.total) + '</b>';
-      await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
-      await new Promise((resolve, reject) => printing.webContents.print({ silent: true, printBackground: false, deviceName, margins: { marginType: 'none' } },
-        (ok, reason) => ok ? resolve() : reject(Error(reason || 'Windows could not queue this copy.'))));
-    } finally { if (!printing.isDestroyed()) printing.close(); }
+const printerFile = () => path.join(app.getPath('userData'), 'printer.json');
+function loadPrinter() { try { printer = JSON.parse(readFileSync(printerFile(), 'utf8')).name || ''; } catch { printer = ''; } }
+function savePrinter(name) { printer = name; try { writeFileSync(printerFile(), JSON.stringify({ name })); } catch {} }
+
+// ---- In-app update: pulls the newest build from this repository's GitHub Releases ----
+// The repository is private, so the app uses a read-only key the owner pastes once into "Set update key".
+// The key is kept with Windows credential protection, never in the app files or in chat.
+const updateRepo = 'promiseabanks-cloud/car-wash-system';
+const keyFile = () => path.join(app.getPath('userData'), 'update-key.bin');
+function loadKey() { try { return safeStorage.decryptString(readFileSync(keyFile())); } catch { return ''; } }
+function newer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function ghFetch(url, accept = 'application/vnd.github+json') {
+  return net.fetch(url, { headers: { Authorization: 'Bearer ' + loadKey(), 'User-Agent': '1904-Desktop', Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(30000) });
+}
+async function latestRelease() {
+  const r = await ghFetch('https://api.github.com/repos/' + updateRepo + '/releases?per_page=20');
+  if ([401, 403, 404].includes(r.status)) throw Error('GitHub did not accept the update key. Use Counter, then Set update key, and paste a new read-only key.');
+  if (!r.ok) throw Error('Could not reach the update service (' + r.status + ').');
+  let best = null;
+  for (const rel of await r.json()) {
+    const m = /^desktop-v(\d+\.\d+\.\d+)$/.exec(rel.tag_name ?? '');
+    if (m && !rel.draft && (!best || newer(m[1], best.version))) best = { version: m[1], rel };
   }
+  return best;
+}
+async function downloadInstaller(best) {
+  const asset = best.rel.assets?.find(a => /^1904.Desktop.Setup.*\.exe$/i.test(a.name));
+  const sha = /sha256:\s*([a-f0-9]{64})/i.exec(best.rel.body ?? '')?.[1];
+  if (!asset || !sha) throw Error('That release has no installer or checksum.');
+  const r = await net.fetch(asset.url, { headers: { Authorization: 'Bearer ' + loadKey(), 'User-Agent': '1904-Desktop', Accept: 'application/octet-stream' } });
+  if (!r.ok || !r.body) throw Error('The download failed (' + r.status + ').');
+  const file = path.join(os.tmpdir(), '1904-Desktop-Setup-' + best.version + '.exe');
+  const hash = createHash('sha256');
+  let got = 0;
+  const total = Number(r.headers.get('content-length')) || asset.size || 0;
+  const src = Readable.fromWeb(r.body);
+  src.on('data', chunk => { hash.update(chunk); got += chunk.length; if (total) window?.setProgressBar(Math.min(1, got / total)); });
+  try {
+    await pipeline(src, createWriteStream(file));
+    if (hash.digest('hex') !== sha.toLowerCase()) throw Error('The download did not match its checksum, so it was not installed.');
+  } catch (error) { try { unlinkSync(file); } catch {} throw error; } finally { window?.setProgressBar(-1); }
+  return file;
+}
+// No key set: read the public version note on the website and open the download page when it is newer.
+async function checkPublicFeed(silent) {
+  const r = await net.fetch(origin + '/wp-content/uploads/1904-desktop/latest.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw Error('Could not read the version note (' + r.status + ').');
+  const feed = await r.json();
+  const page = String(feed.page ?? '');
+  if (!/^\d+\.\d+\.\d+$/.test(String(feed.version)) || !page.startsWith('https://github.com/' + updateRepo + '/releases/')) throw Error('The version note is not valid.');
+  if (!newer(feed.version, app.getVersion())) {
+    if (!silent) await dialog.showMessageBox(window, { type: 'info', message: 'You are up to date', detail: 'Version ' + app.getVersion() });
+    return;
+  }
+  const { response } = await dialog.showMessageBox(window, { type: 'question', buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1,
+    message: 'Version ' + feed.version + ' is available', detail: 'You have ' + app.getVersion() + '. The download page opens in your browser. Download the installer there and run it. Sales saved on this PC stay safe.' + (feed.notes ? '\n\n' + String(feed.notes).slice(0, 400) : '') });
+  if (response === 0) await shell.openExternal(page);
+}
+let updating = false;
+async function checkForUpdates(silent) {
+  if (updating) return;
+  updating = true;
+  try {
+    if (!loadKey()) { await checkPublicFeed(silent); return; }
+    const best = await latestRelease();
+    if (!best || !newer(best.version, app.getVersion())) {
+      if (!silent) await dialog.showMessageBox(window, { type: 'info', message: 'You are up to date', detail: 'Version ' + app.getVersion() });
+      return;
+    }
+    const { response } = await dialog.showMessageBox(window, { type: 'question', buttons: ['Update now', 'Later'], defaultId: 0, cancelId: 1,
+      message: 'Version ' + best.version + ' is available', detail: 'You have ' + app.getVersion() + '. The app will close, update itself and reopen. Sales saved on this PC stay safe and sync as usual.' });
+    if (response !== 0) return;
+    window.setTitle('1904 Desktop - downloading update…');
+    const file = await downloadInstaller(best);
+    spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    app.quit();
+  } catch (error) {
+    if (!silent) dialog.showErrorBox('Update', error.message);
+  } finally { updating = false; window?.setTitle('1904 Desktop'); }
+}
+let keyWindow;
+function openKeyWindow() {
+  if (keyWindow && !keyWindow.isDestroyed()) return keyWindow.focus();
+  keyWindow = new BrowserWindow({ width: 520, height: 330, parent: window, modal: true, title: 'Set update key', autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'update-key-preload.cjs') } });
+  void keyWindow.loadFile(path.join(__dirname, 'ui', 'update-key.html'));
+}
+
+async function pickPrinter() {
+  const all = await window.webContents.getPrintersAsync();
+  const chosen = printer && all.find(p => p.name === printer)?.name;
+  const deviceName = chosen || all.find(p => /xp[- ]?80|xprinter|pos[- ]?80|receipt|thermal/i.test(p.name))?.name || all.find(p => p.isDefault)?.name || all[0]?.name;
+  if (!deviceName) throw Error('Windows has no printer installed. Install the receipt printer driver, then try again.');
+  return deviceName;
+}
+// Options from the print window, checked here because they come from a web page.
+function printOptions(req) {
+  // Default ("Printer default" paper): the printer's own saved Windows paper size, like Chrome. Only what the person changed in the print window is added.
+  const o = { margins: { marginType: req.margins === 'default' ? 'default' : 'none' } };
+  if (req.landscape) o.landscape = true;
+  if (req.color === false) o.color = false;
+  const scale = Number(req.scale);
+  if (Number.isFinite(scale) && scale >= 25 && scale <= 200 && scale !== 100) o.scaleFactor = Math.round(scale);
+  if (req.paper === 'A4' || req.paper === 'A5') o.pageSize = req.paper;
+  else if (req.paper === 'r80' || req.paper === 'r58') o.roll = req.paper === 'r58' ? 58 : 80;
+  return o;
+}
+async function printHtml(html, deviceName, opts = {}, dialogMode = false) {
+  const printing = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+  try {
+    await printing.loadURL(printUrl);
+    await printing.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(html));
+    await new Promise(r => setTimeout(r, 300));
+    const { roll, ...rest } = opts; opts = rest;
+    if (!dialogMode && !opts.pageSize && !roll) {
+      // Without this Electron prints silently on A4, which came out blank or as a thin sideways strip on the receipt printer.
+      opts.usePrinterDefaultPageSize = true;
+    } else if (!dialogMode && !opts.pageSize) {
+      // A receipt is a narrow roll: tell Windows the exact width and the real height of this receipt, upright. Only used when the person picks a roll size under More settings.
+      if (roll === 58) await printing.webContents.executeJavaScript('document.body.style.width="50mm"');
+      const px = Number(await printing.webContents.executeJavaScript('document.documentElement.scrollHeight'));
+      const height = Math.min(1200000, Math.max(60000, Math.ceil((Number.isFinite(px) ? px : 400) * 264.6) + 12000));
+      opts.pageSize = { width: roll * 1000, height };
+    }
+    await new Promise((resolve, reject) => {
+      const t = dialogMode ? 0 : setTimeout(() => reject(Error('The printer "' + deviceName + '" did not answer. Check it is on and not paused in Windows.')), 20000);
+      printing.webContents.print(dialogMode ? { silent: false, printBackground: false } : { printBackground: false, margins: { marginType: 'none' }, ...opts, silent: true, deviceName },
+        (ok, reason) => { clearTimeout(t); ok ? resolve() : reject(Error((reason || 'Windows could not queue this copy') + ' (' + deviceName + ')')); });
+    });
+  } finally { if (!printing.isDestroyed()) printing.close(); }
+}
+
+// One print window for every receipt, invoice and website print: pick the printer, see the preview, print or save as PDF.
+let printDialog = null;
+async function chooseAndPrint(title, copies) {
+  if (printDialog && !printDialog.isDestroyed()) { printDialog.focus(); throw Error('A print window is already open.'); }
+  const printers = (await window.webContents.getPrintersAsync()).map(p => ({ name: p.name, isDefault: !!p.isDefault }));
+  const selected = (printer && printers.find(p => p.name === printer)?.name) || printers.find(p => p.isDefault)?.name || '';
+  return await new Promise((resolve, reject) => {
+    const win = new BrowserWindow({ width: 880, height: 700, parent: window, modal: true, title: 'Print', autoHideMenuBar: true, minimizable: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'print-preload.cjs') } });
+    printDialog = win;
+    let done = false;
+    const finish = (error, value) => {
+      if (done) return; done = true;
+      ipcMain.removeHandler('printdlg:init'); ipcMain.removeHandler('printdlg:submit'); ipcMain.removeHandler('printdlg:cancel');
+      if (!win.isDestroyed()) win.destroy();
+      printDialog = null;
+      error ? reject(error) : resolve(value);
+    };
+    const mine = event => event.sender === win.webContents;
+    ipcMain.handle('printdlg:init', event => { if (!mine(event)) throw Error('Restricted.'); return { title, printers, selected, copies: copies.map(c => ({ label: c.label, html: c.html, css: c.css || '' })) }; });
+    ipcMain.handle('printdlg:cancel', event => { if (mine(event)) finish(Error('Printing cancelled.')); });
+    ipcMain.handle('printdlg:submit', async (event, req) => {
+      if (!mine(event)) throw Error('Restricted.');
+      let sheets = Array.isArray(req?.sheets) ? req.sheets.filter(i => Number.isInteger(i) && copies[i]).slice(0, 60) : [];
+      if (Array.isArray(req?.ranges)) {
+        const keep = new Set();
+        for (const r of req.ranges.slice(0, 20)) for (let n = Number(r[0]); n <= Number(r[1]) && n <= 60; n++) if (n >= 1) keep.add(n - 1);
+        sheets = sheets.filter((_, n) => keep.has(n));
+      }
+      if (!sheets.length) return { error: 'Nothing to print. Check the pages and the ticked items.' };
+      const part = i => '<style>' + (copies[i].css || '').replace(/<\/style/gi, '') + '</style>' + copies[i].html;
+      const opts = printOptions(req);
+      try {
+        if (req.action === 'pdf') {
+          const save = await dialog.showSaveDialog(win, { title: 'Save as PDF', defaultPath: path.join(app.getPath('documents'), '1904-' + new Date().toISOString().slice(0, 10) + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+          if (save.canceled || !save.filePath) return { error: 'Not saved.' };
+          const holder = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+          try {
+            await holder.loadURL(printUrl);
+            await holder.webContents.executeJavaScript('document.querySelector("main").innerHTML = ' + JSON.stringify(sheets.map(part).join('<div style="break-after:page;display:block"></div>')));
+            const pdf = { pageSize: typeof opts.pageSize === 'string' ? opts.pageSize : 'A4', landscape: opts.landscape, printBackground: false, margins: opts.margins.marginType === 'default' ? undefined : { top: 0, bottom: 0, left: 0, right: 0 } };
+            if (opts.scaleFactor) pdf.scale = opts.scaleFactor / 100;
+            writeFileSync(save.filePath, await holder.webContents.printToPDF(pdf));
+          } finally { if (!holder.isDestroyed()) holder.close(); }
+          return finish(null, { pdf: save.filePath });
+        }
+        const names = (await window.webContents.getPrintersAsync()).map(p => p.name);
+        if (req.action === 'print' && (typeof req.device !== 'string' || !names.includes(req.device))) return { error: 'That printer is not available. Choose another.' };
+        const device = typeof req.device === 'string' && names.includes(req.device) ? req.device : undefined;
+        if (device) savePrinter(device);
+        if (req.action === 'system') {
+          // Only when the person asks for it: Windows' own dialog, one job, copies on separate pages.
+          win.hide();
+          try { await printHtml(sheets.map(part).join('<div style="break-after:page;page-break-after:always;height:0;display:block"></div>'), device, {}, true); } catch (e) { if (!win.isDestroyed()) win.show(); throw e; }
+        } else {
+          // Normal print: no Windows dialog. Every copy is its own print job to the chosen printer, so the printer cuts between them.
+          for (const [n, i] of sheets.entries()) {
+            if (n) await new Promise(r => setTimeout(r, 700));
+            await printHtml(part(i), device, opts, false);
+          }
+        }
+        return finish(null, { printed: device || 'system dialog' });
+      } catch (error) { return { error: String(error.message || error) }; }
+    });
+    win.on('closed', () => finish(Error('Printing cancelled.')));
+    void win.loadFile(path.join(__dirname, 'ui', 'print.html'));
+  });
+}
+const fmtDate = at => new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }).format(at);
+async function print(order) {
+  const copies = [];
+  for (const label of ['Customer copy', 'Cashier copy']) {
+    const taxRows = [[order.rates[0], 'VAT', order.money.vat], [order.rates[1], 'Consumption tax', order.money.consumption], [order.money.rounding, 'Rounding', order.money.rounding]];
+    const rows = [...order.lines.map(x => [x.quantity + ' × ' + x.name + (order.packet.take?.[x.id] ? ' (' + order.packet.take[x.id] + ' takeout)' : ''), money(x.price * x.quantity)]),
+      ...taxRows.filter(([active]) => active).map(([, name, amount]) => [name, money(amount / 100)]),
+      ...(order.money.fee ? [['Takeout pack fee', money(order.money.fee)]] : [])];
+    const html = '<h2>1904 CAFE</h2><p>' + label + '</p><p>Offline ref ' + esc(order.key.slice(-10)) + '<br>' + fmtDate(order.packet.at * 1000) +
+      '<br>Cashier ' + esc(order.by) + (order.name ? '<br>' + esc(order.name) : '') + (order.packet.served ? '<br>Waiter ' + esc(order.packet.served) : '') + '</p><hr>' +
+      rows.map(([name, value]) => '<div><span>' + esc(name) + '</span><span>' + esc(value) + '</span></div>').join('') +
+      '<hr><b>' + (METHODS[order.method] || 'Cash') + ' · ' + money(order.money.total) + '</b>';
+    copies.push({ label, html });
+  }
+  await chooseAndPrint('Print receipt', copies);
+}
+async function printInvoice(data) {
+  const text = (v, n) => String(v ?? '').slice(0, n);
+  if (!data || !Array.isArray(data.lines) || !data.lines.length || data.lines.length > 120) throw Error('Nothing to print.');
+  const rows = data.lines.map(l => [Number.isInteger(l.qty) ? l.qty : 1, text(l.name, 80), text(l.sum, 20), Number.isInteger(l.out) ? l.out : 0])
+    .map(([q, n, s, o]) => '<div><span>' + q + ' × ' + esc(n) + (o ? ' (' + o + ' takeout)' : '') + '</span><span>' + esc(s) + '</span></div>').join('') +
+    (Number.isSafeInteger(data.fee) && data.fee > 0 && data.fee <= 100000 ? '<div><span>Takeout pack fee</span><span>' + money(data.fee) + '</span></div>' : '');
+  const html = '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(text(data.ref, 30)) + '<br>' + fmtDate(Date.now()) +
+    (data.name ? '<br>' + esc(text(data.name, 28)) : '') + '</p><hr>' + rows + '<hr><div><b>Total due</b><b>' + esc(text(data.total, 20)) +
+    '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';
+  await chooseAndPrint('Print invoice', [{ label: 'Invoice', html }]);
+}
+// An online page that loses the internet leaves every click waiting on the network, so the
+// window looks frozen. Probe a static file (never PHP, so it puts no load on the database)  and move to the local Counter as soon as it is unreachable.
+async function probe() {
+  try {
+    await net.fetch(origin + '/wp-includes/images/blank.gif', { method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+    return true;
+  } catch { return false; }
+}
+async function watchConnection() {
+  const up = await probe();
+  if (!window || window.isDestroyed()) return;
+  const onlinePage = window.webContents.getURL().startsWith(origin + '/');
+  if (!up) {
+    down++;
+    if (down >= 2 && onlinePage) { autoOffline = true; void window.loadFile(local); }
+  } else {
+    down = 0;
+    if (!onlinePage && window.webContents.getURL().startsWith('file:')) window.webContents.send('counter:connection', true);
+    else autoOffline = false;
+  }
+}
+
+// ---- Customer screen (second display) ----
+let screenWin = null, screenClean = { menu: [], lines: [], total: 0, name: '' }, screenThanks = null, thanksTimer = null, screenWanted = false;
+function pushScreen() {
+  if (!screenWin || screenWin.isDestroyed()) return;
+  screenWin.webContents.send('screen:view', customer.viewOf(screenClean, screenThanks));
+}
+function otherDisplay() {
+  if (!window || window.isDestroyed()) return null;
+  const here = screen.getDisplayMatching(window.getBounds());
+  return screen.getAllDisplays().find(d => d.id !== here.id) ?? null;
+}
+function placeScreen() {
+  if (!screenWin || screenWin.isDestroyed()) return;
+  const other = otherDisplay();
+  if (other) { screenWin.setFullScreen(false); screenWin.setBounds(other.bounds); screenWin.setFullScreen(true); }
+  else { screenWin.setFullScreen(false); screenWin.setSize(960, 540); screenWin.center(); }
+}
+function toggleScreen(force) {
+  if (screenWin && !screenWin.isDestroyed()) {
+    if (force === true) { screenWin.focus(); return 'open'; }
+    screenWanted = false; screenWin.close(); return 'closed';
+  }
+  screenWanted = true;
+  const other = otherDisplay();
+  screenWin = new BrowserWindow({ width: 960, height: 540, title: '1904 Cafe', backgroundColor: '#073e35', autoHideMenuBar: true,
+    show: false, frame: !other, ...(other ? { x: other.bounds.x, y: other.bounds.y } : {}),
+    webPreferences: { preload: path.join(__dirname, 'customer-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  screenWin.removeMenu();
+  screenWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  screenWin.webContents.on('will-navigate', e => e.preventDefault());
+  screenWin.once('ready-to-show', () => { placeScreen(); screenWin.show(); });
+  screenWin.on('closed', () => { screenWin = null; });
+  void screenWin.loadFile(path.join(__dirname, 'ui', 'customer.html'));
+  return other ? 'second' : 'single';
+}
+function sendThanks(lines, total, name, method, no) {
+  clearTimeout(thanksTimer);
+  screenThanks = { data: customer.thanksOf(lines, total, name, method, no), until: Date.now() + 9000 };
+  pushScreen();
+  thanksTimer = setTimeout(() => { screenThanks = null; pushScreen(); }, 9100);
+}
+function onCounterPage(event) {
+  const f = event.senderFrame;
+  return event.sender === window?.webContents && f === event.sender.mainFrame && (f.url === counter || f.url === localUrl);
 }
 function catalogForOffline() {
   const c = cache;
@@ -120,6 +425,7 @@ app.whenReady().then(() => {
     open: value => JSON.parse(safeStorage.decryptString(Buffer.from(value))),
   });
   cache = ledger.catalog();
+  loadPrinter();
   ipcMain.handle('counter:capture', capture);
   ipcMain.handle('counter:refresh-needed', (event, uid, nonce) => {
     owner(event, counter);
@@ -131,15 +437,104 @@ app.whenReady().then(() => {
         !event.senderFrame.url.startsWith(origin + '/')) return;
     if (entry && [entry.server, entry.ready].every(n => Number.isFinite(n) && n >= 0)) timing = entry;
   });
+  ipcMain.on('screen:state', (event, raw) => {
+    if (!onCounterPage(event)) return;
+    screenClean = customer.cleanState(raw, cache?.photos ?? {});
+    if (screenThanks && screenClean.lines.length) { screenThanks = null; clearTimeout(thanksTimer); }
+    pushScreen();
+  });
+  ipcMain.on('screen:thanks', (event, raw) => {
+    if (!onCounterPage(event) || !raw || typeof raw !== 'object') return;
+    const c = customer.cleanState({ menu: [], lines: raw.lines, total: raw.total, name: raw.name });
+    if (c.lines.length) sendThanks(c.lines, c.total, c.name, raw.method, raw.no);
+  });
+  ipcMain.on('screen:ready', event => { if (event.sender === screenWin?.webContents) pushScreen(); });
+  ipcMain.handle('screen:toggle', event => { if (event.sender !== window?.webContents || !event.senderFrame.url.startsWith(origin + '/') && !onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
+  screen.on('display-added', () => { if (screenWanted) placeScreen(); });
+  screen.on('display-removed', () => { if (screenWanted) placeScreen(); });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
-  ipcMain.handle('counter:save', (event, { intent, cart, name, quote }) => {
+  ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take, waiter }) => {
     owner(event, localUrl); const c = catalogForOffline();
-    return ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name), quote);
+    const order = ledger.saveSale(intent, c.uid, orderFromCatalog(c, cart, name, Date.now(), method, take, typeof waiter === 'string' ? waiter : ''), quote);
+    try {
+      const lines = Object.entries(order.packet.cart).map(([id, qty]) => ({ name: c.menu[id]?.[0], qty, line: (c.menu[id]?.[1] ?? 0) * qty })).filter(l => l.name);
+      sendThanks(lines, order.money.total, order.name, order.method, String(order.key).slice(-6).toUpperCase());
+    } catch { /* the customer screen never blocks a sale */ }
+    return order;
   });
   ipcMain.handle('counter:print', async (event, key) => {
     owner(event, localUrl); const c = catalogForOffline(); const order = ledger.receipt(c.uid, key);
     if (!order) throw Error('Receipt unavailable.');
-    await print(order);
+    try { await print(order); }
+    catch (error) { try { appendFileSync(path.join(app.getPath('userData'), 'print.log'), new Date().toISOString() + ' ' + error.message + '\n'); } catch {} throw error; }
+  });
+  ipcMain.handle('counter:print-invoice', async (event, data) => { owner(event, localUrl); await printInvoice(data); });
+  const fromSite = event => {
+    if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(origin + '/')) throw Error('This action is restricted to the Counter.');
+  };
+  ipcMain.handle('online:print-invoice', async (event, data) => { fromSite(event); await printInvoice(data); });
+  ipcMain.handle('online:print-receipt', async (event, payload) => {
+    fromSite(event);
+    const css = String(payload?.css ?? '').slice(0, 20000).replace(/<\/style/gi, ''), html = String(payload?.html ?? '').slice(0, 200000);
+    if (!html) throw Error('Nothing to print.');
+    // A sale prints twice: one receipt for the customer, one for the cashier, each its own print job so the printer cuts between them.
+    if (/TEST ONLY/.test(html)) return await chooseAndPrint('Print test receipt', [{ label: 'Test receipt', html, css }]);
+    const labelled = /<span class="copy-label"[^>]*>[^<]*<\/span>/;
+    if (labelled.test(html)) {
+      // The website already writes CUSTOMER COPY / CASHIER'S COPY on the receipt. "Customer only" and "Cashier only" print just that one.
+      if (!payload.pair) return await chooseAndPrint('Print receipt', [{ label: /CASHIER/i.test(html.match(labelled)[0]) ? 'Cashier copy' : 'Customer copy', html, css }]);
+      const relabel = text => html.replace(labelled, m => m.replace(/>[^<]*</, '>' + text + '<'));
+      return await chooseAndPrint('Print receipt', [{ label: 'Customer copy', html: relabel('CUSTOMER COPY'), css }, { label: 'Cashier copy', html: relabel("CASHIER'S COPY"), css }]);
+    }
+    const tag = label => '<p style="text-align:center;font:bold 12px Consolas,monospace;margin:1mm 0">' + label.toUpperCase() + '</p>';
+    await chooseAndPrint('Print receipt', ['Customer copy', 'Cashier copy'].map(label => ({ label, html: tag(label) + html, css })));
+  });
+  ipcMain.handle('counter:printers', async event => {
+    owner(event, localUrl);
+    return { current: printer, list: (await window.webContents.getPrintersAsync()).map(p => p.name) };
+  });
+  ipcMain.handle('counter:set-printer', (event, name) => { owner(event, localUrl); if (typeof name !== 'string') throw Error('Invalid printer.'); savePrinter(name); });
+  ipcMain.handle('counter:stats', event => {
+    owner(event, localUrl); const c = catalogForOffline(); const list = ledger.today(c.uid);
+    return { list, count: list.length, total: list.reduce((n, o) => n + o.total, 0),
+      unsynced: list.filter(o => o.status === 'unsynced').length, review: list.filter(o => o.status === 'review').length };
+  });
+  ipcMain.handle('counter:orders', event => { owner(event, localUrl); const c = catalogForOffline(); return ledger.recent(c.uid); });
+  ipcMain.handle('counter:kitchen', event => { owner(event, localUrl); return ledger.kitchen(catalogForOffline().uid); });
+  ipcMain.handle('counter:kitchen-set', (event, key, state) => { owner(event, localUrl); ledger.setKitchen(catalogForOffline().uid, String(key), String(state)); });
+  ipcMain.handle('counter:extras', event => { owner(event, localUrl); const c = catalogForOffline(); return c.extras ?? { can_expense: false, cats: [], sides: {}, stock_side: '', stock: [] }; });
+  ipcMain.handle('counter:queue-add', (event, kind, payload) => {
+    owner(event, localUrl); const c = catalogForOffline(); const x = c.extras;
+    if (!x || !payload || typeof payload !== 'object') throw Error('Open the online Counter once to set up expenses and stock.');
+    if (kind === 'expense') {
+      const p = payload.post ?? {}, f = payload.file ?? {};
+      if (!x.can_expense) throw Error('This account cannot add expenses.');
+      if (typeof p.category !== 'string' || !p.category.trim()) throw Error('Pick a category.');
+      if (!(Number(String(p.amount).replaceAll(',', '')) > 0)) throw Error('Enter the amount spent.');
+      if (!Object.hasOwn(x.sides, p.unit)) throw Error('Pick Car Wash, Cafe or Both.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.spent_on))) throw Error('Pick the date.');
+      if (typeof f.b64 !== 'string' || !f.b64 || f.b64.length > 11000000 || typeof f.name !== 'string') throw Error('Add a proof photo (up to 8 MB).');
+      const post = {}; for (const k of ['category', 'category_other', 'item', 'quantity', 'litres', 'amount', 'spent_on', 'note', 'unit']) post[k] = String(p[k] ?? '').slice(0, 300);
+      return ledger.queueAdd(c.uid, 'expense', { post, file: { name: f.name.slice(0, 120), b64: f.b64 } });
+    }
+    if (kind === 'stock') {
+      if (!x.stock_side) throw Error('This account does not count stock.');
+      const known = new Set(x.stock.map(i => i[0]));
+      const counts = (Array.isArray(payload.counts) ? payload.counts : []).slice(0, 500);
+      if (!counts.length || counts.some(i => !known.has(i.item_id) || !Number.isFinite(i.qty) || i.qty < 0 || i.qty > 1000000)) throw Error('Enter a valid quantity for at least one item.');
+      return ledger.queueAdd(c.uid, 'stock', { counts: counts.map(i => ({ item_id: i.item_id, qty: i.qty })) });
+    }
+    throw Error('Unknown entry.');
+  });
+  ipcMain.handle('counter:queue-list', (event, kind) => { owner(event, localUrl); return ledger.queueList(catalogForOffline().uid, kind === 'stock' ? 'stock' : 'expense'); });
+  ipcMain.handle('counter:check-update', event => { owner(event, localUrl); void checkForUpdates(false); });
+  ipcMain.handle('update:save-key', async (event, key) => {
+    if (!keyWindow || event.sender !== keyWindow.webContents) throw Error('Not allowed.');
+    if (typeof key !== 'string' || !/^[\w-]{20,255}$/.test(key.trim())) throw Error('That does not look like a GitHub key.');
+    if (!safeStorage.isEncryptionAvailable()) throw Error('Windows credential protection is unavailable.');
+    writeFileSync(keyFile(), safeStorage.encryptString(key.trim()));
+    keyWindow.close();
+    void checkForUpdates(false);
   });
   ipcMain.handle('counter:online', event => { owner(event, localUrl); void window.loadURL(counter); });
   const staffSession = session.fromPartition(partition);
@@ -160,23 +555,28 @@ app.whenReady().then(() => {
   window.webContents.on('did-navigate', (_e, url) => {
     if (/\/wp-login\.php/.test(url)) { authorization = null; cache = null; ledger.clearCatalog(); }
   });
-  const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { printer = ''; } }] };
+  const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { savePrinter(''); } }] };
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Counter', submenu: [
     { label: 'Full screen', accelerator: 'F11', click: () => window.setFullScreen(!window.isFullScreen()) },
     { label: 'Load timing', click: () => dialog.showMessageBox(window, { title: '1904 Desktop load timing',
       message: timing ? `Time to first response: ${Math.round(timing.server)} ms · Page ready: ${Math.round(timing.ready)} ms` : 'Open a 1904 screen online to measure load time.',
       detail: 'The first number includes the network and server. Page ready also includes browser rendering and scripts.' }) },
+    { label: 'Check for updates', click: () => { void checkForUpdates(false); } },
+    { label: 'Set update key', click: () => openKeyWindow() },
+    { label: 'Customer screen (second display)', accelerator: 'Ctrl+Shift+S', click: () => toggleScreen() },
     { label: 'Online Counter', click: () => window.loadURL(counter) },
     { label: 'Open offline cash Counter', click: () => window.loadFile(local) },
     { label: 'Sync pending cash sales', click: () => window.loadURL(counter) },
     { label: 'Select receipt printer', click: async () => {
       const printers = await window.webContents.getPrintersAsync();
-      const menu = Menu.buildFromTemplate([ ...printerMenu.submenu, ...printers.map(p => ({ label: p.displayName || p.name, click() { printer = p.name; } })) ]);
+      const menu = Menu.buildFromTemplate([ ...printerMenu.submenu, ...printers.map(p => ({ label: p.displayName || p.name, click() { savePrinter(p.name); } })) ]);
       menu.popup({ window });
     } },
     { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },
   ] }]));
   void window.loadURL(counter);
+  setInterval(() => { void watchConnection(); }, 10000).unref();
+  setTimeout(() => { void checkForUpdates(true); }, 10000).unref();
   const timer = setInterval(() => { void sync(); }, 30000);
   timer.unref();
 }).catch(error => { dialog.showErrorBox('1904 Desktop', error.message); app.quit(); });

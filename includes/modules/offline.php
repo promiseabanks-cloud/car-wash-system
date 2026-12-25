@@ -12,6 +12,7 @@ function oc19_save($s,$t,$options){
  global $wpdb;
  $uid=get_current_user_id();
  if(!is_array($s)||!is_string($s['key']??null)||!is_string($s['name']??null)||!isset($s['at'],$s['total'])||$s['at']<time()-30*DAY_IN_SECONDS||!preg_match('/^Q[0-9a-f]{32}$/D',$s['key']??'')||($s['uid']??0)!==$uid||empty($s['cart'])||!is_array($s['cart'])||!is_int($s['at'])||$s['at']>time()+300)return false;
+ $method=(string)($s['method']??'CASH');if(!in_array($method,['CASH','POS','TRANSFER'],true))return false;
  $key=$s['key'];$digest=hash('sha256',wp_json_encode($s));
  $prior=$wpdb->get_row($wpdb->prepare("SELECT id,cashier_id FROM $t WHERE order_key=%s",$key));
  if($prior)return (int)$prior->cashier_id===$uid && $wpdb->get_var($wpdb->prepare("SELECT option_value FROM $options WHERE option_name=%s",'oc19_'.$prior->id))===$digest?(int)$prior->id:false;
@@ -32,10 +33,10 @@ function oc19_save($s,$t,$options){
  }
  $fee=function_exists('c1904_takeout_fee_for')?c1904_takeout_fee_for($take,$s['cart']):0;
  if($fee&&$total+$fee===$s['total']){$lines[]=c1904_takeout_line($fee);$total+=$fee;}
- if($total!==$s['total']||!$total||($w&&!isset($pack['staff'][$w]))||!isset(c1904_payment_methods()['CASH']))return false;
+ if($total!==$s['total']||!$total||($w&&!isset($pack['staff'][$w]))||!isset(c1904_payment_methods()[$method]))return false;
  if(false===$wpdb->query('START TRANSACTION'))return false;
  try{
- if(!$wpdb->insert($t,['order_key'=>$key,'items'=>wp_json_encode($lines),'item_count'=>$count,'amount'=>$total,'payment_method'=>'CASH','customer_id'=>0,'customer_name'=>sanitize_text_field($s['name']),'wallet_tx_id'=>0,'note'=>'Quick cash '.substr($key,-10),'cashier_id'=>$uid,'cashier_name'=>$pack['name'],'status'=>'OK','created_at'=>wp_date('Y-m-d H:i:s',$s['at']),'source'=>'COUNTER']))return false;
+ if(!$wpdb->insert($t,['order_key'=>$key,'items'=>wp_json_encode($lines),'item_count'=>$count,'amount'=>$total,'payment_method'=>$method,'customer_id'=>0,'customer_name'=>sanitize_text_field($s['name']),'wallet_tx_id'=>0,'note'=>'Quick '.strtolower($method).' '.substr($key,-10),'cashier_id'=>$uid,'cashier_name'=>$pack['name'],'status'=>'OK','created_at'=>wp_date('Y-m-d H:i:s',$s['at']),'source'=>'COUNTER']))return false;
  $id=(int)$wpdb->insert_id;
  $meta=['oc19_'.$id=>$digest,'dining1904_'.$id=>$take];
  if($w)$meta['cafe1904_waiter_order_'.$id]=['id'=>$w,'name'=>$pack['staff'][$w]];

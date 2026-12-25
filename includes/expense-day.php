@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function c1904_expday_plain_categories() {
 	$list = get_site_option( 'c1904_expense_categories' );
 	if ( ! is_array( $list ) || ! $list ) {
-		$list = array( 'Fuel', 'Washing materials', 'Water', 'Electricity' );
+		$list = array( 'Washing materials', 'Water', 'Electricity' );
 	}
 	$out = array();
 	foreach ( array_filter( array_map( 'sanitize_text_field', $list ) ) as $c ) {
@@ -250,7 +250,7 @@ function c1904_staff_screen_exp_day() {
 			<h3><span>2</span>What was bought?</h3>
 			<div data-day-lines></div>
 			<button type="button" class="ui-btn ui-btn--ghost ui-btn--block" data-day-add><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Add another item</button>
-			<p class="ui-fine">Pick from your list so prices are tracked. Fuel and electricity: use <a class="ui-link" href="<?php echo esc_url( c1904_staff_link( 'expense' ) ); ?>">Add one expense</a>.</p>
+			<p class="ui-fine">Pick from your list so prices are tracked. Fuel is an item under Running costs. Electricity: use <a class="ui-link" href="<?php echo esc_url( c1904_staff_link( 'expense' ) ); ?>">Add one expense</a>.</p>
 		</section>
 
 		<section class="ui-step">

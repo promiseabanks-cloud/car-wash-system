@@ -1,0 +1,9 @@
+One anchored edit to includes/expenses.php (live, inside c1904_store_expense_proof), needed by includes/modules/offline-queue.php:
+
+FIND (exactly once):
+	$r = wp_handle_upload( $file, array( 'test_form' => false, 'mimes' => c1904_expense_mimes() ) );
+REPLACE WITH:
+	$opts = array( 'test_form' => false, 'mimes' => c1904_expense_mimes() );
+	$r    = ! empty( $GLOBALS['c1904_proof_sideload'] ) ? wp_handle_sideload( $file, $opts ) : wp_handle_upload( $file, $opts );
+
+The flag is only ever set by the desktop-app queue endpoint, for a file the server wrote itself (not a browser upload).

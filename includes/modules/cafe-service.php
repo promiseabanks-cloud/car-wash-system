@@ -188,7 +188,7 @@ function cafe1904_tickets($orders,$waiter){
         if($waiter ? (($profile['id']??'')!==$waiter) : $o->status!=='OK') continue;
         $count++; ?>
         <article class="history19"><small><?= esc_html(c1904_cafe_receipt_no($o).' · '.mysql2date('g:i a',$o->created_at)) ?></small>
-        <h2><?= esc_html(explode(' ',trim($o->customer_name??''))[0]?:'Walk-in') ?></h2>
+        <h2><?= esc_html(trim($o->customer_name??'')?:'Walk-in') ?></h2>
 <?php foreach(c1904_cafe_lines($o) as $line)ds19_line($line); ?>
         <footer><?= esc_html($waiter ? ($o->status==='OK'?'Paid':'Voided').' · '.c1904_naira($o->amount) : ($profile['name']??'Counter').' · '.($o->stage?:'Paid')) ?></footer></article>
     <?php }

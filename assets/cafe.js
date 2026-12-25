@@ -457,14 +457,18 @@
     var word=String(raw||'').trim().split(/\s+/)[0];
     return /^[\p{L}\p{M}][\p{L}\p{M}'’\-]{0,27}$/u.test(word)?word:'';
   }
+  function cleanName(raw){
+    var s=String(raw||'').replace(/[^\p{L}\p{M}'’.\- ]/gu,' ').replace(/\s+/g,' ').trim().slice(0,40);
+    return /^[\p{L}\p{M}]/u.test(s)?s:'';
+  }
   function syncName(){
     var n=typedName||(method()==='WALLET'?walletFirst:'');
-    nameField.value=firstName(n);
+    nameField.value=cleanName(n);
     [nameInput,reviewName].forEach(function(i){if(document.activeElement!==i)i.value=n;});
   }
   [nameInput,reviewName].forEach(function(i){
     i.addEventListener('input',function(){typedName=i.value;syncName();queuePush();});
-    i.addEventListener('blur',function(){typedName=firstName(typedName);syncName();});
+    i.addEventListener('blur',function(){typedName=cleanName(typedName);syncName();});
     i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();i.blur();}});
   });
   function resetGuest(){

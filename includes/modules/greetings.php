@@ -2,7 +2,14 @@
 defined('ABSPATH') || exit;
 function cx1904_given_name($raw){
     if(!is_string($raw))return '';
-    $first=preg_split('/\s+/u',trim(sanitize_text_field($raw)))[0]??'';
+    $first='';
+    $words=preg_split('/\s+/u',trim(sanitize_text_field($raw)));
+    foreach($words as $w){ // Skip a leading title (Mr, Mrs, Dr, Chief...) so the screen greets the name, not "Mr".
+        $w=rtrim($w,'.');
+        if($w==='')continue;
+        if(count($words)>1&&preg_match('/^(mr|mrs|ms|miss|mister|dr|prof|chief|engr|pastor|alhaji|alhaja|hajia|madam|sir|oga|aunty|auntie|uncle|barr|hon|rev|elder|deacon|evang)$/iu',$w))continue;
+        $first=$w;break;
+    }
     return preg_match("/^[\p{L}\p{M}][\p{L}\p{M}'’\-]{0,27}$/u",$first)?$first:'';
 }
 function cx1904_screen_personalise($code,$stage,$name){

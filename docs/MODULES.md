@@ -14,6 +14,7 @@ A module that throws while loading is skipped and listed in site option `c1904_m
 | departments | dm19_ | Department views and pay view | reads rq tables, options kq19_close_, m14_record_ |
 | design, screen, display-done, greetings, order-flow | ds19_, cxds_, cx1904_, cxflow_ | Customer screen design, pairing, "done" display, greeting, order flow tweaks | option cxds_design_ |
 | edit-order, edit-alerts, payment-edit, refunds | oc1904_, audit1904_, counter1904_, rf19_ | Edit a sale, alert on edits, change payment method, refunds | options oc1904_log_/rev_, counter1904_history_ |
+| health | hl_ | Health page `/wp-json/c1904/v1/health` for outage alerts (200 or 503) | transient hl_state |
 | finance-hub | fh_, fx19_ | Requisition workflow with approvals, procurement, internal control, budgets, reconciliation | reuses tables rq, rq_items, rq_log, rq_files, inv_items; options fh_budget_*, fh_limit, fh_routed |
 | finance-view | fv_ | Finance reports by job role | reads finance_audit, rq |
 | fulfil | dining1904_ | Eat-in / takeout per line at the counter | option dining1904_<orderId> = [itemId => takeoutQty] |
