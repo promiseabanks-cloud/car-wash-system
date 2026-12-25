@@ -36,6 +36,7 @@ jobs:
           check https://admin.1904solutions.com/ '1904 Staff'
           check https://app.1904solutions.com/ '1904'
           check https://clock.1904solutions.com/ '1904 Clock'
+          check https://admin.1904solutions.com/wp-json/c1904/v1/health '"ok":true'
       - name: Tell the owner
         run: |
           open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
