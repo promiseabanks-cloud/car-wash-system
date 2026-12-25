@@ -16,5 +16,5 @@ Feature modules live in `includes/modules/` (see `docs/MODULES.md`); do not add 
 
 - Start every change from `main`, never from an old `claude/project-thread-*` branch. Those are history.
 - Before editing and after deploying, compare with `tools/live-files.php` and `tools/live-check.py`. Merge into `main` in the same session as the deploy.
-- Try risky changes on the test copy first, once it exists.
+- Try risky changes on the test copy first. See `tools/test-copy/README.md`.
 - Backups go in `/home/s1904/1904-backups/` on the server. Never put them under `wp-content`: nginx serves anything there to the public.
