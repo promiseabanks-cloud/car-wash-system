@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const C1904_CD_BASE = 'https://api.chowdeck.com/merchant';
 
+require_once __DIR__ . '/chowdeck-prices.php';
+
 /* ---------- Settings ---------- */
 
 function c1904_cd_key() {
@@ -377,6 +379,7 @@ function c1904_cd_post() {
 		c1904_ps_sync();
 		c1904_redirect_with( $back, 'Synced the menu and Chowdeck with today\'s pastry stock.' );
 	}
+	c1904_cdp_post( $action, $p, $back );
 	c1904_redirect_with( $back, 'Nothing to do.', true );
 }
 add_action( 'init', 'c1904_cd_post', 8 );
@@ -437,6 +440,8 @@ function c1904_cd_dashboard() {
 		echo c1904_cd_form_open( 'sync' ) . '<button class="ui-btn ui-btn--ghost ui-btn--block" type="submit">Sync now</button></form>'; // phpcs:ignore
 	}
 	echo '</div></section>';
+
+	c1904_cdp_section();
 
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Recent activity</h3></div><div class="ui-card cd-log">';
 	$log = (array) get_site_option( 'c1904_cd_log', array() );
