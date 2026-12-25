@@ -429,7 +429,7 @@ byId('get-code').onclick = async () => {
     render();
   }
 };
-</script></body></html>
+</script><?php do_action( 'c1904_page_end' ); ?></body></html>
     <?php
     exit;
 }, -190);
