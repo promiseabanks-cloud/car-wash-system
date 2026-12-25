@@ -3,6 +3,11 @@ name: 1904 outage check
 # and closes it when all is well again. Half-hourly from 7 am to 10 pm Lagos time to stay inside the free minutes.
 on:
   workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Send a test alert even though nothing is down
+        type: boolean
+        default: false
   schedule:
     - cron: '7,37 6-20 * * *'
   push:
@@ -32,6 +37,7 @@ jobs:
             echo "DOWN $1 (answer: $code)" | tee -a down.txt
           }
           touch down.txt
+          if [ '${{ inputs.test_alert }}' = true ]; then echo 'This is only a test. Nothing is down.' > down.txt; exit 0; fi
           check https://1904solutions.com/ '1904 Solutions'
           check https://admin.1904solutions.com/ '1904 Staff'
           check https://app.1904solutions.com/ '1904'
