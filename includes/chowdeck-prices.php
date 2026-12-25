@@ -235,7 +235,7 @@ function c1904_cdp_section() {
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>4. Prices</h3></div><div class="ui-card">' . c1904_cd_form_open( 'price_save' ); // phpcs:ignore
 	echo '<p class="ui-fine">When a cafe price changes, Chowdeck is updated within a minute or two. The price is raised so that after Chowdeck takes ' . esc_html( $cut ) . '%, you still receive the cafe price. Example: ' . esc_html( c1904_naira( 1000 ) ) . ' in the cafe is ' . esc_html( c1904_naira( c1904_cdp_price( 1000 ) ) ) . ' on Chowdeck.</p>';
 	echo '<label class="cd-switch"><input type="checkbox" name="cdp_on" value="1"' . ( c1904_cdp_on() ? ' checked' : '' ) . '><span>Update Chowdeck prices automatically</span></label>';
-	echo '<details><summary class="ui-fine">See every price, or keep an item at the cafe price</summary><div class="cd-rows cd-rows--price"><div class="cd-row cd-row--h"><span>Item (tick = same price on Chowdeck)</span><span>Cafe</span><span>Chowdeck</span></div>';
+	echo '<details><summary class="ui-fine">See every price, or keep an item at the cafe price</summary><p class="ui-fine">Tick an item to sell it on Chowdeck at the cafe price.</p><div class="cd-rows cd-rows--price"><div class="cd-row cd-row--h"><span>Item</span><span>Cafe</span><span>Chowdeck</span></div>';
 	foreach ( c1904_cafe_items() as $it ) {
 		$id   = (int) $it->id;
 		$is   = in_array( $id, $same, true );
@@ -249,7 +249,7 @@ function c1904_cdp_section() {
 	echo '</div>' . ( $last ? '<p class="ui-fine">Chowdeck prices last checked ' . esc_html( mysql2date( 'j M, g:i a', $last['at'] ) ) . '.</p>' : '' ) . '</details>';
 	echo '<button class="ui-btn ui-btn--block" type="submit">Save price settings</button></form>';
 	if ( '' !== c1904_cd_key() && '' !== c1904_cd_ref() ) {
-		echo c1904_cd_form_open( 'price_all' ) . '<button class="ui-btn ui-btn--ghost ui-btn--block" type="submit">Send all prices to Chowdeck now</button></form>'; // phpcs:ignore
+		echo '<div class="cd-price-all">' . c1904_cd_form_open( 'price_all' ) . '<button class="ui-btn ui-btn--ghost ui-btn--block" type="submit">Send all prices to Chowdeck now</button></form></div>'; // phpcs:ignore
 	}
 	echo '</div></section>';
 }
