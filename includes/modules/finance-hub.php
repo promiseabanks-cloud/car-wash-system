@@ -110,16 +110,12 @@ function fh_save($p,$role,$uid){
  fh_need($date&&$date>=c1904_today(),'Choose today or a later date.');
  $title=fh_txt($p['title']);$m=['purpose'=>$log,'risk'=>!empty($p['risk'])];
  fh_need($wpdb->insert($t,['title'=>$title,'requested_by'=>$who,'dept'=>fh_units()[$side],'side'=>$side,'needed_by'=>$date,'note'=>wp_json_encode($m),'status'=>'REQUEST','created_by'=>$uid,'created_at'=>$now,'updated_at'=>$now]));
- $id=(int)$wpdb->insert_id;$n=0;
- foreach((array)($p['item']??[]) as $k=>$name){
- if(trim((string)$name)==='')continue;
- $cat=$p['category'][$k]??'';$qty=filter_var($p['qty'][$k]??0,FILTER_VALIDATE_FLOAT);
- fh_need(++$n<=25&&in_array($cat,c1904_expense_categories(),true)&&$qty>=.01&&$qty<=999999&&round($qty,2)==$qty,'Check item quantities and categories.');
- fh_need($wpdb->insert($it,['rq_id'=>$id,'category'=>$cat,'item'=>fh_txt($name),'qty'=>$qty,'unit'=>fh_txt($p['unit'][$k]??'',20),'est_price'=>0]));
- }
- fh_need($n,'Add at least one item.');$next='REQUEST';
+ $id=(int)$wpdb->insert_id;
+ foreach(rqe_lines($p) as $line){unset($line['id']);fh_need($wpdb->insert($it,['rq_id'=>$id]+$line));}
+ $next='REQUEST';
  }else{
  $r=$wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE id=%d FOR UPDATE",$id));
+ if($r&&in_array($verb,rqe_verbs(),true))return rqe_save($p,$r,$role,$uid); // modules/requisition-edit.php
  fh_need($r&&$r->status===($p['state']??'')&&fh_can($r,fh_meta($r),$role,$uid),'Access denied or already processed.');
  $m=fh_meta($r);$u=[];$items=c1904_rq_get($id)->items;fh_need(($p['revision']??'')===($m['revision']??'initial'),'This request has changed. Refresh before continuing.');$m['revision']=wp_generate_uuid4();
  if($verb==='reject'){
@@ -131,7 +127,7 @@ function fh_save($p,$role,$uid){
  switch($r->status){
  case 'REQUEST':$m['buyer']=$uid;$next='QUOTE';break;
  case 'QUOTE':if(fh_has('proof'))$m['quote']=fh_upload('proof');
- $m['supplier']=fh_txt($p['supplier']??'');$m['buyer']=$uid;$total=0;
+ $m['supplier']=fh_txt($p['supplier']??'');$m['buyer']=$uid;$total=0;unset($m['query']);
  foreach($items as $i){
  $v=fh_num($p['cost'][$i->id]??'');$total+=round((float)$i->qty*$v,2);
  fh_need(false!==$wpdb->update($it,['est_price'=>$v],['id'=>$i->id]));
@@ -160,8 +156,9 @@ function fh_save($p,$role,$uid){
  }
  $back=fh_num($p['returned']??'',true);
  fh_need($sum+$back==(float)$r->released,'Purchases plus funds returned must match the advance exactly.');
+ $sameReturn=$back&&$back===(int)($m['returned']??0)&&isset($m['returnProof'])&&!fh_has('return_proof'); // A correction that leaves the return alone keeps its proof.
  $m['returned']=$back;$m['returnRef']=$back?fh_txt($p['return_ref']??'',80):'';
- if(isset($m['returnProof']))$m['priorReturns'][]=$m['returnProof']; if($back)$m['returnProof']=fh_upload('return_proof');else unset($m['returnProof']);
+ if(!$sameReturn){if(isset($m['returnProof']))$m['priorReturns'][]=$m['returnProof']; if($back)$m['returnProof']=fh_upload('return_proof');else unset($m['returnProof']);}
  if(fh_has('proof')){$f=fh_upload('proof'); fh_need($wpdb->insert(c1904_table('rq_files'),['rq_id'=>$id,'proof_file'=>$f['file'],'proof_kind'=>$f['kind'],'created_by'=>$uid,'created_at'=>$now]));}
  foreach(fh_more_uploads('proof_more') as $up){$_FILES['_fh_more']=$up;$g=fh_upload('_fh_more');fh_need($wpdb->insert(c1904_table('rq_files'),['rq_id'=>$id,'proof_file'=>$g['file'],'proof_kind'=>$g['kind'],'created_by'=>$uid,'created_at'=>$now]));}
  if(fh_has('meter_proof'))$m['meter']=fh_upload('meter_proof');
@@ -250,17 +247,7 @@ function fh_proof($r,$key){
  if(!$root||!$path||!is_file($path)||!str_starts_with($path,$root.DIRECTORY_SEPARATOR))wp_die('Evidence unavailable.');
  c1904_stream_file($path);exit;
 }
-function fh_new(){
- fh_begin('step'); ?>
- <h2>Request a purchase</h2><div class="row"><label>Department<select name="side"><?php foreach(fh_units() as $k=>$v)echo '<option value="'.esc_attr($k).'">'.esc_html($v).'</option>';?></select></label><label>Needed by<input type="date" min="<?=c1904_today()?>" name="due" required></label></div>
- <label>Request title<input name="title" maxlength="150" required></label>
- <div id="lines"><div class="row line"><label>Item<input name="item[]" required maxlength="150"></label><label>Category<select name="category[]"><?php foreach(c1904_expense_categories() as $v)echo '<option>'.esc_html($v).'</option>';?></select></label><label>Quantity<input type="number" min=".01" step=".01" name="qty[]" required></label><label>Unit<input name="unit[]" maxlength="20" placeholder="kg, litres, boxes" required></label><button type="button" class="minor" onclick="if(this.parentNode.parentNode.children.length>1)this.parentNode.remove()">Remove</button></div></div>
- <button type="button" class="minor" onclick="const box=document.getElementById('lines'),copy=box.firstElementChild.cloneNode(true);copy.querySelectorAll('input').forEach(i=>i.value='');if(box.children.length<25)box.append(copy)">+ Add item</button>
- <label>Why it’s needed and stock on hand <small>optional</small><textarea name="reason" maxlength="400"></textarea></label>
- <label><input type="checkbox" name="risk"> Emergency, capital purchase or related supplier</label>
- <button name="go" value="new">Send to Procurement</button></form>
- <?php
-}
+function fh_new(){rqe_form();}
 function fh_detail($r){
  $m=fh_meta($r);$s=$r->status;
  echo '<section><small>'.esc_html(c1904_rq_ref($r->id).' · '.$r->dept.' · '.fh_states()[$s]).'</small><h2>'.esc_html($r->title).'</h2><p>'.esc_html($r->requested_by.' · Needed '.$r->needed_by.' · '.$m['purpose']).'</p>';fx19_summary($r,$m);
@@ -273,6 +260,8 @@ function fh_detail($r){
  foreach($r->files as $i=>$f)$files[$f->id]='Receipt '.($i+1);
  foreach($files as $key=>$label)echo '<a class="chip" target="_blank" rel="noopener" href="'.esc_url(fh_url('detail',['id'=>$r->id,'proof'=>$key])).'">'.$label.'</a>';
  echo '</section>';
+ if(rqe_editing($r))rqe_form($r);
+ else{rqe_box($r);
  if(fh_can($r,$m,fh_who(),get_current_user_id())){
  if($s==='RELEASE'){
  global $wpdb;$blocked=!fh_ready()?'Staff coverage incomplete. Do not pay yet.':'';
@@ -280,24 +269,25 @@ function fh_detail($r){
  if($blocked)echo '<p class="flag">'.esc_html($blocked).'</p>';
  }
  fh_begin('step',$r);echo '<h2>'.esc_html(fh_states()[$s]).'</h2>';
- if($s==='QUOTE')echo '<label>Supplier<input name="supplier" required></label>';
- if(in_array($s,['QUOTE','BUY','REWORK'],true))foreach($r->items as $i){
- echo '<div class="row"><label>'.esc_html($i->item).' · '.($s==='QUOTE'?'unit price':'actual line total').' (₦)<input name="cost['.(int)$i->id.']" required type="number" min="'.($s==='QUOTE'?1:0).'"></label>';
- if($s!=='QUOTE')echo '<label>Quantity received<input name="actual['.(int)$i->id.']" type="number" required step=".01" min="0" max="'.(float)$i->qty.'"></label>';echo '</div>';
+ if($s==='QUOTE')rqe_quote_rows($r);
+ if(in_array($s,['BUY','REWORK'],true))foreach($r->items as $i){
+ echo '<div class="row"><label>'.esc_html($i->item).' · '.'actual line total (₦)<input name="cost['.(int)$i->id.']" required type="number" min="0" value="'.rqe_bought($r,'cost',$i).'"></label>';
+ echo '<label>Quantity received<input name="actual['.(int)$i->id.']" type="number" required step=".01" min="0" max="'.(float)$i->qty.'" value="'.rqe_bought($r,'actual',$i).'"></label>';echo '</div>';
  }
  if($s==='VERIFY'){[$limit,$used,$held,$room]=fh_plan($r->side,current_time('Y-m'));echo '<p>Available after commitments · '.esc_html(c1904_naira($room)).'</p><label><input type="checkbox" name="risk"> Require executive review</label>';}
  if($s==='RELEASE')echo '<p>Record only after payment. This app does not send funds.</p><label>Method<select name="method"><option>Transfer</option><option>Cash</option></select></label><label>Payment or voucher reference<input required name="reference" maxlength="80"></label>';
  if(in_array($s,['BUY','REWORK'],true))echo '<label>More receipts <small>optional, up to 8</small><input type="file" name="proof_more[]" accept="image/*,video/*" multiple></label><label>Pump meter photo, for fuel <small>optional</small><input type="file" name="meter_proof" accept="image/*"></label>';
- if(in_array($s,['BUY','REWORK'],true))echo '<label>Unused funds returned (₦)<input name="returned" type="number" min="0" required value="0"></label><label>Return reference if applicable<input name="return_ref"></label><label>Return evidence if applicable<input type="file" name="return_proof" accept="image/*,video/*"></label>';
+ if(in_array($s,['BUY','REWORK'],true))echo '<label>Unused funds returned (₦)<input name="returned" type="number" min="0" required value="'.rqe_bought($r,'returned').'"></label><label>Return reference if applicable<input name="return_ref" value="'.rqe_bought($r,'return_ref').'"></label><label>Return evidence if applicable<input type="file" name="return_proof" accept="image/*,video/*"></label>';
  if(in_array($s,['QUOTE','RELEASE','BUY','REWORK'],true))echo '<label>'.($s==='RELEASE'?'Payment proof':($s==='QUOTE'?'Supplier quote or price evidence':'Purchase receipt or combined evidence')).' · photo or video'.($s==='RELEASE'?'':' (optional)').'<input name="proof" type="file" accept="image/*,video/*"'.($s==='RELEASE'?' required':'').'></label>';
  foreach(fx19_checks($s,$r->items) as $key=>$label)echo '<label><input type="checkbox" required name="confirm['.esc_attr($key).']" value="1"> '.esc_html($label).'</label>';
  if($s==='RECEIVE')foreach($r->items as $line)if($line->act_qty>0)echo '<label><input type="checkbox" name="stock['.(int)$line->id.']" value="1"> Add '.esc_html($line->item.' × '.$line->act_qty.' '.$line->unit).' to procurement stock at closing</label>';
  $buttons=['REQUEST'=>'Take ownership and prepare quote','QUOTE'=>'Submit quote','VERIFY'=>'Verify and route','SIGN'=>'Approve','LIMIT'=>'Approve','RELEASE'=>'Record release','BUY'=>'Submit purchases','REWORK'=>'Resubmit evidence','RECEIVE'=>'Confirm quantity and quality','CHECK'=>'Verify evidence','POST'=>'Reconcile and post to Expenses'];
  echo '<label>Remark <small>optional</small><textarea name="reason" maxlength="400"></textarea></label><div class="row"><button name="go" value="advance" '.(!empty($blocked)?'disabled':'').'>'.(!empty($blocked)?'Payment blocked':$buttons[$s]).'</button>';
  if(in_array($s,['REQUEST','QUOTE','VERIFY','SIGN','LIMIT','RELEASE'],true))echo '<button class="minor" name="go" value="reject" formnovalidate>Reject</button>';
+ if(rqe_can('fix',$r,$m,fh_who(),get_current_user_id()))echo '<button class="minor" name="go" value="fix" formnovalidate>Send back to be fixed</button>';
  if(in_array($s,['RECEIVE','CHECK','POST'],true))echo '<button class="minor" name="go" value="query" formnovalidate>Return for correction</button>';
  echo '</div></form>';
- }
+ }}
  echo '<section><h2>Activity</h2>';foreach($r->log as $event)echo '<p><b>'.esc_html($event->action.' · '.$event->user_name).'</b><br>'.esc_html($event->created_at.' · '.$event->note).'</p>';echo '</section>';
 }
 function fh_ready(){static $ready;if($ready===null){$ready=!in_array(0,fh_team(),true);if($ready&&!get_option('fh_routed'))add_option('fh_routed',1,'',false);}return $ready;}

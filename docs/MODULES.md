@@ -17,6 +17,7 @@ A module that throws while loading is skipped and listed in site option `c1904_m
 | edit-order, edit-alerts, payment-edit, refunds | oc1904_, audit1904_, counter1904_, rf19_ | Edit a sale, alert on edits, change payment method, refunds | options oc1904_log_/rev_, counter1904_history_ |
 | health | hl_ | Health page `/wp-json/c1904/v1/health` for outage alerts (200 or 503) | transient hl_state |
 | finance-hub | fh_, fx19_ | Requisition workflow with approvals, procurement, internal control, budgets, reconciliation | reuses tables rq, rq_items, rq_log, rq_files, inv_items; options fh_budget_*, fh_limit, fh_routed |
+| requisition-edit | rqe_ | Fixing mistakes in purchase requests: edit, fix and send again, cancel, send back, correct purchase figures. Called by finance-hub | none, writes rq, rq_items, rq_log |
 | finance-view | fv_ | Finance reports by job role | reads finance_audit, rq |
 | fulfil | dining1904_ | Eat-in / takeout per line at the counter | option dining1904_<orderId> = [itemId => takeoutQty] |
 | install, preview, privacy, staff-tools, speed, station-push | staff1904_, pv19_, sol1904_, st26_, fast1904_, kb19_ | App install prompt, preview mode, privacy headers, staff tools and demand, speed, push to stations | options kb19_keys, kb19_sub_, c1904_idle_mode |
