@@ -47,18 +47,36 @@ self.addEventListener('notificationclick',event=>{
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   try{await caches.delete('c1904-v3')}catch(_){}
+  try{await self.registration.navigationPreload.enable()}catch(_){} // Ask for the page while this worker starts up.
   await self.clients.claim();
 })()));
 // Let the browser handle versioned files. Never put a staff page or a transaction in Cache Storage.
+// One exception: the blank wash form and its files in "wash19" (modules/offline-wash.php). It has no customers, balances or sales.
+const wash19=async key=>{try{return await(await caches.open('wash19')).match(key,{ignoreVary:true})}catch(_){}};
+const page19=async e=>{let r;try{r=await e.preloadResponse}catch(_){}return r||fetch(e.request)};
+const lost19=async()=>new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>1904 · Offline</title><body style="margin:0;background:#0E1B3D;color:white;padding:10%;font:18px/1.5 system-ui"><h1 style="line-height:1.15">Connection lost</h1><p>Reconnect to open this page.</p><p style="display:flex;flex-wrap:wrap;gap:12px"><button onclick="location.reload()" style="font:600 16px system-ui;padding:15px 24px;border:0;border-radius:999px;background:white;color:#14181F">Try again</button>'+(await wash19('/?ow19=page')?'<a href="/?tab=log&ow19=off" style="font:600 16px system-ui;padding:14px 24px;border:1px solid #ffffff66;border-radius:999px;color:white;text-decoration:none">Log a wash offline</a>':'')+'</p>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET'||e.request.mode!=='navigate')return;
-  const u=new URL(e.request.url);
+  if(e.request.method!=='GET')return;
+  if(e.request.mode!=='navigate'){
+    if(e.request.url.endsWith('ow19=1'))e.respondWith(wash19(e.request).then(r=>r||fetch(e.request)));
+    return;
+  }
+  const u=new URL(e.request.url),q=u.searchParams;
+  if(u.origin===self.location.origin&&u.pathname==='/'&&q.get('tab')==='log'&&!q.has('edit')&&!q.has('missed')&&!q.has('booking')&&!q.has('pv19')&&q.get('ow19')!=='copy'){
+    e.respondWith((async()=>{
+      const net=page19(e);net.catch(()=>{});
+      if(q.get('ow19')==='off'){const r=await wash19('/?ow19=page');if(r)return r}
+      const slow=new Promise(ok=>setTimeout(ok,9000)).then(()=>wash19('/?ow19=page')).then(r=>r||net);
+      try{return await Promise.race([net,slow])}catch(_){return await wash19('/?ow19=page')||lost19()}
+    })());return;
+  }
+  const home=u.origin===self.location.origin&&u.pathname==='/'&&['','?source=pwa'].includes(u.search);
   if(quick19&&u.origin===self.location.origin&&u.pathname==='/'){
     const show=()=>new Response(quick19,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
     if(u.search==='?quick19=1'){e.respondWith(show());return}
-    if(u.search===''||['?tab=cafe','?app=cafe'].includes(u.search)){e.respondWith(fetch(e.request).catch(show));return}
+    if(u.search===''||['?tab=cafe','?app=cafe'].includes(u.search)){e.respondWith(page19(e).catch(async()=>home&&await wash19('/?ow19=page')||show()));return}
   }
-  e.respondWith(fetch(e.request).catch(()=>new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>1904 · Offline</title><body style="background:#15382f;color:white;padding:10%;font:18px system-ui"><h1>Connection lost</h1><p>Reconnect to open 1904.</p><button onclick="location.reload()">Try again</button>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));
+  e.respondWith(page19(e).catch(async()=>home&&await wash19('/?ow19=page')||lost19()));
 });
 WORKER;
         exit;

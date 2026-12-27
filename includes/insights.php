@@ -11,8 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /* ---------- One log per car per day ---------- */
 
 /** The wash already logged today for this plate, if any (spaces and case ignored). */
-function c1904_wash_logged_today( $plate ) {
+function c1904_wash_logged_today( $plate, $day = '' ) {
 	global $wpdb;
+	$day = $day ? $day : c1904_today();
 	// Cars with no plate (NONE, NA, etc.) are never treated as duplicates (0.9.5).
 	if ( c1904_is_plateless( $plate ) ) {
 		return null;
@@ -23,16 +24,17 @@ function c1904_wash_logged_today( $plate ) {
 	}
 	return $wpdb->get_row(
 		$wpdb->prepare(
-			'SELECT * FROM ' . c1904_table( 'washes' ) . " WHERE status = 'OK' AND created_at >= %s AND UPPER(REPLACE(plate,' ','')) = %s ORDER BY id LIMIT 1",
-			c1904_today() . ' 00:00:00',
+			'SELECT * FROM ' . c1904_table( 'washes' ) . " WHERE status = 'OK' AND created_at >= %s AND created_at <= %s AND UPPER(REPLACE(plate,' ','')) = %s ORDER BY id LIMIT 1",
+			$day . ' 00:00:00',
+			$day . ' 23:59:59',
 			$plate
 		)
 	);
 }
 
 /** @return WP_Error|null Error when the car was already logged today. */
-function c1904_duplicate_wash_error( $plate ) {
-	$w = c1904_wash_logged_today( $plate );
+function c1904_duplicate_wash_error( $plate, $day = '' ) {
+	$w = c1904_wash_logged_today( $plate, $day );
 	if ( ! $w ) {
 		return null;
 	}
@@ -40,8 +42,9 @@ function c1904_duplicate_wash_error( $plate ) {
 	return new WP_Error(
 		'c1904_duplicate_wash',
 		sprintf(
-			'%s was already logged today at %s by %s (%s). One log per car: add every service to that log. If it was a mistake, a manager can void it first.',
+			'%s was already logged %s at %s by %s (%s). One log per car: add every service to that log. If it was a mistake, a manager can void it first.',
 			$w->plate,
+			$day && $day !== c1904_today() ? 'on ' . mysql2date( 'D j M', $w->created_at ) : 'today',
 			mysql2date( 'g:i a', $w->created_at ),
 			$by ? $by->display_name : 'another staff member',
 			$w->wash_name

@@ -101,7 +101,7 @@ add_action(
 		wp_dequeue_style( 'wp-block-library' );
 		wp_dequeue_style( 'global-styles' );
 		wp_dequeue_style( 'classic-theme-styles' );
-		wp_enqueue_style( 'c1904-fonts', 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap', array(), null );
+		wp_enqueue_style( 'c1904-fonts', C1904_URL . 'assets/fonts/fonts.css', array(), c1904_asset_ver( 'assets/fonts/fonts.css' ) ); // Same two fonts, served from here: no wait on another site.
 		wp_enqueue_style( 'c1904-app', C1904_URL . 'assets/app.css', array(), c1904_asset_ver( 'assets/app.css' ) );
 		wp_enqueue_script( 'c1904-app', C1904_URL . 'assets/app.js', array(), c1904_asset_ver( 'assets/app.js' ), true );
 		wp_add_inline_script( 'c1904-app', c1904_back_js() );

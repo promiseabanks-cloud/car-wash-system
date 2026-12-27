@@ -24,6 +24,7 @@ A module that throws while loading is skipped and listed in site option `c1904_m
 | kitchen | k1904_, kq19_ | Kitchen board, pastry batches ("ready now"), HR attendance form | options k1904_batch_<day>_<uuid> = [id,name,time,qty,actor,by,recorded], k1904_people |
 | missed-wash | m14_ | Missed wash records and mails | options m14_record_, m14_mail_ |
 | offline | oc19_ | Quick cash offline counter | option oc19_<orderId> |
+| offline-wash | ow19_ | Car wash log without internet: queue on the device, sent once later; saved copy of the blank log form | transients ow19_<md5>; IndexedDB 1904Wash; Cache Storage wash19 (served by the worker in install.php) |
 | open-orders, receipt-copies | ot1904_ | Open orders; receipt copies. Both rewrite assets/cafe.js text at runtime | none |
 | qr-menu | c1904_ | Table QR menu, basket sent to counter | none |
 | receipt-printers | cafe1904_ | Printer settings | option cafe1904_printers_v1 |

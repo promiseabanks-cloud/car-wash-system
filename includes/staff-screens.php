@@ -592,8 +592,14 @@ function c1904_staff_screen_reports() {
 	}
 	echo '</div></section>';
 	echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( add_query_arg( array( 'c1904_csv' => 1, 'from' => $from, 'to' => $to, '_c1904' => wp_create_nonce( 'c1904_csv' ) ), home_url( '/' ) ) ) . '">' . c1904_icon( 'download' ) . 'Download for Excel (CSV)</a>'; // phpcs:ignore
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>All washes</h3></div>';
-	c1904_staff_wash_cards( $rows );
+	// A month is hundreds of cards (over 1 MB of page), so the newest show first and the rest on request.
+	$total = count( $rows );
+	$cut   = $total > 60 && ! isset( $_GET['all'] ); // phpcs:ignore WordPress.Security.NonceVerification
+	echo '<section class="ui-sec" id="washes"><div class="ui-sec__head"><h3>All washes</h3></div>';
+	c1904_staff_wash_cards( $cut ? array_slice( $rows, 0, 40 ) : $rows );
+	if ( $cut ) {
+		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_staff_link( 'reports', array( 'from' => $from, 'to' => $to, 'all' => 1 ) ) . '#washes' ) . '">Show all ' . (int) $total . ' washes</a>';
+	}
 	echo '</section>';
 }
 
