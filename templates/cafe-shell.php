@@ -22,7 +22,7 @@ $body = ob_get_clean();
 <body class="ui cafe-app cafe-screen-<?php echo esc_attr( $s['screen'] ); ?>">
 <div class="cx">
 	<aside class="cx-rail">
-		<a class="cx-brand" href="<?php echo esc_url( c1904_staff_link( 'cafe' ) ); ?>">
+		<a class="cx-brand" href="<?php echo esc_url( c1904_staff_link( current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe' ) ); ?>">
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-cafe-192.png' ); ?>" alt="" width="40" height="40">
 			<span><b>1904 Cafe</b><small>Ifako-Ijaiye</small></span>
 		</a>
@@ -34,7 +34,7 @@ $body = ob_get_clean();
 		<div class="cx-rail__foot">
 			<div class="cx-me"><?php echo c1904_avatar( $me ); // phpcs:ignore ?><span><b><?php echo esc_html( c1904_first_name( $me ) ); ?></b><small><?php echo esc_html( c1904_role_label( $me ) ); ?></small></span></div>
 			<?php if ( c1904_multi_unit() ) : ?>
-			<a class="cx-foot" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>"><?php echo c1904_icon( 'chart' ); // phpcs:ignore ?><span>Switch dashboard</span></a>
+			<a class="cx-foot" href="<?php echo esc_url( c1904_staff_link( 'dashboard' ) ); ?>"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?><span>Go to Car Wash</span></a>
 			<?php endif; ?>
 			<a class="cx-foot" href="<?php echo esc_url( wp_logout_url( home_url( '/?app=cafe' ) ) ); ?>"><?php echo c1904_icon( 'logout' ); // phpcs:ignore ?><span>Log out</span></a>
 		</div>
@@ -45,7 +45,7 @@ $body = ob_get_clean();
 			<h1><?php echo esc_html( $s['title'] ); ?></h1>
 			<span class="cx-top__meta"><b data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b><small><?php echo esc_html( current_time( 'D j M' ) ); ?></small></span>
 			<?php echo c1904_theme_toggle(); // phpcs:ignore ?>
-			<?php if ( c1904_multi_unit() ) : ?><a class="cx-top__car" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>" aria-label="Switch dashboard"><?php echo c1904_icon( 'chart' ); // phpcs:ignore ?></a><?php endif; ?>
+			<?php if ( c1904_multi_unit() ) : ?><a class="cx-top__car" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>" aria-label="Overview"><?php echo c1904_icon( 'home' ); // phpcs:ignore ?></a><?php endif; ?>
 		</header>
 		<?php echo c1904_toast(); // phpcs:ignore ?>
 		<main class="ui-main cx-main" id="main"><?php echo $body; // phpcs:ignore WordPress.Security.EscapeOutput -- screens escape their own output. ?></main>

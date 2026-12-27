@@ -60,7 +60,7 @@ function c1904_hub_groups() {
 	if ( $mg && $cafe ) {
 		$caf[] = array( 'Cafe menu', 'Items, prices, photos, sold out', $l( 'cafe_menu' ), 'cup', null );
 		$caf[] = array( 'Customer screen', 'Pair the display, promotions', $l( 'cafe_screen' ), 'monitor', null );
-		$caf[] = array( 'Cafe counter app', 'Counter, orders, sales', home_url( '/?app=cafe' ), 'cup', null );
+		$caf[] = array( '1904 Cafe app', c1904_on_floor( 'cafe' ) ? 'Counter, orders, sales' : 'Orders, menu, sales', home_url( '/?app=cafe' ), 'cup', null );
 	}
 	if ( $caf ) {
 		$g['Cafe'] = $caf;

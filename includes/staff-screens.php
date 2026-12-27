@@ -145,7 +145,7 @@ function c1904_staff_screen_log() {
 	$credit = ( $edit && 'WALLET' === $edit->payment_method ) ? (int) $edit->amount : 0;
 	$customer = $v['customer_id'] ? c1904_customer_summary( (int) $v['customer_id'] ) : null;
 	$me       = wp_get_current_user();
-	if ( ! $v['booking_id'] && ! $posted && ! $edit ) {
+	if ( ! $v['booking_id'] && ! $posted && ! c1904_log_repair() ) {
 		c1904_hello( $me, c1904_role_label( $me ) );
 	}
 	?>
@@ -251,7 +251,7 @@ function c1904_staff_wash_cards( $rows ) {
 	$trail  = c1904_wash_edits_for( wp_list_pluck( (array) $rows, 'id' ) );
 	echo '<div class="ui-list">';
 	if ( ! $rows ) {
-		echo c1904_empty( 'drop', 'No washes yet', 'Logged washes show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">Log a wash</a>' ); // phpcs:ignore
+		echo c1904_empty( 'drop', 'No washes yet', 'Logged washes show up here.', c1904_on_floor( 'carwash' ) ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">Log a wash</a>' : '' ); // phpcs:ignore
 	}
 	foreach ( $rows as $w ) {
 		$by   = get_userdata( $w->recorded_by );
@@ -313,11 +313,16 @@ function c1904_staff_screen_today() {
 	c1904_staff_stats( $ok );
 	$n = count( c1904_bookings_for_date( c1904_today() ) );
 	if ( $n ) {
-		echo '<a class="ui-cta" href="' . esc_url( c1904_staff_link( 'bookings' ) ) . '">' . c1904_icon( 'calendar' ) . '<span><b>' . (int) $n . ' booked for today</b><small>Tap a booking to start the wash with details filled in.</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+		echo '<a class="ui-cta" href="' . esc_url( c1904_staff_link( 'bookings' ) ) . '">' . c1904_icon( 'calendar' ) . '<span><b>' . (int) $n . ' booked for today</b><small>' . ( c1904_on_floor( 'carwash' ) ? 'Tap a booking to start the wash with details filled in.' : 'See who is coming in and when.' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Washes</h3></div>';
 	c1904_staff_wash_cards( $all );
-	echo '</section><a class="ui-fab" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">' . c1904_icon( 'plus' ) . '<span>Log a wash</span></a>'; // phpcs:ignore
+	echo '</section>';
+	if ( c1904_on_floor( 'carwash' ) ) {
+		echo '<a class="ui-fab" href="' . esc_url( c1904_staff_link( 'log' ) ) . '">' . c1904_icon( 'plus' ) . '<span>Log a wash</span></a>'; // phpcs:ignore
+	} elseif ( is_super_admin() ) {
+		echo '<p class="ui-fine"><a class="ui-btn ui-btn--sm ui-btn--ghost" href="' . esc_url( c1904_staff_link( 'log', array( 'missed' => 1 ) ) ) . '">' . c1904_icon( 'plus' ) . 'Add a missed wash</a></p>'; // phpcs:ignore
+	}
 }
 
 function c1904_staff_screen_bookings() {
@@ -342,7 +347,7 @@ function c1904_staff_screen_bookings() {
 					<small><?php echo esc_html( c1904_items_label( $items ) . ' · ' . c1904_items_estimate( $items ) ); ?></small>
 					<?php if ( $b->notes ) : ?><small class="ui-quote">“<?php echo esc_html( $b->notes ); ?>”</small><?php endif; ?>
 				</span>
-				<?php if ( 0 === $i ) : ?>
+				<?php if ( 0 === $i && c1904_on_floor( 'carwash' ) ) : ?>
 					<a class="ui-btn ui-btn--sm" href="<?php echo esc_url( c1904_staff_link( 'log', array( 'booking' => $b->id ) ) ); ?>">Start</a>
 				<?php endif; ?>
 			</div>
@@ -514,10 +519,10 @@ function c1904_staff_screen_more() {
 		echo '<a href="' . esc_url( c1904_staff_link( 'fin_today' ) ) . '">' . c1904_icon( 'wallet' ) . '<span>Finance desk <small>Money in, profit, audit</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( c1904_multi_unit() ) {
-		echo '<a href="' . esc_url( c1904_staff_link( 'hub' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Switch dashboard <small>Car Wash, Cafe or Combined</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+		echo '<a href="' . esc_url( c1904_staff_link( 'hub' ) ) . '">' . c1904_icon( 'chart' ) . '<span>Overview <small>Car Wash and Cafe together</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( c1904_in_unit( 'cafe' ) ) {
-		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>Counter, orders' . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
+		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>' . ( c1904_on_floor( 'cafe' ) ? 'Counter, orders' : 'Orders' ) . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( current_user_can( 'c1904_manage' ) ) {
 		echo '<a href="' . esc_url( c1904_staff_link( 'dashboard' ) ) . '">' . c1904_icon( 'spark' ) . '<span>Dashboard and highs</span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore

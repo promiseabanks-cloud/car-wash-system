@@ -209,6 +209,7 @@ add_action(
 					'cutHour' => c1904_sa_cutoff_hour(),
 					'logout'  => add_query_arg( 'out', $counter ? 'eod' : 'idle', wp_logout_url( home_url( '/' ) ) ),
 					'nonce'   => wp_create_nonce( 'wp_rest' ),
+					'resume'  => ! current_user_can( 'c1904_manage' ), // Managers and up always start on their overview.
 					'greet'   => function_exists( 'c1904_greeting' ) ? c1904_greeting() : 'Welcome',
 				)
 			);

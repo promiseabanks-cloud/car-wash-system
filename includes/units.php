@@ -8,7 +8,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * - Clerks are Car Wash or Cafe. Their app opens straight on their own side.
  * - Managers can be Car Wash, Cafe or Both. CEO and super admins always see Both.
- * - Anyone with more than one side lands on "Dashboards" after log-in and picks: Car Wash, Cafe, or Combined.
+ * - Anyone with more than one side lands on the Overview (overview.php), where both sides are equal.
+ * - A Car Wash manager starts on their Overview, not on "Log a wash". Super admin and CEO never get the
+ *   log or the cafe counter: those belong to the people on the floor.
  * - Staff made before this version have no setting: clerks stay on Car Wash, managers get Both.
  */
 
@@ -45,7 +47,7 @@ function c1904_multi_unit() {
 	return count( c1904_my_units() ) > 1;
 }
 
-/** Where a person starts: the picker for people on both sides, else their own side. */
+/** Where a person starts: managers and up see how things are going, everyone on the floor gets their tool. */
 function c1904_home_screen() {
 	if ( function_exists( 'c1904_hr_only' ) && c1904_hr_only() ) {
 		return 'hr_home';
@@ -59,7 +61,7 @@ function c1904_home_screen() {
 	if ( c1904_in_unit( 'cafe' ) ) {
 		return current_user_can( 'c1904_manage' ) ? 'cafe_dash' : 'cafe';
 	}
-	return 'log';
+	return current_user_can( 'c1904_manage' ) ? 'dashboard' : 'log';
 }
 
 /** Screens a Cafe-only person may open besides the cafe ones. */
@@ -158,56 +160,9 @@ function c1904_stat_tile( $label, $amount, $small = '', $extra = '' ) {
 	return '<div class="ui-stat"><span>' . esc_html( $label ) . '</span><b data-count="' . (int) $amount . '">' . esc_html( c1904_naira( $amount ) ) . '</b>' . ( $small ? '<small>' . esc_html( $small ) . '</small>' : '' ) . $extra . '</div>'; // phpcs:ignore
 }
 
-/** After log-in for people on both sides: the same greeting as everywhere, then three tiles to pick from. */
-function c1904_staff_screen_hub() {
-	$me = wp_get_current_user();
-	$cw = c1904_unit_figures( 'carwash' );
-	$cf = c1904_unit_figures( 'cafe' );
-	c1904_hello( $me, c1904_role_label( $me ) );
-	$all = $cw['today'][1] + $cf['today'][1];
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Dashboards</h3></div><div class="ui-units">';
-	$tiles = array(
-		array( 'carwash', 'dashboard', 'car', 'Car Wash', $cw['today'][1], $cw['today'][0] . ' ' . ( 1 === $cw['today'][0] ? 'car' : 'cars' ) . ' today' ),
-		array( 'cafe', 'cafe_dash', 'cup', 'Cafe', $cf['today'][1], $cf['today'][0] . ' ' . ( 1 === $cf['today'][0] ? 'order' : 'orders' ) . ' today' ),
-		array( 'both', 'combined', 'chart', 'Combined', $all, 'Both together today' ),
-	);
-	foreach ( $tiles as $t ) {
-		echo '<a class="ui-unit ui-unit--' . esc_attr( $t[0] ) . '" href="' . esc_url( c1904_staff_link( $t[1] ) ) . '"><span class="ui-unit__ic">' . c1904_icon( $t[2] ) . '</span><span class="ui-unit__txt"><small>' . esc_html( $t[3] ) . '</small><b data-count="' . (int) $t[4] . '">' . esc_html( c1904_naira( $t[4] ) ) . '</b><em>' . esc_html( $t[5] ) . '</em></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
-	}
-	echo '</div></section>';
-}
-
-/** Both sides together, with the same tiles, bars and column chart as the Stats screens. */
+/** The money calendar for both sides (money-calendar.php). Without a month in the address this is the Overview. */
 function c1904_staff_screen_combined() {
-	if ( function_exists( 'c1904_cal_route' ) && c1904_cal_route( 'both' ) ) {
-		return;
-	}
-	$cw = c1904_unit_figures( 'carwash' );
-	$cf = c1904_unit_figures( 'cafe' );
-	echo c1904_unit_switcher( 'combined' ); // phpcs:ignore
-	$n = fn( $k ) => $cw[ $k ][0] + $cf[ $k ][0];
-	$m = fn( $k ) => $cw[ $k ][1] + $cf[ $k ][1];
-	$s = fn( $c ) => $c . ' ' . ( 1 === $c ? 'sale' : 'sales' );
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Both together today</span><b data-count="' . (int) $m( 'today' ) . '">' . esc_html( c1904_naira( $m( 'today' ) ) ) . '</b><small>' . esc_html( $s( $n( 'today' ) ) ) . '</small></div>'; // phpcs:ignore
-	echo c1904_stat_tile( 'Yesterday', $m( 'yday' ), $s( $n( 'yday' ) ) ); // phpcs:ignore
-	echo c1904_stat_tile( 'This week', $m( 'week' ), $s( $n( 'week' ) ), c1904_delta( $m( 'week' ), $m( 'lweek' ), 'last week' ) ); // phpcs:ignore
-	echo c1904_stat_tile( 'This month', $m( 'month' ), $s( $n( 'month' ) ) ); // phpcs:ignore
-	echo '</div>';
-
-	$tot = max( 1, $m( 'month' ) );
-	$cwp = (int) round( $cw['month'][1] / $tot * 100 );
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>This month, side by side</h3></div><div class="ui-card ui-bars">';
-	foreach ( array( array( 'Car Wash', $cw['month'], $cwp ), array( 'Cafe', $cf['month'], 100 - $cwp ) ) as $b ) {
-		echo '<div class="ui-bar"><span>' . esc_html( $b[0] ) . ' <small>' . esc_html( $s( $b[1][0] ) ) . ' · ' . (int) $b[2] . '%</small></span><b>' . esc_html( c1904_naira( $b[1][1] ) ) . '</b><i style="width:' . esc_attr( max( 3, $b[2] ) ) . '%"></i></div>'; // phpcs:ignore
-	}
-	echo '</div></section>';
-
-	$cols = array();
-	foreach ( $cw['last7'] as $d => $t ) {
-		$cols[] = array( mysql2date( 'D', $d . ' 12:00:00' ), $t[1] + $cf['last7'][ $d ][1], mysql2date( 'D j M', $d . ' 12:00:00' ) . ' · Car wash ' . c1904_naira( $t[1] ) . ' · Cafe ' . c1904_naira( $cf['last7'][ $d ][1] ) );
-	}
-	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Last 7 days</h3></div><div class="ui-card">' . c1904_column_chart( $cols ) . '</div></section>'; // phpcs:ignore
-	echo '<p class="ui-fine">Takings are what customers paid at each side. Car wash expenses and washer pay are on the Car Wash dashboard.</p>';
+	c1904_cal_route( 'both' );
 }
 
 /** Cafe dashboard: takings, last 7 days, selling today. Managers, CEO, super admin. */
@@ -241,7 +196,7 @@ function c1904_staff_screen_cafe_dash() {
 		}
 		echo '</div>';
 	} else {
-		echo c1904_empty( 'cup', 'No cafe sales yet today', 'Sales rung up at the counter show here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' ); // phpcs:ignore
+		echo c1904_empty( 'cup', 'No cafe sales yet today', 'Sales rung up at the counter show here.', c1904_on_floor( 'cafe' ) ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' : '' ); // phpcs:ignore
 	}
 	echo '</section>';
 }
@@ -279,9 +234,16 @@ function c1904_unit_gate( $screen ) {
 		}
 		return in_array( $screen, $ok, true ) ? $screen : 'fin_today';
 	}
+	$swap = c1904_floor_swap( $screen );
+	if ( $swap ) {
+		return $swap; // Super admin and CEO oversee; the log and the counter are for the floor.
+	}
 	$is_cafe = 0 === strpos( $screen, 'cafe' );
 	if ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
-		return c1904_multi_unit() ? $screen : c1904_home_screen();
+		if ( ! c1904_multi_unit() ) {
+			return c1904_home_screen();
+		}
+		return isset( $_GET['cal'] ) ? $screen : 'hub'; // phpcs:ignore WordPress.Security.NonceVerification -- "Both together" is part of the Overview.
 	}
 	if ( $is_cafe ) {
 		return c1904_in_unit( 'cafe' ) ? $screen : c1904_home_screen();

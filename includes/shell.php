@@ -195,8 +195,8 @@ function c1904_shell() {
 			'profile'   => 'Edit profile',
 			'report'    => 'Report a concern',
 			'concerns'  => 'Staff reports',
-			'hub'          => 'Dashboards',
-			'combined'     => 'Both together',
+			'hub'          => 'Overview',
+			'combined'     => 'Calendar',
 			'cafe_dash'    => 'Cafe dashboard',
 			'cafe_front'   => 'Cafe',
 			'cafe'         => 'Cafe counter',
@@ -260,14 +260,19 @@ function c1904_shell() {
 				$s['nav'] = c1904_hr_nav();
 			} elseif ( ( 0 === strpos( $screen, 'fin_' ) && ! c1904_is_cashier_only() ) || c1904_finance_only() ) {
 				$s['nav'] = c1904_fin_nav();
-			} elseif ( in_array( $screen, array( 'hub', 'combined' ), true ) ) {
+			} elseif ( c1904_multi_unit() && current_user_can( 'c1904_manage' ) && in_array( $screen, array( 'hub', 'combined', 'more', 'profile', 'team', 'settings', 'report', 'concerns', 'expenses', 'expense', 'exp_items', 'exp_day' ), true ) ) {
+				// Screens about the whole business: neither side comes first.
 				$s['nav'] = array(
-					'hub'       => array( 'Home', 'home' ),
+					'hub'       => array( 'Overview', 'home' ),
 					'dashboard' => array( 'Car Wash', 'car' ),
 					'cafe_dash' => array( 'Cafe', 'cup' ),
-					'combined'  => array( 'Both', 'chart' ),
+					'combined'  => array( 'Calendar', 'calendar', c1904_cal_link( 'both' ) ),
+					'expenses'  => array( 'Expenses', 'receipt' ),
 					'more'      => array( 'More', 'more' ),
 				);
+				if ( ! current_user_can( 'c1904_expenses' ) ) {
+					unset( $s['nav']['expenses'] );
+				}
 			} elseif ( 0 === strpos( $screen, 'cafe' ) || ( 'profile' === $screen && ! c1904_in_unit( 'carwash' ) ) ) {
 				// The cafe is its own app: its own tabs, no car wash tab bar.
 				$s['cafe'] = true;
@@ -287,6 +292,16 @@ function c1904_shell() {
 				);
 				if ( ! current_user_can( 'c1904_manage' ) ) {
 					unset( $s['nav']['dashboard'] );
+				} else {
+					// Managers and up start with how things are going, not with the log.
+					$first = array( 'dashboard' => c1904_multi_unit() ? $s['nav']['dashboard'] : array( 'Overview', 'home' ) );
+					if ( c1904_multi_unit() ) {
+						$first = array( 'hub' => array( 'Overview', 'home' ) ) + $first;
+					}
+					$s['nav'] = $first + $s['nav'];
+				}
+				if ( ! c1904_on_floor( 'carwash' ) ) {
+					unset( $s['nav']['log'] );
 				}
 				if ( ! current_user_can( 'c1904_expenses' ) ) {
 					unset( $s['nav']['expenses'] );
@@ -310,7 +325,7 @@ function c1904_shell() {
 				$s['back'] = c1904_staff_link( 'today' );
 			}
 			if ( 'cafe_receipt' === $screen ) {
-				$s['back'] = c1904_staff_link( 'cafe' );
+				$s['back'] = c1904_staff_link( c1904_on_floor( 'cafe' ) ? 'cafe' : 'cafe_orders' );
 			}
 			if ( 'cafe_item' === $screen ) {
 				$s['back'] = c1904_staff_link( 'cafe_menu' );
@@ -330,8 +345,14 @@ function c1904_shell() {
 			}
 		}
 		$s['title']  = array( 'login' => 'Staff log in', 'denied' => 'Staff only', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
+		if ( 'log' === $screen && c1904_log_repair() ) {
+			$s['title'] = isset( $_GET['edit'] ) ? 'Edit a wash' : 'Add a missed wash'; // phpcs:ignore WordPress.Security.NonceVerification
+		}
+		if ( 'dashboard' === $screen ) {
+			$s['title'] = c1904_multi_unit() ? 'Car Wash' : 'Overview';
+		}
 		$s['screen'] = $screen;
-		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( in_array( $screen, array( 'expense', 'exp_items', 'exp_day' ), true ) ? 'expenses' : ( 'daily' === $screen ? 'today' : $screen ) );
+		$s['tab']    = in_array( $screen, array( 'reports', 'team', 'washers', 'pay', 'settings', 'profile', 'report', 'concerns' ), true ) ? 'more' : ( in_array( $screen, array( 'expense', 'exp_items', 'exp_day' ), true ) ? 'expenses' : ( 'daily' === $screen || ( 'log' === $screen && ! c1904_on_floor( 'carwash' ) ) ? 'today' : $screen ) );
 		if ( $s['cafe'] ) {
 			$s['tab'] = array( 'cafe_receipt' => 'cafe', 'cafe_item' => 'cafe_menu', 'cafe_pay' => 'cafe_dash' )[ $screen ] ?? $screen;
 		}

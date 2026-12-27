@@ -36,6 +36,12 @@ function c1904_cafe_nav() {
 			unset( $nav[ $k ] );
 		}
 	}
+	if ( c1904_multi_unit() && current_user_can( 'c1904_manage' ) ) {
+		$nav = array( 'hub' => array( 'Overview', 'home', true ) ) + $nav;
+	}
+	if ( ! c1904_on_floor( 'cafe' ) ) {
+		unset( $nav['cafe'] ); // The counter is for the people who serve.
+	}
 	if ( ! c1904_multi_unit() ) {
 		$nav['profile'] = array( 'Me', 'user', false ); // Cafe-only staff have no More tab.
 	}

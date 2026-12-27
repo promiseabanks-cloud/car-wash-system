@@ -117,7 +117,7 @@ function c1904_staff_screen_cafe() {
 function c1904_staff_screen_cafe_receipt() {
 	$o = c1904_cafe_get_order( (int) ( $_GET['id'] ?? 0 ) );
 	if ( ! $o ) {
-		echo c1904_empty( 'receipt', 'Receipt not found', '', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Back to the counter</a>' ); // phpcs:ignore
+		echo c1904_empty( 'receipt', 'Receipt not found', '', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe_orders' ) ) . '">Back to orders</a>' ); // phpcs:ignore
 		return;
 	}
 	$void = 'VOID' === $o->status;
@@ -165,7 +165,7 @@ function c1904_staff_screen_cafe_receipt() {
 			<label class="ui-field"><span>Email the receipt</span><input type="email" name="email" required placeholder="customer@example.com" value="<?php echo esc_attr( $cust ? $cust->user_email : '' ); ?>"></label>
 			<button class="ui-btn ui-btn--ghost"><?php echo c1904_icon( 'mail' ); // phpcs:ignore ?>Send</button>
 		</form>
-		<a class="ui-btn ui-btn--block" href="<?php echo esc_url( c1904_staff_link( 'cafe' ) ); ?>"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>New order</a>
+		<?php if ( c1904_on_floor( 'cafe' ) ) : ?><a class="ui-btn ui-btn--block" href="<?php echo esc_url( c1904_staff_link( 'cafe' ) ); ?>"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>New order</a><?php endif; ?>
 	</div>
 	<?php
 }
@@ -284,7 +284,7 @@ function c1904_staff_screen_cafe_sales() {
 function c1904_cafe_order_list( array $orders, $manage ) {
 	echo '<div class="ui-list">';
 	if ( ! $orders ) {
-		echo c1904_empty( 'cup', 'No cafe orders here yet', 'Orders taken at the counter show up here.', '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' ); // phpcs:ignore
+		echo c1904_empty( 'cup', 'No cafe orders here yet', 'Orders taken at the counter show up here.', c1904_on_floor( 'cafe' ) ? '<a class="ui-btn ui-btn--sm" href="' . esc_url( c1904_staff_link( 'cafe' ) ) . '">Open the counter</a>' : '' ); // phpcs:ignore
 	}
 	foreach ( array_slice( $orders, 0, 150 ) as $o ) {
 		$void = 'VOID' === $o->status;
