@@ -55,7 +55,7 @@ function c1904_cal_switcher( $current ) {
 	$multi = function_exists( 'c1904_multi_unit' ) && c1904_multi_unit();
 	$h     = '<div class="ui-hscroll ui-unitswitch" role="navigation" aria-label="Dashboards">';
 	if ( $multi ) {
-		foreach ( array( 'dashboard' => array( 'Car Wash', 'carwash' ), 'cafe_dash' => array( 'Cafe', 'cafe' ), 'combined' => array( 'Combined', 'combined' ) ) as $tab => $i ) {
+		foreach ( array( 'hub' => array( 'Overview', 'hub' ), 'dashboard' => array( 'Car Wash', 'carwash' ), 'cafe_dash' => array( 'Cafe', 'cafe' ) ) as $tab => $i ) {
 			$h .= '<a class="ui-chip' . ( $i[1] === $current ? ' is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( $tab ) ) . '">' . esc_html( $i[0] ) . '</a>';
 		}
 	}

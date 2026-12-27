@@ -173,7 +173,7 @@
 		LS.setItem('c1904-sa-last', JSON.stringify({ name: C.name, full: C.full, role: C.role, email: C.email, avatar: C.avatar || '' }));
 		LS.removeItem('c1904-sa-pending');
 		var prev = getJSON(lastKey());
-		var resume = prev && prev.u && Date.now() - prev.t < 864e5 && prev.u !== location.pathname + location.search ? prev.u : '';
+		var resume = C.resume && prev && prev.u && Date.now() - prev.t < 864e5 && prev.u !== location.pathname + location.search ? prev.u : '';
 		var av = C.avatar ? '<img src="' + esc(C.avatar) + '" alt="">' : '<span>' + esc(initials(C.full || C.name).toUpperCase()) + '</span>';
 		var el = document.createElement('div');
 		el.className = 'sa-welcome';

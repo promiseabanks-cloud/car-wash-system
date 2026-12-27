@@ -54,6 +54,7 @@ require_once C1904_DIR . 'includes/cafe-screens.php';
 require_once C1904_DIR . 'includes/cafe-app.php';
 require_once C1904_DIR . 'includes/cafe-online.php';
 require_once C1904_DIR . 'includes/units.php';
+require_once C1904_DIR . 'includes/overview.php';
 require_once C1904_DIR . 'includes/finance.php';
 require_once C1904_DIR . 'includes/payroll.php';
 require_once C1904_DIR . 'includes/hr.php';

@@ -55,7 +55,7 @@ function m14_save($p){
  }catch(Throwable $e){$wpdb->query('ROLLBACK');return 'Could not save the missed wash. Check history.';}
  }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$key));}
  $ok=m14_notify($id,$audit);
- c1904_redirect_with(c1904_staff_link('log'),"Saved missed wash #$id for $day. ".($ok?'Alerts submitted.':'Email failed. Inform the CEO and Super Admin. Do not resubmit.'),!$ok);exit;
+ c1904_redirect_with(c1904_staff_link('log',['missed'=>1]),"Saved missed wash #$id for $day. ".($ok?'Alerts submitted.':'Email failed. Inform the CEO and Super Admin. Do not resubmit.'),!$ok);exit;
 }
 
 add_action('init',function(){
@@ -77,6 +77,7 @@ add_action('wp_footer',function(){
  const check=f.elements.m14,fields=wrap.querySelector('fieldset'),submit=f.querySelector('[type=submit]'),orig=submit.textContent;
  const old=<?=wp_json_encode(array_map('sanitize_text_field',array_intersect_key(wp_unslash($_POST),array_flip(['m14','m14_amount','m14_at','m14_why']))),JSON_HEX_TAG|JSON_HEX_AMP)?>;
  for(const [k,v] of Object.entries(old))if(k==='m14')check.checked=true;else f.elements[k].value=v;
+ if(<?=isset($_GET['missed'])?'true':'false'?>){check.checked=true;const row=check.closest('label');row.style.display='none';row.insertAdjacentHTML('afterend','<b>Details of the missed wash</b>')}
  function toggle(){fields.hidden=fields.disabled=!check.checked;fields.style.display=check.checked?'grid':'none';fields.style.gap='10px';submit.textContent=check.checked?'Save missed wash':orig;for(const el of f.querySelectorAll('[name=payment_method][value=WALLET]')){if(check.checked){if(!el.disabled)el.dataset.m14off=1;el.checked=false};if(check.checked)el.disabled=true;else if(el.dataset.m14off)el.disabled=false}}
  check.onchange=toggle;toggle();
  })()</script><?php
@@ -104,7 +105,7 @@ add_action('init',function(){
  }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$key));}
  if(!$ok)wp_die('Could not change the date. Check for another wash on the same day.');
  $sent=m14_notify($id,$a,'corrected');
- c1904_redirect_with(c1904_staff_link('log'),'Service date corrected. '.($sent?'Alerts submitted.':'Email failed. Notify management.'),!$sent);exit;
+ c1904_redirect_with(c1904_staff_link('log',['missed'=>1]),'Service date corrected. '.($sent?'Alerts submitted.':'Email failed. Notify management.'),!$sent);exit;
 },6);
 add_action('wp_footer',function(){
  if(!m14_allowed()||($_GET['tab']??c1904_home_screen())!=='log'||isset($_GET['edit']))return;

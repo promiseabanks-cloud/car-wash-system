@@ -1,0 +1,27 @@
+/* Offline wash log: the strip above the screen and the list of washes waiting on this device. */
+.ow{margin:0 0 16px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);overflow:hidden}
+.ow__head{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.ow__dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--sun)}
+.ow.is-on .ow__dot{background:var(--mint)}
+.ow.is-fix .ow__dot{background:var(--coral)}
+.ow.is-busy .ow__dot{animation:ow-dot 1.6s var(--ease-lux,ease) infinite alternate}
+@keyframes ow-dot{to{opacity:.25}}
+.ow__text{flex:1;min-width:0}
+.ow__text b{display:block;font-weight:700;font-size:15px;line-height:1.35}
+.ow__text small{display:block;color:var(--muted);font-size:13.5px;line-height:1.45;margin-top:2px}
+.ow__more{flex:none;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:600 13.5px/1 inherit;font-family:inherit;padding:0 16px;min-height:44px;cursor:pointer}
+.ow__more:focus-visible,.ow__row button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ow__list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.ow__row{padding:12px 16px}
+.ow__row+.ow__row{border-top:1px solid var(--line)}
+.ow__line{display:flex;gap:12px;justify-content:space-between;align-items:baseline}
+.ow__line b{font-weight:700;font-size:14.5px;overflow-wrap:anywhere}
+.ow__line span{flex:none;font-variant-numeric:tabular-nums;font-weight:600;font-size:14.5px}
+.ow__row small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.ow__row p{margin:8px 0 0;font-size:14px;line-height:1.45}
+.ow__acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* The saved copy: hide what would be out of date. */
+.ow-copy .ui-hello,.ow-copy .ov-side,.ow-copy .ui-lookup{display:none}
+@media (prefers-reduced-motion:reduce){.ow.is-busy .ow__dot{animation:none}}
+.ow--login{background:none;border-color:rgba(255,255,255,.16);color:inherit}
+.ow--login .ow__text small{color:inherit;opacity:.7}

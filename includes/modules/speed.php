@@ -14,6 +14,12 @@ add_action('wp_enqueue_scripts',function(){
         wp_dequeue_style('c1904-co');
         wp_dequeue_script('c1904-co');
     }
+    // People who only work on the car wash side never see an online order or a rider.
+    if(c1904_is_staff_site() && is_user_logged_in() && !c1904_in_unit('cafe') && !c1904_is_overseer() && !str_starts_with($tab,'cafe')){
+        wp_dequeue_style('c1904-gk');
+        wp_dequeue_style('c1904-co');
+        wp_dequeue_script('c1904-co');
+    }
 },999);
 add_filter('template_include',function($file){
     if(!defined('C1904_DIR') || $file!==C1904_DIR.'templates/cafe-display.php' || !fast1904_list_mode())return $file;

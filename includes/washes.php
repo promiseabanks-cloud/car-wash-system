@@ -9,7 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @return int|WP_Error wash id
  */
-function c1904_record_wash( array $in, $actor ) {
+/** $at: when the car was washed (site time), for a wash logged without internet and sent later. Empty = now. */
+function c1904_record_wash( array $in, $actor, $at = '' ) {
 	global $wpdb;
 	$methods = c1904_payment_methods();
 	$times   = c1904_times_of_day();
@@ -51,7 +52,7 @@ function c1904_record_wash( array $in, $actor ) {
 	if ( $d['customer_id'] && ! get_userdata( $d['customer_id'] ) ) {
 		$d['customer_id'] = 0;
 	}
-	$dup = c1904_duplicate_wash_error( $d['plate'] );
+	$dup = c1904_duplicate_wash_error( $d['plate'], substr( $at, 0, 10 ) );
 	if ( $dup ) {
 		return $dup;
 	}
@@ -72,7 +73,7 @@ function c1904_record_wash( array $in, $actor ) {
 	$d['wash_name']    = c1904_items_label( $items );
 	$d['amount']       = $total;
 	$d['recorded_by'] = (int) $actor;
-	$d['created_at']  = c1904_now();
+	$d['created_at']  = $at ? $at : c1904_now();
 	$d['remark']      = sanitize_textarea_field( $in['remark'] ?? '' ); // Clerk's note on the wash (0.11.0).
 
 	// Washer: who physically washed the car. Required once washers are on the list (0.10.0).

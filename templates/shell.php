@@ -40,14 +40,7 @@ $body = ob_get_clean();
 <div class="ui-app">
 	<?php if ( ! $bare ) : ?>
 		<?php
-		if ( $staff ) {
-			$today_ok = array_filter( c1904_washes_between( c1904_today(), c1904_today() ), fn( $w ) => 'OK' === $w->status );
-			$facts    = array(
-				array( count( $today_ok ), 'washes today' ),
-				array( c1904_naira( array_sum( array_map( fn( $w ) => (int) $w->amount, $today_ok ) ) ), 'taken today' ),
-			);
-			$line     = 'Premium Car <em>Care.</em>';
-		} else {
+		if ( ! $staff ) {
 			if ( 'cafe' === $side && ! is_user_logged_in() ) {
 				$facts = array(
 					array( 'Open daily', c1904_cafe_hours() ),
@@ -71,16 +64,17 @@ $body = ob_get_clean();
 			}
 		}
 		?>
-		<?php if ( ! $staff && 'cafe' === $side && function_exists( 'c1904_cafe_hero' ) ) : ?>
+		<?php if ( $staff ) : // The staff sidebar carries the date, the time and the day line (overview.php). ?>
+		<?php elseif ( 'cafe' === $side && function_exists( 'c1904_cafe_hero' ) ) : ?>
 			<?php c1904_cafe_hero( $s, $facts ); // Desktop: the warm cafe banner replaces the car wash scene (app-sides.php). ?>
 		<?php else : ?>
-		<aside class="ui-scene <?php echo $staff ? '' : 'ui-scene--app'; ?>" aria-hidden="true">
+		<aside class="ui-scene ui-scene--app" aria-hidden="true">
 			<i class="ui-scene__glow ui-scene__glow--a"></i><i class="ui-scene__glow ui-scene__glow--b"></i>
 			<div class="ui-scene__grid"></div>
 			<div class="ui-scene__drops"><?php echo str_repeat( '<i></i>', 7 ); // phpcs:ignore ?></div>
 			<div class="ui-scene__bubbles" data-scene-bubbles></div>
 			<div class="ui-scene__inner">
-				<p class="ui-scene__kicker"><?php echo esc_html( ( $staff ? '1904 Car Wash' : c1904_side_name( $side ) ) . ' · Ifako-Ijaiye' ); ?></p>
+				<p class="ui-scene__kicker"><?php echo esc_html( c1904_side_name( $side ) . ' · Ifako-Ijaiye' ); ?></p>
 				<div class="ui-scene__mid">
 					<b class="ui-scene__clock" data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b>
 					<p class="ui-scene__date"><?php echo esc_html( current_time( 'l j F' ) ); ?></p>
@@ -122,6 +116,8 @@ $body = ob_get_clean();
 			<?php endif; ?>
 			<?php if ( ! $staff ) : ?>
 				<a class="ui-tabbar__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'globe' ); // phpcs:ignore ?><span>Main website</span></a>
+			<?php else : ?>
+				<?php c1904_side_day(); ?>
 			<?php endif; ?>
 		</nav>
 		<header class="ui-top">

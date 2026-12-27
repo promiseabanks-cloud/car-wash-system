@@ -53,7 +53,7 @@
     });
   }
   function uiAlert(text, title) { return uiDialog({ title: title || 'Just a moment', text: text, ok: 'OK', cancel: false, tone: 'warn' }); }
-  window.C1904UI = { dialog: uiDialog, alert: uiAlert };
+  window.C1904UI = { dialog: uiDialog, alert: uiAlert, working: working };
 
   /* Fill {field} placeholders in a confirm message from the form: option text, ticked choice, or a naira amount. */
   function fillFromForm(f, s) {
