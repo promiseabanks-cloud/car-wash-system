@@ -26,10 +26,10 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - modules/kitchen.php: batch number guard (First..Eighth; a number already recorded for that pastry/day is refused).
 - modules/kitchen-presend.php (new): counter "Send to kitchen" button; ticket option kq19_pre_<uuid>, sent tracker kq19sent_<order_key>; kitchen.php subtracts already-sent quantities when the paid order arrives (same order_key), so nothing is cooked twice. Live kitchen.php md5 48e49e1b, presend 7f5a459b. Backup 1904-backups/takeout-freeze-20261217/kitchen-before-presend.php.
 
-## 2026-12-27 Offline wash log and speed pass (not live until Promise says deploy)
+## 2026-12-27 Offline wash log and speed pass (LIVE 22:19 Lagos)
 - New `includes/modules/offline-wash.php` (ow19_), `assets/offline-wash.js`, `assets/offline-wash.css`. The log form saves through `?ow19=save`; with no answer from the server the wash waits in IndexedDB `1904Wash` and is sent later, once, with its real time (max 7 days). Wallet payments, edits and missed washes still need the internet.
 - `includes/modules/install.php` (service worker): serves the saved blank log form (Cache Storage `wash19`) when a page cannot load, or after 9 s of waiting on the log; navigation preload on.
 - `c1904_record_wash()`, `t14_wash()`, `c1904_wash_logged_today()` and `c1904_duplicate_wash_error()` take an optional time/day. Without it they behave as before.
 - Speed: the two app fonts are served from `assets/fonts/` instead of Google; Reports shows the newest 40 washes with "Show all"; car wash only staff no longer load the cafe order and rider files.
 - No table or setting changes. Data: transients `ow19_<md5>` (30 days).
-- Undo: copy the old files back and delete the three new ones. Washes still waiting on a device then stay there until the feature returns, so check for waiting washes first.
+- Backup: `/home/s1904/1904-backups/offline-wash-20261227/`. Undo: delete the module, copy the old files back, then delete the two new assets and `assets/fonts/`. Washes still waiting on a device then stay there until the feature returns, so check for waiting washes first.
