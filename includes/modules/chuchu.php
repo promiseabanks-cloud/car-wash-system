@@ -27,12 +27,12 @@ function chu_key() {
 }
 
 function chu_model() {
-	$m = (string) get_site_option( 'chu_model', 'gemini-2.5-flash' );
-	return preg_match( '/^[a-z0-9.\-]{3,60}$/', $m ) ? $m : 'gemini-2.5-flash';
+	$m = (string) get_site_option( 'chu_model', 'gemini-3.5-flash-lite' );
+	return preg_match( '/^[a-z0-9.\-]{3,60}$/', $m ) ? $m : 'gemini-3.5-flash-lite';
 }
 
 function chu_tts_model() {
-	return 'gemini-2.5-flash-preview-tts';
+	return 'gemini-3.1-flash-tts-preview';
 }
 
 function chu_link() {
@@ -466,6 +466,7 @@ function chu_gemini( $model, array $body, $timeout = 30 ) {
 function chu_system_prompt( array $s, $first ) {
 	$today = wp_date( 'l j F Y, g:i a' );
 	$p     = "You are Chuchu, the friendly, sharp assistant inside the 1904 Solutions app. 1904 runs a car wash and a cafe in Ifako-Ijaiye, Lagos. You are talking with " . ( $first ? $first : 'a colleague' ) . ". It is $today (Lagos time).\n\n"
+		. "Questions often arrive by voice, so words can be misheard (for example 'washer' as 'Walker' or 'Wash her', your own name as 'Churchill'). Work out what they most likely meant instead of repeating the odd word.\n\n"
 		. "HOW YOU SPEAK: like a thoughtful colleague on a call, never like a report. Warm, natural, plain English. Usually one to three short sentences, lead with the answer, then offer more with something natural like 'Want me to go into the washers?' Do not list every figure. Pick what matters and say why. Never use markdown, bullet points, tables, emoji or the naira symbol. Write words people can say out loud.\n\n"
 		. "MONEY: when you SPEAK an amount, round it and say 'about', like 'about seven thousand four hundred naira' or 'roughly two and a half million naira'. If the person asks for the exact figure, give it exactly (for example '7,365 naira'). Never read long strings of digits.\n\n"
 		. "FACTS: you know nothing about the business except what the tools return. Call the tools for any figure, ranking, comparison or trend, and call more than one if needed (for example this week against last week). Never invent or guess numbers. If the tools cannot answer, say so plainly and say what you can do instead. Answer exactly what was asked: if they ask about the car wash only, talk about the car wash only. If they ask who is doing well, name the washers and compare them. Notice and mention anything unusual or worrying, and give an honest verdict such as profit or loss. Washers are called by their first names; do not worry about pronouncing them perfectly.\n\n"
@@ -488,7 +489,7 @@ function chu_ask_gemini( $question, array $s, $history, $first ) {
 	$contents[] = array( 'role' => 'user', 'parts' => array( array( 'text' => $question ) ) );
 	$body       = array(
 		'systemInstruction' => array( 'parts' => array( array( 'text' => chu_system_prompt( $s, $first ) ) ) ),
-		'generationConfig'  => array( 'temperature' => 0.6, 'maxOutputTokens' => 1500, 'thinkingConfig' => array( 'thinkingBudget' => 512 ) ),
+		'generationConfig'  => array( 'temperature' => 0.6, 'maxOutputTokens' => 1500 ),
 	);
 	if ( $decl ) {
 		$body['tools'] = array( array( 'functionDeclarations' => $decl ) );
@@ -619,7 +620,7 @@ function chu_rest_speak( WP_REST_Request $r ) {
 	if ( false === $pcm || strlen( $pcm ) < 200 ) {
 		return new WP_REST_Response( array( 'error' => 'tts' ), 200 );
 	}
-	return array( 'wav' => base64_encode( chu_wav( $pcm ) ) );
+	return array( 'wav' => base64_encode( 'RIFF' === substr( $pcm, 0, 4 ) ? $pcm : chu_wav( $pcm ) ) );
 }
 
 function chu_rest_voice( WP_REST_Request $r ) {
