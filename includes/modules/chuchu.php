@@ -2,14 +2,17 @@
 /**
  * Chuchu: the voice and text assistant inside the staff app.
  *
- * - A bar at the top of the staff app greets the person and lets them ask by voice or text.
- * - The browser does the listening and speaking (built-in, free). Gemini only writes the answer.
- * - The SERVER decides what each role may know. Gemini is only ever sent totals for the CEO tier
- *   (sales, expenses, profit, flags). Never customer names, plates, phones, or staff pay lines.
- * - Everyone else gets navigation help only, with no business figures at all.
+ * - A bar at the top of the staff app lets people ask by voice or text. The browser listens; Gemini thinks and
+ *   (optionally) speaks with its own voice. If Gemini's voice is not available the browser voice is used.
+ * - Gemini answers by CALLING TOOLS that run here on the server (chu_tool_*). Each person's role decides which tools
+ *   exist for them. A tool a role may not use is never offered to Gemini and never runs, so the limit is enforced by
+ *   the server, not by asking Gemini to keep quiet.
+ * - What leaves the site: business totals, service/item names, and washer first names. Never customer names, phones,
+ *   plates, individual salaries, or staff pay lines.
  *
- * Owns: site options chu_on, chu_key (write-only), chu_model, chu_ceo_title. Route POST /wp-json/c1904/v1/chuchu/ask.
- * Prefix: chu_. If no key is set, or Gemini fails, Chuchu still answers from the same totals with plain wording.
+ * Owns: site options chu_on, chu_key (write-only), chu_model, chu_voice, chu_ceo_title; user meta chu_voice.
+ * Routes: POST /wp-json/c1904/v1/chuchu/ask and /chuchu/speak. Prefix: chu_.
+ * If there is no key, or Gemini fails, Chuchu still answers simple things from the same tools in plain words.
  */
 defined( 'ABSPATH' ) || exit;
 
@@ -28,61 +31,360 @@ function chu_model() {
 	return preg_match( '/^[a-z0-9.\-]{3,60}$/', $m ) ? $m : 'gemini-2.5-flash';
 }
 
+function chu_tts_model() {
+	return 'gemini-2.5-flash-preview-tts';
+}
+
 function chu_link() {
 	return c1904_staff_link( 'more', array( 'view' => 'settings', 'sh' => 'chuchu' ) );
 }
 
-/** Who sees what. 'ceo' = overseers (full totals); 'floor' = navigation help only. */
-function chu_tier() {
-	if ( ! is_user_logged_in() || ! function_exists( 'c1904_is_staff' ) || ! c1904_is_staff() ) {
-		return '';
+/** Gemini's own voices. Female first; the default is a warm one. */
+function chu_voices() {
+	return array(
+		'Sulafat'      => array( 'Sulafat', 'Warm, female' ),
+		'Achernar'     => array( 'Achernar', 'Soft, female' ),
+		'Aoede'        => array( 'Aoede', 'Breezy, female' ),
+		'Vindemiatrix' => array( 'Vindemiatrix', 'Gentle, female' ),
+		'Kore'         => array( 'Kore', 'Firm, female' ),
+		'Leda'         => array( 'Leda', 'Youthful, female' ),
+		'Charon'       => array( 'Charon', 'Informative, male' ),
+		'Orus'         => array( 'Orus', 'Firm, male' ),
+	);
+}
+
+function chu_voice() {
+	$v = (string) get_user_meta( get_current_user_id(), 'chu_voice', true );
+	if ( ! isset( chu_voices()[ $v ] ) ) {
+		$v = (string) get_site_option( 'chu_voice', 'Sulafat' );
 	}
-	return ( function_exists( 'c1904_is_overseer' ) && c1904_is_overseer() ) ? 'ceo' : 'floor';
+	return isset( chu_voices()[ $v ] ) ? $v : 'Sulafat';
+}
+
+/* ---------- Who may know what ---------- */
+
+/**
+ * The areas this person may ask about. Each flag decides which tools exist for them.
+ * money: sales, expenses and profit for the whole business (super admin, CEO, administrator, accountant, CFO).
+ * carwash / cafe: managers get the side(s) they work on, which is what their own screens already show.
+ */
+function chu_scope() {
+	$none = array( 'who' => '', 'money' => false, 'carwash' => false, 'cafe' => false );
+	if ( ! is_user_logged_in() || ! function_exists( 'c1904_is_staff' ) || ! c1904_is_staff() ) {
+		return $none;
+	}
+	$full = ( function_exists( 'c1904_is_overseer' ) && c1904_is_overseer() ) || current_user_can( 'c1904_finance' ) || current_user_can( 'c1904_cfo' );
+	if ( $full ) {
+		return array( 'who' => 'full', 'money' => true, 'carwash' => true, 'cafe' => true );
+	}
+	if ( current_user_can( 'c1904_manage' ) && function_exists( 'c1904_in_unit' ) ) {
+		return array( 'who' => 'manager', 'money' => false, 'carwash' => c1904_in_unit( 'carwash' ), 'cafe' => c1904_in_unit( 'cafe' ) );
+	}
+	return array( 'who' => 'floor', 'money' => false, 'carwash' => false, 'cafe' => false );
+}
+
+function chu_tier() {
+	$s = chu_scope();
+	return $s['who'];
 }
 
 /** Screens Chuchu may open for a person, name => [label, tab, args]. */
-function chu_screens( $tier ) {
+function chu_screens( array $s ) {
 	$all = array(
 		'overview' => array( 'the Overview', 'hub', array() ),
 		'profit'   => array( 'Profit', 'fin_pnl', array() ),
 		'money'    => array( 'Money in', 'fin_today', array() ),
 		'cafe'     => array( 'Cafe dashboard', 'cafe_dash', array() ),
+		'carwash'  => array( 'Car wash dashboard', 'dashboard', array() ),
+		'washers'  => array( 'Washers', 'washers', array() ),
 		'expenses' => array( 'Expenses', 'expenses', array() ),
 		'settings' => array( 'Settings', 'more', array( 'view' => 'settings' ) ),
 	);
-	if ( 'ceo' === $tier ) {
+	$out = array( 'settings' => $all['settings'] );
+	if ( $s['money'] ) {
 		return $all;
 	}
-	return array( 'expenses' => $all['expenses'], 'settings' => $all['settings'] );
+	if ( $s['carwash'] ) {
+		$out['carwash'] = $all['carwash'];
+		$out['washers'] = $all['washers'];
+	}
+	if ( $s['cafe'] ) {
+		$out['cafe'] = $all['cafe'];
+	}
+	return $out;
 }
 
-/* ---------- Totals Gemini may see (CEO tier only) ---------- */
+/* ---------- Tools Gemini may call ---------- */
 
-function chu_facts() {
-	$r   = c1904_fin_ranges();
-	$out = array( 'today_date' => c1904_today(), 'currency' => 'Naira' );
-	foreach ( array( 'today' => 'today', 'week' => 'this_week', 'month' => 'this_month', 'last' => 'last_month' ) as $k => $label ) {
-		$p = c1904_fin_pnl( $r[ $k ][1], $r[ $k ][2] );
-		$m = $p['money'];
-		$out[ $label ] = array(
-			'car_wash_sales'  => (int) $m['carwash']['total'],
-			'car_wash_count'  => (int) $m['carwash']['count'],
-			'cafe_sales'      => (int) $m['cafe']['total'],
-			'cafe_orders'     => (int) $m['cafe']['count'],
-			'washer_pay_40pc' => (int) $p['washer'],
-			'expenses'        => (int) round( $p['expenses'] ),
-			'top_expenses'    => array_map( 'intval', array_slice( $p['exp_by'], 0, 4, true ) ),
-			'net_profit'      => (int) round( $p['net'] ),
-		);
+/** Resolves a period name or two dates to [from, to, label]. */
+function chu_range( $period, $from = '', $to = '' ) {
+	$t = c1904_today();
+	$d = fn( $x ) => gmdate( 'Y-m-d', strtotime( $x ) );
+	if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $from ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $to ) && $from <= $to && ( strtotime( $to ) - strtotime( $from ) ) < 400 * DAY_IN_SECONDS ) {
+		return array( $from, $to, $from . ' to ' . $to );
 	}
-	$out['concerns'] = chu_flags( $out );
+	switch ( $period ) {
+		case 'yesterday':
+			$y = $d( $t . ' -1 day' );
+			return array( $y, $y, 'yesterday' );
+		case 'this_week':
+			return array( gmdate( 'Y-m-d', strtotime( 'monday this week', strtotime( $t ) ) ), $t, 'this week so far' );
+		case 'last_week':
+			$m = gmdate( 'Y-m-d', strtotime( 'monday this week', strtotime( $t ) ) );
+			return array( $d( $m . ' -7 days' ), $d( $m . ' -1 day' ), 'last week' );
+		case 'this_month':
+			return array( gmdate( 'Y-m-01', strtotime( $t ) ), $t, 'this month so far' );
+		case 'last_month':
+			$f = strtotime( 'first day of last month', strtotime( $t ) );
+			return array( gmdate( 'Y-m-01', $f ), gmdate( 'Y-m-t', $f ), 'last month' );
+		case 'last_7_days':
+			return array( $d( $t . ' -6 days' ), $t, 'the last 7 days' );
+		case 'last_30_days':
+			return array( $d( $t . ' -29 days' ), $t, 'the last 30 days' );
+		default:
+			return array( $t, $t, 'today' );
+	}
+}
+
+/** The same length of time just before a range, for "compared with before". */
+function chu_prev_range( $from, $to ) {
+	$days = (int) round( ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS ) + 1;
+	return array( gmdate( 'Y-m-d', strtotime( $from . ' -' . $days . ' days' ) ), gmdate( 'Y-m-d', strtotime( $from . ' -1 day' ) ) );
+}
+
+function chu_top( array $m, $n, $asc = false ) {
+	if ( $asc ) {
+		asort( $m );
+	} else {
+		arsort( $m );
+	}
+	return array_slice( $m, 0, $n, true );
+}
+
+function chu_hours( array $by ) {
+	arsort( $by );
+	$out = array();
+	foreach ( array_slice( $by, 0, 3, true ) as $h => $n ) {
+		$out[] = sprintf( '%02d:00', $h ) . ' (' . $n . ')';
+	}
 	return $out;
+}
+
+function chu_tool_overview( array $a, array $s ) {
+	if ( ! $s['money'] ) {
+		return array( 'error' => 'This person may not see business-wide figures.' );
+	}
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
+	list( $pf, $pt )       = chu_prev_range( $f, $t );
+	$one                   = function ( $x, $y ) {
+		$p = c1904_fin_pnl( $x, $y );
+		$m = $p['money'];
+		return array(
+			'car_wash_sales'      => (int) $m['carwash']['total'],
+			'car_wash_cars'       => (int) $m['carwash']['count'],
+			'cafe_sales'          => (int) $m['cafe']['total'],
+			'cafe_orders'         => (int) $m['cafe']['count'],
+			'total_sales'         => (int) $m['total'],
+			'washer_pay_total'    => (int) $p['washer'],
+			'expenses_total'      => (int) round( $p['expenses'] ),
+			'top_expense_types'   => array_map( 'intval', array_slice( $p['exp_by'], 0, 6, true ) ),
+			'net_profit_or_loss'  => (int) round( $p['net'] ),
+			'paid_by'             => array_map( 'intval', $m['by'] ),
+		);
+	};
+	return array( 'period' => $label, 'from' => $f, 'to' => $t, 'figures' => $one( $f, $t ), 'before_that' => array( 'from' => $pf, 'to' => $pt, 'figures' => $one( $pf, $pt ) ) );
+}
+
+function chu_wash_stats( $f, $t ) {
+	$o = array( 'cars' => 0, 'sales' => 0, 'svc' => array(), 'veh' => array(), 'pay' => array(), 'washer' => array(), 'hour' => array(), 'day' => array(), 'void' => 0 );
+	foreach ( c1904_washes_between( $f, $t ) as $w ) {
+		if ( 'OK' !== $w->status ) {
+			$o['void']++;
+			continue;
+		}
+		$a = (int) $w->amount;
+		$o['cars']++;
+		$o['sales'] += $a;
+		$o['svc'][ $w->wash_name ]            = ( $o['svc'][ $w->wash_name ] ?? 0 ) + 1;
+		$o['veh'][ $w->vehicle_type ?: 'Unknown' ] = ( $o['veh'][ $w->vehicle_type ?: 'Unknown' ] ?? 0 ) + 1;
+		$o['pay'][ $w->payment_method ]       = ( $o['pay'][ $w->payment_method ] ?? 0 ) + $a;
+		$h                                     = (int) substr( (string) $w->created_at, 11, 2 );
+		$o['hour'][ $h ]                       = ( $o['hour'][ $h ] ?? 0 ) + 1;
+		$d                                     = substr( (string) $w->created_at, 0, 10 );
+		$o['day'][ $d ]                        = ( $o['day'][ $d ] ?? 0 ) + $a;
+		$n                                     = $w->washer_id > 0 ? preg_split( '/\s+/', trim( (string) $w->washer_name ) )[0] : 'No washer named';
+		$o['washer'][ $n ]                     = array( ( $o['washer'][ $n ][0] ?? 0 ) + 1, ( $o['washer'][ $n ][1] ?? 0 ) + $a );
+	}
+	return $o;
+}
+
+function chu_tool_carwash( array $a, array $s ) {
+	if ( ! $s['carwash'] ) {
+		return array( 'error' => 'This person may not see car wash figures.' );
+	}
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
+	list( $pf, $pt )       = chu_prev_range( $f, $t );
+	$x                     = chu_wash_stats( $f, $t );
+	$p                     = chu_wash_stats( $pf, $pt );
+	$wash                  = array();
+	foreach ( $x['washer'] as $n => $v ) {
+		$wash[] = array( 'washer' => $n, 'cars' => $v[0], 'sales' => $v[1] );
+	}
+	usort( $wash, fn( $q, $r ) => $r['sales'] <=> $q['sales'] );
+	$days = $x['day'];
+	arsort( $days );
+	return array(
+		'period'            => $label,
+		'from'              => $f,
+		'to'                => $t,
+		'cars_washed'       => $x['cars'],
+		'sales'             => $x['sales'],
+		'average_per_car'   => $x['cars'] ? (int) round( $x['sales'] / $x['cars'] ) : 0,
+		'washers_ranked_by_sales' => $wash,
+		'services_by_count' => chu_top( $x['svc'], 8 ),
+		'vehicle_types'     => $x['veh'],
+		'paid_by'           => $x['pay'],
+		'busiest_hours'     => chu_hours( $x['hour'] ),
+		'best_day'          => $days ? array( key( $days ) => current( $days ) ) : null,
+		'voided_washes'     => $x['void'],
+		'before_that'       => array( 'from' => $pf, 'to' => $pt, 'cars_washed' => $p['cars'], 'sales' => $p['sales'] ),
+	);
+}
+
+function chu_tool_cafe( array $a, array $s ) {
+	if ( ! $s['cafe'] ) {
+		return array( 'error' => 'This person may not see cafe figures.' );
+	}
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
+	list( $pf, $pt )       = chu_prev_range( $f, $t );
+	$cats                  = array();
+	foreach ( c1904_cafe_categories( false ) as $c ) {
+		$cats[ (int) $c->id ] = $c->name;
+	}
+	$menu = array();
+	foreach ( c1904_cafe_items( true ) as $i ) {
+		$menu[ (int) $i->id ] = array( $i->name, $cats[ (int) $i->category_id ] ?? 'Other', (bool) $i->sold_out );
+	}
+	$run = function ( $x, $y ) use ( $menu ) {
+		$o = array( 'orders' => 0, 'sales' => 0, 'items' => array(), 'cat' => array(), 'pay' => array(), 'hour' => array(), 'src' => array(), 'void' => 0 );
+		foreach ( c1904_cafe_orders_between( $x, $y ) as $r ) {
+			if ( 'OK' !== $r->status ) {
+				$o['void']++;
+				continue;
+			}
+			$o['orders']++;
+			$o['sales']                    += (int) $r->amount;
+			$o['pay'][ $r->payment_method ] = ( $o['pay'][ $r->payment_method ] ?? 0 ) + (int) $r->amount;
+			$h                              = (int) substr( (string) $r->created_at, 11, 2 );
+			$o['hour'][ $h ]                = ( $o['hour'][ $h ] ?? 0 ) + 1;
+			$src                            = isset( $r->source ) && '' !== $r->source ? (string) $r->source : 'counter';
+			$o['src'][ $src ]               = ( $o['src'][ $src ] ?? 0 ) + 1;
+			foreach ( c1904_cafe_lines( $r ) as $l ) {
+				if ( empty( $l['id'] ) ) {
+					continue; // Fees, not menu items.
+				}
+				$id = (int) $l['id'];
+				$n  = $l['name'];
+				$c  = $menu[ $id ][1] ?? 'Other';
+				$o['items'][ $n ]  = array( ( $o['items'][ $n ][0] ?? 0 ) + (int) $l['qty'], ( $o['items'][ $n ][1] ?? 0 ) + (int) $l['line'] );
+				$o['cat'][ $c ]    = array( ( $o['cat'][ $c ][0] ?? 0 ) + (int) $l['qty'], ( $o['cat'][ $c ][1] ?? 0 ) + (int) $l['line'] );
+			}
+		}
+		return $o;
+	};
+	$x = $run( $f, $t );
+	$p = $run( $pf, $pt );
+	uasort( $x['items'], fn( $q, $r ) => $r[0] <=> $q[0] );
+	$top  = array();
+	foreach ( array_slice( $x['items'], 0, 8, true ) as $n => $v ) {
+		$top[] = array( 'item' => $n, 'sold' => $v[0], 'sales' => $v[1] );
+	}
+	$slow = array();
+	foreach ( array_slice( array_reverse( $x['items'], true ), 0, 6, true ) as $n => $v ) {
+		$slow[] = array( 'item' => $n, 'sold' => $v[0], 'sales' => $v[1] );
+	}
+	$unsold = array();
+	foreach ( $menu as $m ) {
+		if ( ! isset( $x['items'][ $m[0] ] ) ) {
+			$unsold[] = $m[0];
+		}
+	}
+	$cat = array();
+	foreach ( $x['cat'] as $n => $v ) {
+		$cat[] = array( 'category' => $n, 'units_sold' => $v[0], 'sales' => $v[1] );
+	}
+	usort( $cat, fn( $q, $r ) => $r['sales'] <=> $q['sales'] );
+	$out = array(
+		'period'               => $label,
+		'from'                 => $f,
+		'to'                   => $t,
+		'orders'               => $x['orders'],
+		'sales'                => $x['sales'],
+		'average_order'        => $x['orders'] ? (int) round( $x['sales'] / $x['orders'] ) : 0,
+		'best_sellers'         => $top,
+		'slowest_sellers'      => $slow,
+		'menu_items_not_sold_at_all' => array_slice( $unsold, 0, 12 ),
+		'categories_by_sales'  => $cat,
+		'paid_by'              => $x['pay'],
+		'orders_by_source'     => $x['src'],
+		'busiest_hours'        => chu_hours( $x['hour'] ),
+		'voided_orders'        => $x['void'],
+		'sold_out_right_now'   => array_values( array_map( fn( $m ) => $m[0], array_filter( $menu, fn( $m ) => $m[2] ) ) ),
+		'before_that'          => array( 'from' => $pf, 'to' => $pt, 'orders' => $p['orders'], 'sales' => $p['sales'] ),
+	);
+	return $out; // A cafe manager's own screens show takings and items, so those stay. Profit and expenses are separate tools.
+}
+
+function chu_tool_expenses( array $a, array $s ) {
+	if ( ! $s['money'] ) {
+		return array( 'error' => 'This person may not see expenses.' );
+	}
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'this_month', $a['from'] ?? '', $a['to'] ?? '' );
+	$cat                   = array();
+	$unit                  = array();
+	$n                     = 0;
+	$tot                   = 0;
+	foreach ( c1904_expenses_between_raw( $f, $t ) as $e ) {
+		if ( 'OK' !== $e->status ) {
+			continue;
+		}
+		$n++;
+		$tot                   += (float) $e->amount;
+		$cat[ $e->category ]    = ( $cat[ $e->category ] ?? 0 ) + (float) $e->amount;
+		$u                      = $e->unit ?? 'carwash';
+		$unit[ $u ]             = ( $unit[ $u ] ?? 0 ) + (float) $e->amount;
+	}
+	return array( 'period' => $label, 'entries' => $n, 'total' => (int) round( $tot ), 'by_type' => array_map( 'intval', chu_top( $cat, 8 ) ), 'by_business' => array_map( 'intval', $unit ) );
+}
+
+function chu_tool_concerns( array $a, array $s ) {
+	if ( ! $s['money'] ) {
+		return array( 'error' => 'This person may not see concerns.' );
+	}
+	$r  = c1904_fin_ranges();
+	$f  = array();
+	foreach ( array( 'today' => 'today', 'week' => 'this_week', 'month' => 'this_month' ) as $k => $label ) {
+		$p = c1904_fin_pnl( $r[ $k ][1], $r[ $k ][2] );
+		$f[ $label ] = array( 'car_wash_sales' => (int) $p['money']['carwash']['total'], 'cafe_sales' => (int) $p['money']['cafe']['total'], 'expenses' => (int) round( $p['expenses'] ), 'net_profit' => (int) round( $p['net'] ) );
+	}
+	$c = chu_flags( $f );
+	$w = chu_range( 'this_week' );
+	$l = chu_range( 'last_week' );
+	$a1 = chu_wash_stats( $w[0], $w[1] );
+	$a2 = chu_wash_stats( $l[0], $l[1] );
+	if ( $a2['sales'] > 0 && $a1['sales'] < 0.5 * $a2['sales'] && gmdate( 'N' ) >= 4 ) {
+		$c[] = 'Car wash sales this week are less than half of last week.';
+	}
+	return array( 'concerns' => $c ? $c : array( 'None found by the automatic checks.' ), 'checks_run' => 'loss, expenses over 60% of sales, no sales yet, car wash well below last week' );
 }
 
 /** Plain-rule concerns, worked out here so the model does not have to guess. */
 function chu_flags( array $f ) {
 	$c = array();
 	foreach ( array( 'this_week' => 'this week', 'this_month' => 'this month' ) as $k => $l ) {
+		if ( empty( $f[ $k ] ) ) {
+			continue;
+		}
 		$x = $f[ $k ];
 		$s = $x['car_wash_sales'] + $x['cafe_sales'];
 		if ( $x['net_profit'] < 0 ) {
@@ -92,136 +394,250 @@ function chu_flags( array $f ) {
 			$c[] = 'Expenses ' . $l . ' are over 60% of sales.';
 		}
 	}
-	$t = $f['today'];
-	if ( $t['expenses'] > 0 && $t['car_wash_sales'] + $t['cafe_sales'] === 0 ) {
+	$t = $f['today'] ?? array( 'expenses' => 0, 'car_wash_sales' => 0, 'cafe_sales' => 0 );
+	if ( $t['expenses'] > 0 && 0 === $t['car_wash_sales'] + $t['cafe_sales'] ) {
 		$c[] = 'Money went out today but nothing has been sold yet.';
-	}
-	$m = $f['this_month'];
-	if ( $m['car_wash_sales'] + $m['cafe_sales'] === 0 ) {
-		$c[] = 'No sales recorded this month yet.';
 	}
 	return $c;
 }
 
-/** Same totals in plain words, used when there is no key or Gemini is unreachable. */
-function chu_plain( array $f ) {
-	$n  = 'c1904_naira';
-	$t  = $f['today'];
-	$m  = $f['this_month'];
-	$s  = $t['car_wash_sales'] + $t['cafe_sales'];
-	$ms = $m['car_wash_sales'] + $m['cafe_sales'];
-	$o  = 'Today so far: ' . $n( $s ) . ' in sales (car wash ' . $n( $t['car_wash_sales'] ) . ', cafe ' . $n( $t['cafe_sales'] ) . '). This month: ' . $n( $ms ) . ' in sales, ' . $n( $m['expenses'] ) . ' in expenses, ' . ( $m['net_profit'] >= 0 ? 'profit ' : 'loss ' ) . $n( abs( $m['net_profit'] ) ) . '. ';
-	$o .= $f['concerns'] ? 'Worth a look: ' . implode( ' ', $f['concerns'] ) : 'Nothing worrying that I can see.';
-	return wp_strip_all_tags( html_entity_decode( $o ) );
+/** The tools this person may use, as Gemini function declarations. */
+function chu_declarations( array $s ) {
+	$p = array(
+		'type'       => 'object',
+		'properties' => array(
+			'period' => array( 'type' => 'string', 'description' => 'today, yesterday, this_week, last_week, this_month, last_month, last_7_days or last_30_days. Weeks start on Monday.' ),
+			'from'   => array( 'type' => 'string', 'description' => 'Optional start date YYYY-MM-DD, used with to instead of period.' ),
+			'to'     => array( 'type' => 'string', 'description' => 'Optional end date YYYY-MM-DD.' ),
+		),
+	);
+	$d = array();
+	if ( $s['money'] ) {
+		$d[] = array( 'name' => 'get_business_overview', 'description' => 'Whole business for a period: car wash and cafe sales, washer pay total, expenses, net profit or loss, how it was paid, and the same figures for the period just before.', 'parameters' => $p );
+		$d[] = array( 'name' => 'get_expenses', 'description' => 'Money spent in a period, by type and by business.', 'parameters' => $p );
+		$d[] = array( 'name' => 'get_concerns', 'description' => 'Automatic checks for things worth worrying about: losses, high expenses, weak sales.', 'parameters' => array( 'type' => 'object', 'properties' => new stdClass() ) );
+	}
+	if ( $s['carwash'] ) {
+		$d[] = array( 'name' => 'get_carwash', 'description' => 'Car wash for a period: cars and sales, ranking of washers by sales (first names), services, vehicle types, payment methods, busiest hours, best day, voids, and the period before.', 'parameters' => $p );
+	}
+	if ( $s['cafe'] ) {
+		$d[] = array( 'name' => 'get_cafe', 'description' => 'Cafe for a period: orders and sales, best and slowest sellers, categories (pastries vs drinks and so on), menu items that did not sell, busiest hours, order sources such as counter, website or Chowdeck, sold-out items, and the period before.', 'parameters' => $p );
+	}
+	return $d;
 }
 
-/* ---------- Asking Gemini ---------- */
+function chu_run_tool( $name, array $args, array $s ) {
+	switch ( $name ) {
+		case 'get_business_overview':
+			return chu_tool_overview( $args, $s );
+		case 'get_expenses':
+			return chu_tool_expenses( $args, $s );
+		case 'get_concerns':
+			return chu_tool_concerns( $args, $s );
+		case 'get_carwash':
+			return chu_tool_carwash( $args, $s );
+		case 'get_cafe':
+			return chu_tool_cafe( $args, $s );
+	}
+	return array( 'error' => 'No such tool.' );
+}
 
-function chu_ask_gemini( $question, array $ctx, $history ) {
-	$key = chu_key();
-	if ( '' === $key ) {
-		return null;
-	}
-	$system = "You are Chuchu, the assistant inside the 1904 Solutions app (a car wash and a cafe in Lagos). "
-		. "Speak warmly and briefly, in plain words, as if talking out loud: two to five short sentences, no markdown, no lists, no emoji. "
-		. "Amounts are in Naira; say them like 'about 85 thousand naira'. Use ONLY the facts given below. If asked something the facts do not cover, say you do not have that yet. "
-		. "Never invent figures. Give honest verdicts: say plainly whether the business is making a profit or a loss and why. "
-		. "If the person wants to open a screen, set go to one of the allowed screen names, otherwise leave go empty. "
-		. 'Reply as JSON: {"say": "...", "go": ""}.';
-	$body = array(
-		'systemInstruction' => array( 'parts' => array( array( 'text' => $system ) ) ),
-		'contents'          => array(),
-		'generationConfig'  => array( 'temperature' => 0.4, 'maxOutputTokens' => 400, 'responseMimeType' => 'application/json' ),
-	);
-	foreach ( array_slice( (array) $history, -4 ) as $h ) {
-		if ( is_array( $h ) && in_array( $h['r'] ?? '', array( 'u', 'c' ), true ) ) {
-			$body['contents'][] = array( 'role' => 'u' === $h['r'] ? 'user' : 'model', 'parts' => array( array( 'text' => mb_substr( sanitize_text_field( (string) ( $h['t'] ?? '' ) ), 0, 400 ) ) ) );
-		}
-	}
-	$body['contents'][] = array(
-		'role'  => 'user',
-		'parts' => array( array( 'text' => "FACTS:\n" . wp_json_encode( $ctx ) . "\n\nQUESTION: " . $question ) ),
-	);
+/* ---------- Gemini ---------- */
+
+function chu_gemini( $model, array $body, $timeout = 30 ) {
 	$res = wp_remote_post(
-		'https://generativelanguage.googleapis.com/v1beta/models/' . chu_model() . ':generateContent',
+		'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent',
 		array(
-			'timeout' => 20,
-			'headers' => array( 'Content-Type' => 'application/json', 'x-goog-api-key' => $key ),
+			'timeout' => $timeout,
+			'headers' => array( 'Content-Type' => 'application/json', 'x-goog-api-key' => chu_key() ),
 			'body'    => wp_json_encode( $body ),
 		)
 	);
-	if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+	if ( is_wp_error( $res ) ) {
+		return array( 'error' => $res->get_error_message() );
+	}
+	$j = json_decode( wp_remote_retrieve_body( $res ), true );
+	if ( 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+		return array( 'error' => (string) ( $j['error']['message'] ?? 'Gemini answered with an error.' ), 'code' => (int) wp_remote_retrieve_response_code( $res ), 'status' => (string) ( $j['error']['status'] ?? '' ) );
+	}
+	return is_array( $j ) ? $j : array( 'error' => 'Unreadable answer from Gemini.' );
+}
+
+function chu_system_prompt( array $s, $first ) {
+	$today = wp_date( 'l j F Y, g:i a' );
+	$p     = "You are Chuchu, the friendly, sharp assistant inside the 1904 Solutions app. 1904 runs a car wash and a cafe in Ifako-Ijaiye, Lagos. You are talking with " . ( $first ? $first : 'a colleague' ) . ". It is $today (Lagos time).\n\n"
+		. "HOW YOU SPEAK: like a thoughtful colleague on a call, never like a report. Warm, natural, plain English. Usually one to three short sentences, lead with the answer, then offer more with something natural like 'Want me to go into the washers?' Do not list every figure. Pick what matters and say why. Never use markdown, bullet points, tables, emoji or the naira symbol. Write words people can say out loud.\n\n"
+		. "MONEY: when you SPEAK an amount, round it and say 'about', like 'about seven thousand four hundred naira' or 'roughly two and a half million naira'. If the person asks for the exact figure, give it exactly (for example '7,365 naira'). Never read long strings of digits.\n\n"
+		. "FACTS: you know nothing about the business except what the tools return. Call the tools for any figure, ranking, comparison or trend, and call more than one if needed (for example this week against last week). Never invent or guess numbers. If the tools cannot answer, say so plainly and say what you can do instead. Answer exactly what was asked: if they ask about the car wash only, talk about the car wash only. If they ask who is doing well, name the washers and compare them. Notice and mention anything unusual or worrying, and give an honest verdict such as profit or loss. Washers are called by their first names; do not worry about pronouncing them perfectly.\n\n"
+		. "ACCESS: you can only use the tools you were given. If asked about something outside them, say that is not something they have access to here, in a kind way, and do not hint at the figures.\n\n"
+		. "If the person wants to open a screen, end your reply with [[go:NAME]] using one of: " . implode( ', ', array_keys( chu_screens( $s ) ) ) . '.';
+	return $p;
+}
+
+function chu_ask_gemini( $question, array $s, $history, $first ) {
+	if ( '' === chu_key() ) {
 		return null;
 	}
-	$j   = json_decode( wp_remote_retrieve_body( $res ), true );
-	$txt = $j['candidates'][0]['content']['parts'][0]['text'] ?? '';
-	$o   = json_decode( $txt, true );
-	if ( ! is_array( $o ) || empty( $o['say'] ) ) {
-		return $txt ? array( 'say' => (string) $txt, 'go' => '' ) : null;
+	$decl     = chu_declarations( $s );
+	$contents = array();
+	foreach ( array_slice( (array) $history, -6 ) as $h ) {
+		if ( is_array( $h ) && in_array( $h['r'] ?? '', array( 'u', 'c' ), true ) ) {
+			$contents[] = array( 'role' => 'u' === $h['r'] ? 'user' : 'model', 'parts' => array( array( 'text' => mb_substr( sanitize_text_field( (string) ( $h['t'] ?? '' ) ), 0, 500 ) ) ) );
+		}
 	}
-	return array( 'say' => (string) $o['say'], 'go' => (string) ( $o['go'] ?? '' ) );
+	$contents[] = array( 'role' => 'user', 'parts' => array( array( 'text' => $question ) ) );
+	$body       = array(
+		'systemInstruction' => array( 'parts' => array( array( 'text' => chu_system_prompt( $s, $first ) ) ) ),
+		'generationConfig'  => array( 'temperature' => 0.6, 'maxOutputTokens' => 1500, 'thinkingConfig' => array( 'thinkingBudget' => 512 ) ),
+	);
+	if ( $decl ) {
+		$body['tools'] = array( array( 'functionDeclarations' => $decl ) );
+	}
+	for ( $i = 0; $i < 5; $i++ ) {
+		$body['contents'] = $contents;
+		$j                = chu_gemini( chu_model(), $body );
+		if ( isset( $j['error'] ) ) {
+			return array( 'error' => $j );
+		}
+		$parts = $j['candidates'][0]['content']['parts'] ?? array();
+		$calls = array_values( array_filter( $parts, fn( $x ) => isset( $x['functionCall'] ) ) );
+		if ( ! $calls ) {
+			$txt = '';
+			foreach ( $parts as $x ) {
+				if ( isset( $x['text'] ) && empty( $x['thought'] ) ) {
+					$txt .= $x['text'];
+				}
+			}
+			return array( 'text' => trim( $txt ) );
+		}
+		$contents[] = array( 'role' => 'model', 'parts' => $parts );
+		$resp       = array();
+		foreach ( $calls as $c ) {
+			$fc     = $c['functionCall'];
+			$name   = (string) ( $fc['name'] ?? '' );
+			$allowed = array_column( $decl, 'name' );
+			$out    = in_array( $name, $allowed, true ) ? chu_run_tool( $name, (array) ( $fc['args'] ?? array() ), $s ) : array( 'error' => 'That tool is not available to this person.' );
+			$resp[] = array( 'functionResponse' => array( 'name' => $name, 'response' => array( 'result' => $out ) ) );
+		}
+		$contents[] = array( 'role' => 'user', 'parts' => $resp );
+	}
+	return array( 'text' => 'That needed more digging than I could do in one go. Could you ask it a bit more simply?' );
 }
+
+/** Simple answer without Gemini, so Chuchu is never silent. */
+function chu_plain( array $s, $q ) {
+	$say = fn( $n ) => 'about ' . number_format( (int) round( $n, -2 ) ) . ' naira';
+	if ( $s['money'] ) {
+		$o = chu_tool_overview( array( 'period' => 'today' ), $s );
+		$m = chu_tool_overview( array( 'period' => 'this_month' ), $s );
+		$f = $o['figures'];
+		$g = $m['figures'];
+		return 'I am running without my thinking brain at the moment, so here is the quick version. Today we have sold ' . $say( $f['total_sales'] ) . '. This month is ' . $say( $g['total_sales'] ) . ' in sales, and ' . ( $g['net_profit_or_loss'] >= 0 ? 'a profit of ' : 'a loss of ' ) . $say( abs( $g['net_profit_or_loss'] ) ) . '.';
+	}
+	return 'I cannot think properly right now, but you can use the menu to find what you need.';
+}
+
+function chu_wav( $pcm ) {
+	$len = strlen( $pcm );
+	return 'RIFF' . pack( 'V', 36 + $len ) . 'WAVEfmt ' . pack( 'VvvVVvv', 16, 1, 1, 24000, 48000, 2, 16 ) . 'data' . pack( 'V', $len ) . $pcm;
+}
+
+/* ---------- Routes ---------- */
 
 add_action(
 	'rest_api_init',
 	function () {
-		register_rest_route(
-			'c1904/v1',
-			'/chuchu/ask',
-			array(
-				'methods'             => 'POST',
-				'permission_callback' => fn() => chu_on() && '' !== chu_tier(),
-				'callback'            => 'chu_rest_ask',
-			)
-		);
+		$perm = fn() => chu_on() && '' !== chu_tier();
+		register_rest_route( 'c1904/v1', '/chuchu/ask', array( 'methods' => 'POST', 'permission_callback' => $perm, 'callback' => 'chu_rest_ask' ) );
+		register_rest_route( 'c1904/v1', '/chuchu/speak', array( 'methods' => 'POST', 'permission_callback' => $perm, 'callback' => 'chu_rest_speak' ) );
+		register_rest_route( 'c1904/v1', '/chuchu/voice', array( 'methods' => 'POST', 'permission_callback' => $perm, 'callback' => 'chu_rest_voice' ) );
 	}
 );
 
+function chu_first_name() {
+	$u     = wp_get_current_user();
+	$first = function_exists( 'cx1904_given_name' ) ? cx1904_given_name( $u->display_name ) : '';
+	return $first ? $first : $u->display_name;
+}
+
 function chu_rest_ask( WP_REST_Request $r ) {
-	$tier = chu_tier();
-	$q    = mb_substr( trim( sanitize_text_field( (string) $r['q'] ) ), 0, 300 );
+	$s = chu_scope();
+	$q = mb_substr( trim( sanitize_text_field( (string) $r['q'] ) ), 0, 400 );
 	if ( '' === $q ) {
-		return array( 'say' => 'I did not catch that. Try again?', 'go' => '' );
+		return array( 'say' => 'Sorry, I did not catch that. Say it again?', 'go' => '' );
 	}
 	$uid = get_current_user_id();
 	$n   = (int) get_transient( 'chu_rate_' . $uid );
-	if ( $n >= 30 ) {
-		return array( 'say' => 'I am a bit busy right now. Give me a minute and ask again.', 'go' => '' );
+	if ( $n >= 40 ) {
+		return array( 'say' => 'I need a short breather. Ask me again in a few minutes.', 'go' => '' );
 	}
 	set_transient( 'chu_rate_' . $uid, $n + 1, 5 * MINUTE_IN_SECONDS );
-
-	$screens = chu_screens( $tier );
-	$ctx     = array( 'allowed_screens' => array_map( fn( $s ) => $s[0], $screens ) );
-	if ( 'ceo' === $tier ) {
-		$facts = chu_facts();
-		$ctx  += $facts;
+	$a    = chu_ask_gemini( $q, $s, $r['h'], chu_first_name() );
+	$note = '';
+	if ( ! $a || isset( $a['error'] ) ) {
+		$note = $a['error']['status'] ?? ( '' === chu_key() ? 'NO_KEY' : 'ERROR' );
+		$say  = chu_plain( $s, $q );
 	} else {
-		$ctx['note'] = 'This person is floor staff. You have NO business figures for them. If they ask about money, sales or profit, say that is for the CEO and managers.';
-	}
-	$a = chu_ask_gemini( $q, $ctx, $r['h'] );
-	if ( ! $a ) {
-		$a = array( 'say' => 'ceo' === $tier ? chu_plain( $facts ) : 'I cannot think right now, but you can use the menu to find what you need.', 'go' => '' );
+		$say = $a['text'];
 	}
 	$go = '';
-	if ( $a['go'] ) {
-		foreach ( $screens as $k => $s ) {
-			if ( 0 === strcasecmp( $a['go'], $k ) || 0 === strcasecmp( $a['go'], $s[0] ) ) {
-				$go = c1904_staff_link( $s[1], $s[2] );
-			}
+	if ( preg_match( '/\[\[go:([a-z]+)\]\]/i', $say, $m ) ) {
+		$say    = trim( str_replace( $m[0], '', $say ) );
+		$screens = chu_screens( $s );
+		if ( isset( $screens[ strtolower( $m[1] ) ] ) ) {
+			$sc = $screens[ strtolower( $m[1] ) ];
+			$go = c1904_staff_link( $sc[1], $sc[2] );
 		}
 	}
-	return array( 'say' => wp_strip_all_tags( $a['say'] ), 'go' => $go );
+	$say = trim( preg_replace( '/[*_#`]+/', '', wp_strip_all_tags( $say ) ) );
+	return array( 'say' => $say, 'go' => $go, 'note' => $note );
+}
+
+/** Turns text into speech with Gemini's own voice. Returns a WAV as base64, or an error so the browser voice can step in. */
+function chu_rest_speak( WP_REST_Request $r ) {
+	$text = mb_substr( trim( sanitize_text_field( (string) $r['text'] ) ), 0, 700 );
+	if ( '' === $text || '' === chu_key() ) {
+		return new WP_REST_Response( array( 'error' => 'nospeech' ), 200 );
+	}
+	$voice = chu_voice();
+	$j     = chu_gemini(
+		chu_tts_model(),
+		array(
+			'contents'         => array( array( 'parts' => array( array( 'text' => 'Say this in a warm, natural British English accent, like a friendly colleague talking, relaxed and unhurried, with natural rises and pauses: ' . $text ) ) ) ),
+			'generationConfig' => array(
+				'responseModalities' => array( 'AUDIO' ),
+				'speechConfig'       => array( 'voiceConfig' => array( 'prebuiltVoiceConfig' => array( 'voiceName' => $voice ) ) ),
+			),
+		),
+		40
+	);
+	$b64 = $j['candidates'][0]['content']['parts'][0]['inlineData']['data'] ?? '';
+	if ( isset( $j['error'] ) || '' === $b64 ) {
+		return new WP_REST_Response( array( 'error' => 'tts', 'detail' => $j['error'] ?? '' ), 200 );
+	}
+	$pcm = base64_decode( $b64, true );
+	if ( false === $pcm || strlen( $pcm ) < 200 ) {
+		return new WP_REST_Response( array( 'error' => 'tts' ), 200 );
+	}
+	return array( 'wav' => base64_encode( chu_wav( $pcm ) ) );
+}
+
+function chu_rest_voice( WP_REST_Request $r ) {
+	$v = sanitize_text_field( (string) $r['voice'] );
+	if ( isset( chu_voices()[ $v ] ) ) {
+		update_user_meta( get_current_user_id(), 'chu_voice', $v );
+	}
+	return array( 'voice' => chu_voice() );
 }
 
 /* ---------- The bar on every staff page ---------- */
 
 function chu_greeting() {
-	$u     = wp_get_current_user();
-	$first = function_exists( 'cx1904_given_name' ) ? cx1904_given_name( $u->display_name ) : '';
-	$first = $first ? $first : $u->display_name;
-	$title = ( current_user_can( 'c1904_ceo' ) ) ? trim( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) : '';
-	$who   = trim( $title . ' ' . $first );
-	return 'Hi ' . $who . ', I am Chuchu. How can I help you today?' . ( 'ceo' === chu_tier() ? ' Ask me about the cafe, the car wash, or whether we are making profit.' : '' );
+	$title = current_user_can( 'c1904_ceo' ) ? trim( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) : '';
+	$who   = trim( $title . ' ' . chu_first_name() );
+	$s     = chu_scope();
+	$tail  = $s['money'] ? ' Ask me how the businesses are doing.' : ( ( $s['carwash'] || $s['cafe'] ) ? ' Ask me how your side is doing.' : '' );
+	return 'Hi ' . $who . ', I am Chuchu. How can I help you today?' . $tail;
 }
 
 add_action(
@@ -230,12 +646,20 @@ add_action(
 		if ( ! chu_on() || '' === chu_tier() || ! function_exists( 'c1904_is_staff_site' ) || ! c1904_is_staff_site() || is_admin() ) {
 			return;
 		}
-		$ver = fn( $f ) => C1904_URL . 'assets/' . $f . '?ver=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/' . $f ); // phpcs:ignore
+		$ver    = fn( $f ) => C1904_URL . 'assets/' . $f . '?ver=' . C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/' . $f ); // phpcs:ignore
+		$voices = array();
+		foreach ( chu_voices() as $k => $v ) {
+			$voices[] = array( $k, $v[1] );
+		}
 		$cfg = array(
-			'url'      => esc_url_raw( rest_url( 'c1904/v1/chuchu/ask' ) ),
+			'ask'      => esc_url_raw( rest_url( 'c1904/v1/chuchu/ask' ) ),
+			'speak'    => esc_url_raw( rest_url( 'c1904/v1/chuchu/speak' ) ),
+			'voiceUrl' => esc_url_raw( rest_url( 'c1904/v1/chuchu/voice' ) ),
 			'nonce'    => wp_create_nonce( 'wp_rest' ),
 			'greeting' => chu_greeting(),
 			'tier'     => chu_tier(),
+			'voice'    => chu_voice(),
+			'voices'   => $voices,
 		);
 		echo '<link rel="stylesheet" href="' . esc_url( $ver( 'chuchu.css' ) ) . '">'; // phpcs:ignore
 		echo '<script>window.C1904CHU=' . wp_json_encode( $cfg ) . ';</script>';
@@ -246,26 +670,55 @@ add_action(
 
 /* ---------- Settings screen (super admin) ---------- */
 
+/** Keys from Google are letters, digits, dashes, underscores and sometimes dots. Anything sensible is accepted. */
+function chu_key_ok( $k ) {
+	return (bool) preg_match( '/^[A-Za-z0-9._\-]{20,300}$/', $k );
+}
+
 add_action(
 	'init',
 	function () {
-		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || empty( $_POST['chu_save'] ) || ! current_user_can( 'manage_network_options' ) ) { // phpcs:ignore
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || empty( $_POST['chu_act'] ) || ! current_user_can( 'manage_network_options' ) ) { // phpcs:ignore
 			return;
 		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_chu'] ?? '' ) ), 'chu_save' ) ) {
 			c1904_redirect_with( chu_link(), 'That page expired. Try again.', true );
 		}
-		update_site_option( 'chu_on', ! empty( $_POST['chu_on'] ) ? 1 : 0 );
-		$k = trim( sanitize_text_field( wp_unslash( $_POST['chu_key'] ?? '' ) ) );
-		if ( '' !== $k && preg_match( '/^[A-Za-z0-9_\-]{20,80}$/', $k ) ) {
-			update_site_option( 'chu_key', $k );
+		$act = sanitize_key( $_POST['chu_act'] );
+		if ( 'save' === $act ) {
+			update_site_option( 'chu_on', ! empty( $_POST['chu_on'] ) ? 1 : 0 );
+			$t = trim( sanitize_text_field( wp_unslash( $_POST['chu_title'] ?? '' ) ) );
+			update_site_option( 'chu_ceo_title', mb_substr( $t, 0, 12 ) );
+			$v = sanitize_text_field( wp_unslash( $_POST['chu_voice'] ?? '' ) );
+			if ( isset( chu_voices()[ $v ] ) ) {
+				update_site_option( 'chu_voice', $v );
+			}
+			$k = trim( (string) wp_unslash( $_POST['chu_key'] ?? '' ) ); // phpcs:ignore
+			if ( '' !== $k ) {
+				if ( ! chu_key_ok( $k ) ) {
+					c1904_redirect_with( chu_link(), 'That does not look like a Gemini key (letters, numbers, dashes, underscores or dots, at least 20 characters). Nothing was changed.', true );
+				}
+				update_site_option( 'chu_key', $k );
+				c1904_redirect_with( chu_link(), 'Saved, key included. Press Test connection to check it.' );
+			}
+			c1904_redirect_with( chu_link(), 'Saved.' );
 		}
-		if ( ! empty( $_POST['chu_clear'] ) ) {
+		if ( 'remove' === $act ) {
 			delete_site_option( 'chu_key' );
+			c1904_redirect_with( chu_link(), 'The key was removed.' );
 		}
-		$t = trim( sanitize_text_field( wp_unslash( $_POST['chu_title'] ?? '' ) ) );
-		update_site_option( 'chu_ceo_title', mb_substr( $t, 0, 12 ) );
-		c1904_redirect_with( chu_link(), 'Chuchu settings saved.' );
+		if ( 'test' === $act ) {
+			if ( '' === chu_key() ) {
+				c1904_redirect_with( chu_link(), 'No key is saved yet.', true );
+			}
+			$j = chu_gemini( chu_model(), array( 'contents' => array( array( 'role' => 'user', 'parts' => array( array( 'text' => 'Reply with the single word OK.' ) ) ) ), 'generationConfig' => array( 'maxOutputTokens' => 50 ) ), 20 );
+			if ( isset( $j['error'] ) ) {
+				c1904_redirect_with( chu_link(), 'Gemini said no: ' . mb_substr( (string) $j['error'], 0, 160 ), true );
+			}
+			$v = chu_gemini( chu_tts_model(), array( 'contents' => array( array( 'parts' => array( array( 'text' => 'Say: hello' ) ) ) ), 'generationConfig' => array( 'responseModalities' => array( 'AUDIO' ), 'speechConfig' => array( 'voiceConfig' => array( 'prebuiltVoiceConfig' => array( 'voiceName' => 'Sulafat' ) ) ) ) ), 30 );
+			$voice_ok = ! isset( $v['error'] ) && ! empty( $v['candidates'][0]['content']['parts'][0]['inlineData']['data'] );
+			c1904_redirect_with( chu_link(), 'Connected. Gemini thinking works' . ( $voice_ok ? ' and its voice works too.' : ', but its voice did not answer, so the browser voice will be used.' ) );
+		}
 	},
 	12
 );
@@ -275,16 +728,33 @@ function chu_screen() {
 		echo c1904_empty( 'receipt', 'Super admin only', 'Only the super admin can change this.', '' ); // phpcs:ignore
 		return;
 	}
-	$has = '' !== chu_key();
-	echo '<section class="sh-head"><h2>Chuchu assistant</h2><p>A voice and text helper at the top of the staff app. The CEO and super admin can ask about sales, expenses and profit. Everyone else gets help finding their way around, with no figures. Only totals are ever sent to Gemini.</p></section>';
-	echo '<form method="post" class="ui-card" data-busy><input type="hidden" name="_chu" value="' . esc_attr( wp_create_nonce( 'chu_save' ) ) . '">';
-	echo '<p><label><input type="checkbox" name="chu_on" value="1"' . checked( chu_on(), true, false ) . '> Show Chuchu in the staff app</label></p>';
-	echo '<p><label>Gemini key (' . ( $has ? 'saved, hidden' : 'not set yet' ) . ')<br><input class="ui-in" type="password" name="chu_key" autocomplete="off" placeholder="' . ( $has ? 'Leave empty to keep the saved key' : 'Paste the key here' ) . '"></label></p>';
-	if ( $has ) {
-		echo '<p><label><input type="checkbox" name="chu_clear" value="1"> Remove the saved key</label></p>';
+	$has  = '' !== chu_key();
+	$on   = chu_on();
+	$pill = fn( $ok, $yes, $no ) => '<em class="sh-chip' . ( $ok ? ' is-on' : '' ) . '">' . esc_html( $ok ? $yes : $no ) . '</em>';
+	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/chuchu-settings.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
+	echo '<section class="chs-hero"><div class="chs-orb" aria-hidden="true"></div><div><h2>Chuchu</h2><p>Your voice and text assistant. Ask it how the businesses are doing, in plain words.</p></div></section>';
+	echo '<div class="chs-status">';
+	echo '<div class="chs-s"><span>Assistant</span>' . $pill( $on, 'On', 'Off' ) . '</div>'; // phpcs:ignore
+	echo '<div class="chs-s"><span>Gemini key</span>' . $pill( $has, 'Saved', 'Not set' ) . '</div>'; // phpcs:ignore
+	echo '</div>';
+	echo '<form method="post" class="chs-card" data-busy><input type="hidden" name="_chu" value="' . esc_attr( wp_create_nonce( 'chu_save' ) ) . '">';
+	echo '<h3>Switch on</h3><label class="chs-row"><input type="checkbox" name="chu_on" value="1"' . checked( $on, true, false ) . '><span><b>Show Chuchu in the staff app</b><small>Appears at the top for the people listed below.</small></span></label>';
+	echo '<h3>Gemini key</h3><label class="chs-field"><span>' . ( $has ? 'A key is saved and hidden. Paste a new one only to replace it.' : 'Paste the key from Google AI Studio.' ) . '</span><input class="ui-in" type="password" name="chu_key" autocomplete="off" placeholder="' . ( $has ? 'Leave empty to keep the saved key' : 'Paste the key here' ) . '"></label>';
+	echo '<h3>Voice</h3><label class="chs-field"><span>The default voice. Each person can pick their own from the Chuchu bar.</span><select class="ui-in" name="chu_voice">';
+	foreach ( chu_voices() as $k => $v ) {
+		echo '<option value="' . esc_attr( $k ) . '"' . selected( (string) get_site_option( 'chu_voice', 'Sulafat' ), $k, false ) . '>' . esc_html( $v[0] . ' (' . $v[1] . ')' ) . '</option>';
 	}
-	echo '<p><label>Title used for the CEO greeting<br><input class="ui-in" type="text" name="chu_title" maxlength="12" value="' . esc_attr( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) . '"></label></p>';
-	echo '<p class="ui-fine">Without a key, Chuchu still answers the CEO from the same totals in plain words.</p>';
-	echo '<button class="ui-btn ui-btn--block" type="submit" name="chu_save" value="1">Save</button></form>';
+	echo '</select></label>';
+	echo '<h3>Greeting</h3><label class="chs-field"><span>Title used when the CEO is greeted</span><input class="ui-in" type="text" name="chu_title" maxlength="12" value="' . esc_attr( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) . '"></label>';
+	echo '<div class="chs-actions"><button class="ui-btn" type="submit" name="chu_act" value="save">Save</button>';
+	if ( $has ) {
+		echo '<button class="ui-btn ui-btn--ghost" type="submit" name="chu_act" value="test">Test connection</button><button class="ui-btn ui-btn--ghost" type="submit" name="chu_act" value="remove">Remove key</button>';
+	}
+	echo '</div></form>';
+	echo '<section class="chs-card"><h3>Who can ask what</h3><ul class="chs-list">';
+	echo '<li><b>Super admin, CEO, accountant, CFO</b><small>Everything: sales, expenses, profit, car wash, washers, cafe, concerns.</small></li>';
+	echo '<li><b>Managers</b><small>Only the side they work on (car wash and washers, or cafe items and orders). No profit or expenses.</small></li>';
+	echo '<li><b>Everyone else</b><small>Help finding their way around. No figures at all.</small></li></ul>';
+	echo '<p class="ui-fine">The server decides this. Chuchu is never even given figures a person may not see. Washer first names and totals go to Google; customer names, phone numbers, plates and individual pay never do.</p></section>';
 	echo '<p class="ui-fine"><a href="' . esc_url( c1904_hub_url() ) . '">Back to Settings</a></p>';
 }

@@ -1,16 +1,36 @@
-.chu{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9990;width:min(680px,calc(100vw - 20px));font:15px/1.4 inherit;color:#111}
-.chu__bar{display:flex;align-items:center;gap:8px;background:#111;color:#fff;border-radius:999px;padding:6px 8px 6px 14px}
-.chu__dot{width:10px;height:10px;border-radius:50%;background:#5B80F0;flex:none}
-.chu.is-listening .chu__dot{background:#E5484D;animation:chupulse 1s ease-in-out infinite}
-.chu__hi{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.chu{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9990;width:min(700px,calc(100vw - 20px));font:15px/1.45 var(--body,system-ui,sans-serif);color:var(--ink,#14181F)}
+.chu__bar{display:flex;align-items:center;gap:8px;background:#14181F;color:#fff;border-radius:999px;padding:6px 8px 6px 8px}
+.chu__orb{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#1F4FD8;display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;padding:0}
+.chu__orb i{display:block;width:3px;height:10px;border-radius:2px;background:#fff;opacity:.9;transition:height .25s}
+.chu__orb i:nth-child(2){height:16px}.chu__orb i:nth-child(3){height:12px}
+.chu.is-listening .chu__orb i,.chu.is-talking .chu__orb i{animation:chuwave 1s ease-in-out infinite}
+.chu.is-listening .chu__orb{background:#E5484D}
+.chu__orb i:nth-child(2){animation-delay:.15s!important}.chu__orb i:nth-child(3){animation-delay:.3s!important}.chu__orb i:nth-child(4){animation-delay:.45s!important}
+.chu__hi{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;cursor:pointer}
 .chu__in{flex:1;min-width:0;background:transparent;border:0;color:#fff;font:inherit;outline:0;display:none}
 .chu.is-open .chu__in{display:block}.chu.is-open .chu__hi{display:none}
-.chu__b{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#2a2a2a;color:#fff;cursor:pointer;display:grid;place-items:center;font-size:16px}
-.chu__b:hover{background:#3a3a3a}.chu__b[aria-pressed=false]{opacity:.5}
+.chu__b{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#262B35;color:#fff;cursor:pointer;display:grid;place-items:center;padding:0}
+.chu__b svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chu__b:hover{background:#343B49}
+.chu__spk[aria-pressed=false]{opacity:.5}.chu__spk[aria-pressed=false] .w{display:none}
 .chu__x{background:transparent}
-.chu__log{display:none;margin-top:8px;background:#fff;border:1px solid #e3e3e3;border-radius:18px;padding:12px 14px;max-height:45vh;overflow:auto}
-.chu.is-open .chu__log{display:block}
-.chu__m{margin:0 0 8px}.chu__m.u{color:#666;font-size:13px}.chu__m.c{color:#111}
-@keyframes chupulse{50%{opacity:.3}}
-@media (prefers-reduced-motion:reduce){.chu.is-listening .chu__dot{animation:none}}
+.chu__panel{display:none;margin-top:8px;background:var(--card,#fff);border:1px solid var(--line,#E6E2D9);border-radius:20px;overflow:hidden}
+.chu.is-open .chu__panel{display:block}
+.chu__log{padding:14px 16px 6px;max-height:46vh;overflow:auto}
+.chu__m{margin:0 0 10px;max-width:92%}
+.chu__m.u{margin-left:auto;background:#E8EEFC;color:#14181F;border-radius:16px 16px 4px 16px;padding:8px 12px;font-size:14px}
+.chu__m.c{background:var(--soft,#EDEAE2);border-radius:16px 16px 16px 4px;padding:9px 13px}
+.chu__go{font-weight:700;color:#1F4FD8}
+.chu__dots{display:inline-flex;gap:4px;padding:3px 0}
+.chu__dots b{width:7px;height:7px;border-radius:50%;background:#5A6170;animation:chudot 1s ease-in-out infinite}
+.chu__dots b:nth-child(2){animation-delay:.15s}.chu__dots b:nth-child(3){animation-delay:.3s}
+.chu__foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px 12px;border-top:1px solid var(--line,#E6E2D9);font-size:13px;color:#5A6170}
+.chu__sel{font:inherit;border:1px solid var(--line,#E6E2D9);border-radius:10px;padding:4px 8px;background:transparent;color:inherit}
+.chu__stop{border:0;background:#14181F;color:#fff;border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer}
+@keyframes chuwave{50%{height:18px}}
+@keyframes chudot{50%{opacity:.25;transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.chu__orb i,.chu__dots b{animation:none!important}}
 @media (max-width:760px){.chu{top:6px}}
+[data-theme=dark] .chu__panel{background:#141C2E;border-color:#26314A}
+[data-theme=dark] .chu__m.u{background:#1F2F5E;color:#E8ECF4}
+[data-theme=dark] .chu__m.c{background:#1B2438}
