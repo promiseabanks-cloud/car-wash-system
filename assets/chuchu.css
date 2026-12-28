@@ -79,3 +79,16 @@
 .chu .chu__in,.chu .chu__sel{background:#0B1220!important;color:#E8ECF5!important;border:1px solid #26314A!important;box-shadow:none!important}
 .chu .chu__in:focus{border-color:#6F93FF!important}
 .chu .chu__sel option{background:#0B1220;color:#E8ECF5}
+/* dictation layout */
+.chu .chu__comp{padding:14px 16px;gap:10px;align-items:center}
+.chu__dbar{display:flex;align-items:center;gap:10px;padding:12px 18px;background:#1A1220;border-top:1px solid #3A1F2C;color:#FFB4B8;font-size:13.5px}
+.chu__dbar span:nth-child(2){flex:1}
+.chu__rec{width:9px;height:9px;border-radius:50%;background:#E5484D;animation:chudot 1s ease-in-out infinite}
+.chu__dstop{border:1px solid #5A2A36;background:transparent;color:#FFB4B8;border-radius:999px;padding:5px 14px;cursor:pointer}
+.chu.is-dict .chu__comp{flex-wrap:wrap;align-items:flex-end;background:#0F1729}
+.chu.is-dict .chu__in{flex:1 1 100%;order:-1;height:120px!important;max-height:160px;border-radius:16px;padding:14px 16px!important;font-size:16px;line-height:1.5}
+.chu.is-dict .chu__comp .chu__send{margin-left:auto}
+.chu__foot{padding:10px 18px 16px;border-top:1px solid #1B2740}
+.chu__log{padding:20px 18px 12px;gap:12px}
+.chu__empty{padding:0 18px 14px}
+.chu__head{padding:14px 14px 14px 18px}

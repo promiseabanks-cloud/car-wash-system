@@ -17,13 +17,13 @@ el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><
 '<div class="chu__log" aria-live="polite"></div>'+
 '<div class="chu__empty">'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
 '<div class="chu__live" hidden><div class="chu__big"></div><div class="chu__livestate">Listening</div><button class="chu__end" type="button">End conversation</button></div>'+
-'<div class="chu__comp"><textarea class="chu__in" rows="1" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu"></textarea>'+
+'<div class="chu__dbar" hidden><span class="chu__rec"></span><span>Listening. Keep talking, then tap send.</span><button class="chu__dstop" type="button">Stop</button></div><div class="chu__comp"><textarea class="chu__in" rows="1" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu"></textarea>'+
 (SR?'<button class="chu__b chu__dict" type="button" aria-label="Dictate: keep talking, then send" title="Dictate">'+I.mic+'</button><button class="chu__b chu__conv" type="button" aria-label="Start a voice conversation" title="Talk with Chuchu">'+I.wave+'</button>':'')+
 '<button class="chu__b chu__send" type="button" aria-label="Send">'+I.send+'</button></div>'+
 '<footer class="chu__foot"><label>Voice <select class="chu__sel" aria-label="Chuchu voice">'+opts+'</select></label><button class="chu__stop" type="button" hidden>Stop talking</button></footer></div>';
 document.body.appendChild(el);
 var q=function(s){return el.querySelector(s)};
-var hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
+var dbar=q('.chu__dbar'),hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
 hi.textContent=C.greeting;
 function setState(t,cls){stateEl.textContent=t;ls.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
 function grow(){inp.style.height='40px';inp.style.height=Math.max(40,Math.min(inp.scrollHeight,110))+'px'}
@@ -53,12 +53,12 @@ if(goUrl){say(t,function(){go(goUrl,true)})}
 else say(t,function(){if(st.conv)listen('conv')})})
 .catch(function(){busy=false;w.classList.remove('is-thinking');w.textContent='I lost the connection. Try again in a moment.';setState('Ready','')})}
 /* ---------- listening: dictation and conversation ---------- */
-function stopListen(keep){clearTimeout(silence);if(rec){var r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}if(!keep){mode='';el.classList.remove('is-dict')}dict&&dict.classList.remove('is-on')}
+function stopListen(keep){clearTimeout(silence);if(rec){var r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}if(!keep){mode='';el.classList.remove('is-dict');dbar.hidden=true}dict&&dict.classList.remove('is-on')}
 function listen(m){if(!SR||busy)return;halt();stopListen(true);mode=m;buf=inp.value&&m==='dict'?inp.value.trim()+' ':'';
 var r=new SR();rec=r;r.lang='en-NG';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
 var finals=buf;
 function bump(){clearTimeout(silence);if(mode==='conv'){silence=setTimeout(function(){var t=(finals+' '+(heard.dataset.i||'')).trim();finals='';heard.textContent='';heard.dataset.i='';if(t)ask(t);else if(rec===r){try{r.stop()}catch(e){}}},2000)}}
-r.onstart=function(){setState('Listening','is-listening');if(m==='dict'){dict.classList.add('is-on');el.classList.add('is-dict')}};
+r.onstart=function(){setState('Listening','is-listening');if(m==='dict'){dict.classList.add('is-on');el.classList.add('is-dict');dbar.hidden=false}};
 r.onresult=function(e){var interim='';for(var i=e.resultIndex;i<e.results.length;i++){var s=e.results[i][0].transcript;if(e.results[i].isFinal)finals+=(finals&&!/\s$/.test(finals)?' ':'')+s.trim();else interim+=s}
 heard.dataset.i=interim;if(m==='dict'){inp.value=(finals+' '+interim).trim();grow()}bump()};
 r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){mode='';st.conv=false;save();render();bubble('n','Microphone is blocked. Allow it for this app, or type instead.')}};
@@ -76,7 +76,7 @@ inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.pr
 inp.addEventListener('input',grow);
 el.querySelectorAll('.chu__chip').forEach(function(b){b.addEventListener('click',function(){ask(b.textContent)})});
 stopBtn.addEventListener('click',function(){halt();if(st.conv)listen('conv')});
-q('.chu__end').addEventListener('click',endConv);
+q('.chu__end').addEventListener('click',endConv);q('.chu__dstop').addEventListener('click',function(){stopListen();setState('Ready','')});
 if(dict)dict.addEventListener('click',function(){if(mode==='dict'){stopListen();return}if(st.conv)endConv();listen('dict')});
 if(conv)conv.addEventListener('click',function(){if(st.conv)endConv();else startConv()});
 spk.addEventListener('click',function(){speakOn=!speakOn;localStorage.setItem('chuSpeak',speakOn?'1':'0');spk.setAttribute('aria-pressed',speakOn);if(!speakOn)halt()});
