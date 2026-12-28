@@ -51,7 +51,7 @@
 /* composer */
 .chu__comp{display:flex;align-items:flex-end;gap:8px;padding:10px 12px;border-top:1px solid var(--line,#E6E2D9);background:var(--card,#fff)}
 .chu.is-conv .chu__comp{display:none}
-.chu__in{flex:1;min-width:0;resize:none;border:1px solid var(--line,#E6E2D9);background:var(--bg,#F5F3EE);color:inherit;border-radius:20px;padding:9px 14px;outline:0;max-height:110px;line-height:1.4}
+.chu__in{flex:1;min-width:0;height:40px;resize:none;border:1px solid var(--line,#E6E2D9);background:var(--bg,#F5F3EE);color:inherit;border-radius:20px;padding:9px 14px;outline:0;max-height:110px;line-height:1.4}
 .chu__in:focus{border-color:#1F4FD8}
 .chu__comp .chu__b{background:var(--soft,#EDEAE2);color:#14181F}
 .chu__comp .chu__b:hover{background:#E1DDD2}
@@ -59,7 +59,8 @@
 .chu__comp .chu__dict.is-on{background:#E5484D;color:#fff}
 .chu__comp .chu__conv{background:#1F4FD8;color:#fff}
 .chu__foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px 12px;background:var(--card,#fff);font-size:13px;color:#5A6170}
-.chu__sel{border:1px solid var(--line,#E6E2D9);border-radius:10px;padding:4px 8px;background:transparent;color:inherit;max-width:60%}
+.chu__sel{border:1px solid var(--line,#E6E2D9);border-radius:10px;padding:4px 8px;background:transparent;color:inherit;width:auto;min-width:210px;max-width:70%}
+.chu__foot label{display:flex;align-items:center;gap:8px}
 .chu__stop{border:0;background:#14181F;color:#fff;border-radius:999px;padding:6px 12px;cursor:pointer}
 @keyframes chuwave{50%{height:18px}}
 @keyframes chubar{50%{height:36px}}
@@ -69,3 +70,5 @@
 [data-theme=dark] .chu__log,[data-theme=dark] .chu__empty,[data-theme=dark] .chu__live{background:#0B1220}
 [data-theme=dark] .chu__card,[data-theme=dark] .chu__comp,[data-theme=dark] .chu__foot,[data-theme=dark] .chu__m.c{background:#141C2E;border-color:#26314A}
 [data-theme=dark] .chu__in{background:#0B1220;border-color:#26314A}
+.chu .chu__in{height:40px;min-height:40px;max-height:110px;box-sizing:border-box;margin:0;width:auto}
+.chu .chu__sel{margin:0}
