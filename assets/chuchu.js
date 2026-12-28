@@ -31,26 +31,31 @@ function render(){log.innerHTML='';st.msgs.forEach(function(m){bubble(m.r,m.t,m.
 function bubble(r,t,go,quiet){var p=document.createElement('div');p.className='chu__m '+r;var s=document.createElement('span');s.textContent=t;p.appendChild(s);if(go){var a=document.createElement('a');a.href=go;a.textContent='Open';a.className='chu__go';p.appendChild(a)}log.appendChild(p);log.scrollTop=log.scrollHeight;if(!quiet)empty.hidden=true;return p}
 /* ---------- speaking ---------- */
 function halt(){seq++;if(audio){try{audio.pause()}catch(e){}audio=null}if(syn)syn.cancel();stopBtn.hidden=true;if(el.classList.contains('is-talking'))setState('Ready','')}
-function chunks(t){var s=t.match(/[^.!?\n]+[.!?]*(\s+|$)/g)||[t];s=s.map(function(x){return x.trim()}).filter(Boolean);var out=[],cur='';s.forEach(function(x,i){if(!out.length&&!cur){cur=x;if(cur.length>=28){out.push(cur);cur=''}return}if(!out.length){out.push(cur+' '+x);cur='';return}if((cur+' '+x).length>230){out.push(cur);cur=x}else cur=cur?cur+' '+x:x});if(cur)out.push(cur);return out.slice(0,5)}
 function fetchWav(t){return fetch(C.speak,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({text:t})}).then(function(r){return r.json()}).then(function(d){return d&&d.wav?d.wav:null}).catch(function(){return null})}
-function browserSay(t,my,done){if(!syn||my!==seq){done();return}var u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.98;var vs=syn.getVoices().filter(function(v){return /^en-GB/i.test(v.lang)});var f=vs.filter(function(v){return /female|sonia|libby|hazel|susan|serena|kate|google uk english female/i.test(v.name)})[0]||vs[0];if(f)u.voice=f;u.onend=done;u.onerror=done;syn.speak(u)}
-function say(t,after){after=after||function(){};if(!speakOn){setState(st.conv?'Listening':'Ready',st.conv?'is-listening':'');after();return}halt();var my=seq,parts=chunks(t),jobs=parts.map(fetchWav),i=0;
-stopBtn.hidden=false;setState('Speaking','is-talking');
-(function next(){if(my!==seq)return;if(i>=parts.length){stopBtn.hidden=true;setState(st.conv?'Listening':'Ready',st.conv?'is-listening':'');after();return}var k=i++;jobs[k].then(function(w){if(my!==seq)return;if(!w){browserSay(parts[k],my,next);return}audio=new Audio('data:audio/wav;base64,'+w);audio.onended=next;audio.onerror=next;audio.play().catch(function(){browserSay(parts[k],my,next)})})})()}
+var fillers=['One moment.','Let me check.','Hmm, let me see.'],fillerWav={},noVoiceNote=false;
+function prefetchFiller(){fillers.forEach(function(f){if(!fillerWav[f]){fillerWav[f]=fetchWav(f)}})}
+function playWav(w,done){if(!w){done();return}audio=new Audio('data:audio/wav;base64,'+w);audio.onended=done;audio.onerror=done;audio.play().catch(done)}
+/* One voice only: Gemini's. If it cannot speak (daily free limit), answer in text and say so, never switch to a robot voice. */
+function say(t,after,pre){after=after||function(){};if(!speakOn){setState(st.conv?'Listening':'Ready',st.conv?'is-listening':'');after();return}
+if(!pre)halt();var my=seq;stopBtn.hidden=false;setState('Speaking','is-talking');
+var fin=function(){if(my!==seq)return;stopBtn.hidden=true;setState(st.conv?'Listening':'Ready',st.conv?'is-listening':'');after()};
+fetchWav(t).then(function(w){if(my!==seq)return;if(!w){if(!noVoiceNote){noVoiceNote=true;st.msgs.push({r:'n',t:'My voice has reached its free limit for now, so I am answering in text.'});bubble('n','My voice has reached its free limit for now, so I am answering in text.')}fin();return}
+var go=function(){if(my!==seq)return;playWav(w,fin)};if(pre&&pre.playing){pre.then=go}else go()})}
 /* ---------- asking ---------- */
 function go(url,spoken){if(!url)return;save();var d=speakOn&&spoken?0:600;var run=function(){location.href=url};if(!d){run();return}navTimer=setTimeout(run,d)}
 function ask(v){v=(v||'').trim();if(!v)return;st.open=true;halt();stopListen();busy=true;
 st.msgs.push({r:'u',t:v});bubble('u',v);inp.value='';grow();empty.hidden=true;el.classList.add('is-open');
 var w=bubble('c','');w.classList.add('is-thinking');w.innerHTML='<span class="chu__dots"><b></b><b></b><b></b></span>';setState('Thinking','is-thinking');save();
+var fil={playing:false,then:null},ft=null;if(st.conv&&speakOn){prefetchFiller();ft=setTimeout(function(){var f=fillers[Math.floor(Math.random()*fillers.length)];(fillerWav[f]||Promise.resolve(null)).then(function(w){if(!busy||!w)return;fil.playing=true;playWav(w,function(){fil.playing=false;audio=null;if(fil.then){var g=fil.then;fil.then=null;g()}})})},1100)}
 fetch(C.ask,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({q:v,h:st.hist})})
-.then(function(r){return r.json()}).then(function(d){busy=false;var t=d&&d.say?d.say:'Sorry, I could not answer that.';w.classList.remove('is-thinking');w.innerHTML='';var sp=document.createElement('span');sp.textContent=t;w.appendChild(sp);
+.then(function(r){return r.json()}).then(function(d){busy=false;clearTimeout(ft);var t=d&&d.say?d.say:'Sorry, I could not answer that.';w.classList.remove('is-thinking');w.innerHTML='';var sp=document.createElement('span');sp.textContent=t;w.appendChild(sp);
 st.hist.push({r:'u',t:v},{r:'c',t:t});st.msgs.push({r:'c',t:t,go:d&&d.go||''});
 if(d&&d.note){var n=d.note==='NO_KEY'?'No Gemini key is saved yet, so this was a quick answer.':'Gemini did not answer ('+d.note+'), so this was a quick answer.';st.msgs.push({r:'n',t:n});bubble('n',n)}
 save();log.scrollTop=log.scrollHeight;
 var goUrl=d&&d.go;
 if(goUrl){var a=document.createElement('a');a.href=goUrl;a.textContent='Open';a.className='chu__go';w.appendChild(a)}
-if(goUrl){say(t,function(){go(goUrl,true)})}
-else say(t,function(){if(st.conv)listen('conv')})})
+if(goUrl){say(t,function(){go(goUrl,true)},fil)}
+else say(t,function(){if(st.conv)listen('conv')},fil)})
 .catch(function(){busy=false;w.classList.remove('is-thinking');w.textContent='I lost the connection. Try again in a moment.';setState('Ready','')})}
 /* ---------- listening: dictation and conversation ---------- */
 function stopListen(keep){clearTimeout(silence);if(rec){var r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}if(!keep){mode='';el.classList.remove('is-dict');dbar.hidden=true}dict&&dict.classList.remove('is-on')}
@@ -64,7 +69,7 @@ heard.dataset.i=interim;if(m==='dict'){inp.value=(finals+' '+interim).trim();gro
 r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){mode='';st.conv=false;save();render();bubble('n','Microphone is blocked. Allow it for this app, or type instead.')}};
 r.onend=function(){if(rec!==r)return;if(mode===m&&!busy){setTimeout(function(){if(rec===r&&mode===m){try{r.start()}catch(e){}}},150)}else{setState('Ready','')}};
 try{r.start()}catch(e){}}
-function startConv(){st.conv=true;st.open=true;save();render();el.classList.add('is-open');listen('conv')}
+function startConv(){prefetchFiller();st.conv=true;st.open=true;save();render();el.classList.add('is-open');listen('conv')}
 function endConv(){st.conv=false;save();stopListen();halt();render();setState('Ready','')}
 /* ---------- wiring ---------- */
 function openCard(){st.open=true;save();el.classList.add('is-open');inp.focus()}

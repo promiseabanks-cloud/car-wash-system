@@ -595,32 +595,65 @@ function chu_rest_ask( WP_REST_Request $r ) {
 }
 
 /** Turns text into speech with Gemini's own voice. Returns a WAV as base64, or an error so the browser voice can step in. */
+function chu_tts_models() {
+	// Fastest first. Each has its own free-tier allowance, so when one is used up the next takes over (same voice name, so it still sounds like Chuchu).
+	return array( 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts' );
+}
+
 function chu_rest_speak( WP_REST_Request $r ) {
 	$text = mb_substr( trim( sanitize_text_field( (string) $r['text'] ) ), 0, 700 );
 	if ( '' === $text || '' === chu_key() ) {
 		return new WP_REST_Response( array( 'error' => 'nospeech' ), 200 );
 	}
 	$voice = chu_voice();
-	$j     = chu_gemini(
-		chu_tts_model(),
-		array(
-			'contents'         => array( array( 'parts' => array( array( 'text' => 'Say this in a warm, natural British English accent, like a friendly colleague talking, relaxed and unhurried, with natural rises and pauses: ' . $text ) ) ) ),
-			'generationConfig' => array(
-				'responseModalities' => array( 'AUDIO' ),
-				'speechConfig'       => array( 'voiceConfig' => array( 'prebuiltVoiceConfig' => array( 'voiceName' => $voice ) ) ),
+	// Short fixed phrases (like "One moment.") are saved once per voice so they play instantly and cost nothing.
+	$cache = '';
+	if ( mb_strlen( $text ) <= 60 ) {
+		$u     = wp_upload_dir();
+		$dir   = trailingslashit( $u['basedir'] ) . 'chuchu-cache/';
+		$cache = $dir . md5( $voice . '|' . $text ) . '.wav';
+		if ( is_readable( $cache ) ) {
+			return array( 'wav' => base64_encode( (string) file_get_contents( $cache ) ) );
+		}
+	}
+	$prompt = 'Say this in a warm, natural British English accent, like a friendly colleague talking, relaxed and unhurried, with natural rises and pauses: ' . $text;
+	$last   = '';
+	foreach ( chu_tts_models() as $m ) {
+		if ( get_transient( 'chu_dead_' . md5( $m ) ) ) {
+			continue;
+		}
+		$j = chu_gemini(
+			$m,
+			array(
+				'contents'         => array( array( 'parts' => array( array( 'text' => $prompt ) ) ) ),
+				'generationConfig' => array(
+					'responseModalities' => array( 'AUDIO' ),
+					'speechConfig'       => array( 'voiceConfig' => array( 'prebuiltVoiceConfig' => array( 'voiceName' => $voice ) ) ),
+				),
 			),
-		),
-		40
-	);
-	$b64 = $j['candidates'][0]['content']['parts'][0]['inlineData']['data'] ?? '';
-	if ( isset( $j['error'] ) || '' === $b64 ) {
-		return new WP_REST_Response( array( 'error' => 'tts', 'detail' => $j['error'] ?? '' ), 200 );
+			25
+		);
+		if ( isset( $j['error'] ) ) {
+			$last = (string) $j['error'];
+			if ( 429 === (int) ( $j['code'] ?? 0 ) ) {
+				// Used up: skip this model for a while (a day limit says "retry in 20h", a minute limit is short).
+				set_transient( 'chu_dead_' . md5( $m ), 1, preg_match( '/\d+h/', $last ) ? 3 * HOUR_IN_SECONDS : 90 );
+			}
+			continue;
+		}
+		$b64 = $j['candidates'][0]['content']['parts'][0]['inlineData']['data'] ?? '';
+		$pcm = '' === $b64 ? false : base64_decode( $b64, true );
+		if ( false === $pcm || strlen( $pcm ) < 200 ) {
+			continue;
+		}
+		$wav = 'RIFF' === substr( $pcm, 0, 4 ) ? $pcm : chu_wav( $pcm );
+		if ( '' !== $cache ) {
+			wp_mkdir_p( dirname( $cache ) );
+			file_put_contents( $cache, $wav ); // phpcs:ignore
+		}
+		return array( 'wav' => base64_encode( $wav ), 'model' => $m );
 	}
-	$pcm = base64_decode( $b64, true );
-	if ( false === $pcm || strlen( $pcm ) < 200 ) {
-		return new WP_REST_Response( array( 'error' => 'tts' ), 200 );
-	}
-	return array( 'wav' => base64_encode( 'RIFF' === substr( $pcm, 0, 4 ) ? $pcm : chu_wav( $pcm ) ) );
+	return new WP_REST_Response( array( 'error' => 'tts', 'detail' => $last ? 'limit' : '' ), 200 );
 }
 
 function chu_rest_voice( WP_REST_Request $r ) {
