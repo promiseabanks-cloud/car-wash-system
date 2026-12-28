@@ -471,7 +471,7 @@ function chu_system_prompt( array $s, $first ) {
 		. "MONEY: when you SPEAK an amount, round it and say 'about', like 'about seven thousand four hundred naira' or 'roughly two and a half million naira'. If the person asks for the exact figure, give it exactly (for example '7,365 naira'). Never read long strings of digits.\n\n"
 		. "FACTS: you know nothing about the business except what the tools return. Call the tools for any figure, ranking, comparison or trend, and call more than one if needed (for example this week against last week). Never invent or guess numbers. If the tools cannot answer, say so plainly and say what you can do instead. Answer exactly what was asked: if they ask about the car wash only, talk about the car wash only. If they ask who is doing well, name the washers and compare them. Notice and mention anything unusual or worrying, and give an honest verdict such as profit or loss. Washers are called by their first names; do not worry about pronouncing them perfectly.\n\n"
 		. "ACCESS: you can only use the tools you were given. If asked about something outside them, say that is not something they have access to here, in a kind way, and do not hint at the figures.\n\n"
-		. "If the person wants to open a screen, end your reply with [[go:NAME]] using one of: " . implode( ', ', array_keys( chu_screens( $s ) ) ) . '.';
+		. "If the person asks to open, show or go to a screen, OR they agree after you offered to open one (for example 'yes', 'go ahead', 'open it'), you MUST end your reply with [[go:NAME]] using one of: " . implode( ', ', array_keys( chu_screens( $s ) ) ) . '.';
 	return $p;
 }
 
@@ -633,6 +633,24 @@ function chu_rest_voice( WP_REST_Request $r ) {
 
 /* ---------- The bar on every staff page ---------- */
 
+/** Suggestions shown in an empty chat, matched to what the person may ask about. */
+function chu_chips() {
+	$s = chu_scope();
+	if ( $s['money'] ) {
+		return array( 'How are we doing today?', 'Are we making a profit this month?', 'Which washer is leading this week?', 'What is selling best in the cafe?' );
+	}
+	$c = array();
+	if ( $s['carwash'] ) {
+		$c[] = 'How is the car wash doing today?';
+		$c[] = 'Which washer is leading this week?';
+	}
+	if ( $s['cafe'] ) {
+		$c[] = 'What is selling best today?';
+		$c[] = 'Are we selling more pastries or drinks?';
+	}
+	return $c ? $c : array( 'Where do I find Settings?' );
+}
+
 function chu_greeting() {
 	$title = current_user_can( 'c1904_ceo' ) ? trim( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) : '';
 	$who   = trim( $title . ' ' . chu_first_name() );
@@ -661,6 +679,7 @@ add_action(
 			'tier'     => chu_tier(),
 			'voice'    => chu_voice(),
 			'voices'   => $voices,
+			'chips'    => chu_chips(),
 		);
 		echo '<link rel="stylesheet" href="' . esc_url( $ver( 'chuchu.css' ) ) . '">'; // phpcs:ignore
 		echo '<script>window.C1904CHU=' . wp_json_encode( $cfg ) . ';</script>';

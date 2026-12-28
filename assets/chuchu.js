@@ -1,45 +1,87 @@
 (function(){
 var C=window.C1904CHU;if(!C)return;
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,syn=window.speechSynthesis;
-var hist=[],speak=localStorage.getItem('chuSpeak')!=='0',rec=null,audio=null,seq=0;
+var KEY='chuState';
+var st={open:false,conv:false,hist:[],msgs:[]};
+try{st=Object.assign(st,JSON.parse(sessionStorage.getItem(KEY)||'{}'))}catch(e){}
+var speakOn=localStorage.getItem('chuSpeak')!=='0',seq=0,audio=null,busy=false,rec=null,mode='',silence=null,buf='',navTimer=null;
+function save(){try{sessionStorage.setItem(KEY,JSON.stringify({open:st.open,conv:st.conv,hist:st.hist.slice(-8),msgs:st.msgs.slice(-24)}))}catch(e){}}
+var svg=function(d,x){return '<svg viewBox="0 0 24 24"'+(x||'')+'>'+d+'</svg>'};
+var I={mic:svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),spk:svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),x:svg('<path d="M6 6l12 12M18 6 6 18"/>'),send:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),wave:svg('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),stop:svg('<rect x="7" y="7" width="10" height="10" rx="2"/>')};
 var el=document.createElement('div');el.className='chu';el.setAttribute('role','region');el.setAttribute('aria-label','Chuchu assistant');
 var opts=C.voices.map(function(v){return '<option value="'+v[0]+'"'+(v[0]===C.voice?' selected':'')+'>'+v[0]+' \u00B7 '+v[1]+'</option>'}).join('');
-el.innerHTML='<div class="chu__bar"><button class="chu__orb" type="button" aria-label="Open Chuchu"><i></i><i></i><i></i><i></i></button><span class="chu__hi"></span><input class="chu__in" type="text" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu">'+
-(SR?'<button class="chu__b chu__mic" type="button" aria-label="Talk to Chuchu"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':'')+
-'<button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speak+'"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button><button class="chu__b chu__x" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'+
-'<div class="chu__panel"><div class="chu__log" aria-live="polite"></div><div class="chu__foot"><label>Voice <select class="chu__sel" aria-label="Chuchu voice">'+opts+'</select></label><button class="chu__stop" type="button" hidden>Stop talking</button></div></div>';
+var chips=(C.chips||[]).map(function(c){return '<button type="button" class="chu__chip">'+c+'</button>'}).join('');
+el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><span class="chu__hi"></span></button>'+
+'<div class="chu__card" role="dialog" aria-label="Chuchu chat"><header class="chu__head"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><div class="chu__ttl"><b>Chuchu</b><small class="chu__state">Ready</small></div>'+
+'<button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
+'<div class="chu__log" aria-live="polite"></div>'+
+'<div class="chu__empty">'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
+'<div class="chu__live" hidden><div class="chu__big"><i></i><i></i><i></i><i></i><i></i></div><p class="chu__heard"></p><button class="chu__end" type="button">End conversation</button></div>'+
+'<div class="chu__comp"><textarea class="chu__in" rows="1" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu"></textarea>'+
+(SR?'<button class="chu__b chu__dict" type="button" aria-label="Dictate: keep talking, then send" title="Dictate">'+I.mic+'</button><button class="chu__b chu__conv" type="button" aria-label="Start a voice conversation" title="Talk with Chuchu">'+I.wave+'</button>':'')+
+'<button class="chu__b chu__send" type="button" aria-label="Send">'+I.send+'</button></div>'+
+'<footer class="chu__foot"><label>Voice <select class="chu__sel" aria-label="Chuchu voice">'+opts+'</select></label><button class="chu__stop" type="button" hidden>Stop talking</button></footer></div>';
 document.body.appendChild(el);
 var q=function(s){return el.querySelector(s)};
-var hi=q('.chu__hi'),inp=q('.chu__in'),log=q('.chu__log'),mic=q('.chu__mic'),spk=q('.chu__spk'),x=q('.chu__x'),orb=q('.chu__orb'),sel=q('.chu__sel'),stop=q('.chu__stop');
+var hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=q('.chu__heard'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
 hi.textContent=C.greeting;
-function halt(){seq++;if(audio){try{audio.pause()}catch(e){}audio=null}if(syn)syn.cancel();el.classList.remove('is-talking');stop.hidden=true}
-function browserSay(t,my){if(!syn||my!==seq)return;var u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.98;var vs=syn.getVoices().filter(function(v){return /^en-GB/i.test(v.lang)});var f=vs.filter(function(v){return /female|sonia|libby|hazel|susan|serena|kate|google uk english female/i.test(v.name)})[0]||vs[0];if(f)u.voice=f;u.onstart=function(){el.classList.add('is-talking');stop.hidden=false};u.onend=function(){el.classList.remove('is-talking');stop.hidden=true};syn.speak(u)}
-function say(t){if(!speak)return;halt();var my=seq;
-fetch(C.speak,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({text:t})})
-.then(function(r){return r.json()}).then(function(d){if(my!==seq)return;if(d&&d.wav){audio=new Audio('data:audio/wav;base64,'+d.wav);audio.onplay=function(){el.classList.add('is-talking');stop.hidden=false};audio.onended=function(){el.classList.remove('is-talking');stop.hidden=true};audio.play().catch(function(){browserSay(t,my)})}else{browserSay(t,my)}})
-.catch(function(){browserSay(t,my)})}
-function add(cls,t){var p=document.createElement('p');p.className='chu__m '+cls;p.textContent=t;log.appendChild(p);log.scrollTop=log.scrollHeight;return p}
-function open(){el.classList.add('is-open');inp.focus()}
-function ask(v){v=(v||'').trim();if(!v)return;open();halt();add('u',v);var w=add('c','');w.classList.add('is-thinking');w.innerHTML='<span class="chu__dots"><b></b><b></b><b></b></span>';inp.value='';
-fetch(C.ask,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({q:v,h:hist})})
-.then(function(r){return r.json()}).then(function(d){var t=d&&d.say?d.say:'Sorry, I could not answer that.';w.classList.remove('is-thinking');w.textContent=t;hist.push({r:'u',t:v},{r:'c',t:t});
-if(d&&d.note==='NO_KEY'){add('c','Heads up: no Gemini key is saved yet, so I can only give quick answers.')}
-else if(d&&d.note){add('c','Heads up: Gemini did not answer ('+d.note+'), so this was a quick answer.')}
-say(t);
-if(d&&d.go){var a=document.createElement('a');a.href=d.go;a.textContent='Open it';a.className='chu__go';w.appendChild(document.createTextNode(' '));w.appendChild(a)}})
-.catch(function(){w.classList.remove('is-thinking');w.textContent='I lost the connection. Try again in a moment.'})}
-inp.addEventListener('keydown',function(e){if(e.key==='Enter')ask(inp.value)});
-hi.addEventListener('click',open);orb.addEventListener('click',open);
-x.addEventListener('click',function(){el.classList.remove('is-open');halt();if(rec)try{rec.stop()}catch(e){}});
-stop.addEventListener('click',halt);
-spk.addEventListener('click',function(){speak=!speak;localStorage.setItem('chuSpeak',speak?'1':'0');spk.setAttribute('aria-pressed',speak);if(!speak)halt()});
-sel.addEventListener('change',function(){C.voice=sel.value;fetch(C.voiceUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({voice:sel.value})}).then(function(){add('c','Voice changed. This is how I sound now.');say('Hello, this is how I sound now.')})});
-if(mic){mic.addEventListener('click',function(){
-if(el.classList.contains('is-listening')){try{rec.stop()}catch(e){}return}
-halt();rec=new SR();rec.lang='en-NG';rec.interimResults=false;rec.maxAlternatives=1;
-rec.onstart=function(){el.classList.add('is-listening');open()};
-rec.onend=function(){el.classList.remove('is-listening')};
-rec.onerror=function(){el.classList.remove('is-listening');add('c','I could not hear you. Check the microphone is allowed, or type instead.')};
-rec.onresult=function(e){ask(e.results[0][0].transcript)};
-rec.start()})}
+function setState(t,cls){stateEl.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
+function grow(){inp.style.height='auto';inp.style.height=Math.min(inp.scrollHeight,110)+'px'}
+function render(){log.innerHTML='';st.msgs.forEach(function(m){bubble(m.r,m.t,m.go,true)});empty.hidden=st.msgs.length>0;el.classList.toggle('is-open',st.open);live.hidden=!st.conv;el.classList.toggle('is-conv',st.conv)}
+function bubble(r,t,go,quiet){var p=document.createElement('div');p.className='chu__m '+r;var s=document.createElement('span');s.textContent=t;p.appendChild(s);if(go){var a=document.createElement('a');a.href=go;a.textContent='Open';a.className='chu__go';p.appendChild(a)}log.appendChild(p);log.scrollTop=log.scrollHeight;if(!quiet)empty.hidden=true;return p}
+/* ---------- speaking ---------- */
+function halt(){seq++;if(audio){try{audio.pause()}catch(e){}audio=null}if(syn)syn.cancel();stopBtn.hidden=true;if(el.classList.contains('is-talking'))setState('Ready','')}
+function chunks(t){var s=t.match(/[^.!?\n]+[.!?]*(\s+|$)/g)||[t];s=s.map(function(x){return x.trim()}).filter(Boolean);var out=[],cur='';s.forEach(function(x,i){if(!out.length&&!cur){cur=x;if(cur.length>=28){out.push(cur);cur=''}return}if(!out.length){out.push(cur+' '+x);cur='';return}if((cur+' '+x).length>230){out.push(cur);cur=x}else cur=cur?cur+' '+x:x});if(cur)out.push(cur);return out.slice(0,5)}
+function fetchWav(t){return fetch(C.speak,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({text:t})}).then(function(r){return r.json()}).then(function(d){return d&&d.wav?d.wav:null}).catch(function(){return null})}
+function browserSay(t,my,done){if(!syn||my!==seq){done();return}var u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.98;var vs=syn.getVoices().filter(function(v){return /^en-GB/i.test(v.lang)});var f=vs.filter(function(v){return /female|sonia|libby|hazel|susan|serena|kate|google uk english female/i.test(v.name)})[0]||vs[0];if(f)u.voice=f;u.onend=done;u.onerror=done;syn.speak(u)}
+function say(t,after){after=after||function(){};if(!speakOn){after();return}halt();var my=seq,parts=chunks(t),jobs=parts.map(fetchWav),i=0;
+stopBtn.hidden=false;setState('Speaking','is-talking');
+(function next(){if(my!==seq)return;if(i>=parts.length){stopBtn.hidden=true;setState(st.conv?'Listening':'Ready',st.conv?'is-listening':'');after();return}var k=i++;jobs[k].then(function(w){if(my!==seq)return;if(!w){browserSay(parts[k],my,next);return}audio=new Audio('data:audio/wav;base64,'+w);audio.onended=next;audio.onerror=next;audio.play().catch(function(){browserSay(parts[k],my,next)})})})()}
+/* ---------- asking ---------- */
+function go(url,spoken){if(!url)return;save();var d=speakOn&&spoken?0:600;var run=function(){location.href=url};if(!d){run();return}navTimer=setTimeout(run,d)}
+function ask(v){v=(v||'').trim();if(!v)return;st.open=true;halt();stopListen();busy=true;
+st.msgs.push({r:'u',t:v});bubble('u',v);inp.value='';grow();empty.hidden=true;el.classList.add('is-open');
+var w=bubble('c','');w.classList.add('is-thinking');w.innerHTML='<span class="chu__dots"><b></b><b></b><b></b></span>';setState('Thinking','is-thinking');save();
+fetch(C.ask,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({q:v,h:st.hist})})
+.then(function(r){return r.json()}).then(function(d){busy=false;var t=d&&d.say?d.say:'Sorry, I could not answer that.';w.classList.remove('is-thinking');w.innerHTML='';var sp=document.createElement('span');sp.textContent=t;w.appendChild(sp);
+st.hist.push({r:'u',t:v},{r:'c',t:t});st.msgs.push({r:'c',t:t,go:d&&d.go||''});
+if(d&&d.note){var n=d.note==='NO_KEY'?'No Gemini key is saved yet, so this was a quick answer.':'Gemini did not answer ('+d.note+'), so this was a quick answer.';st.msgs.push({r:'n',t:n});bubble('n',n)}
+save();log.scrollTop=log.scrollHeight;
+var goUrl=d&&d.go;
+if(goUrl){var a=document.createElement('a');a.href=goUrl;a.textContent='Open';a.className='chu__go';w.appendChild(a)}
+if(goUrl){say(t,function(){go(goUrl,true)})}
+else say(t,function(){if(st.conv)listen('conv')})})
+.catch(function(){busy=false;w.classList.remove('is-thinking');w.textContent='I lost the connection. Try again in a moment.';setState('Ready','')})}
+/* ---------- listening: dictation and conversation ---------- */
+function stopListen(keep){clearTimeout(silence);if(rec){var r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}if(!keep){mode='';el.classList.remove('is-dict')}dict&&dict.classList.remove('is-on')}
+function listen(m){if(!SR||busy)return;halt();stopListen(true);mode=m;buf=inp.value&&m==='dict'?inp.value.trim()+' ':'';
+var r=new SR();rec=r;r.lang='en-NG';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+var finals=buf;
+function bump(){clearTimeout(silence);if(mode==='conv'){silence=setTimeout(function(){var t=(finals+' '+(heard.dataset.i||'')).trim();finals='';heard.textContent='';heard.dataset.i='';if(t)ask(t);else if(rec===r){try{r.stop()}catch(e){}}},2000)}}
+r.onstart=function(){setState('Listening','is-listening');if(m==='dict'){dict.classList.add('is-on');el.classList.add('is-dict')}};
+r.onresult=function(e){var interim='';for(var i=e.resultIndex;i<e.results.length;i++){var s=e.results[i][0].transcript;if(e.results[i].isFinal)finals+=(finals&&!/\s$/.test(finals)?' ':'')+s.trim();else interim+=s}
+heard.dataset.i=interim;if(m==='dict'){inp.value=(finals+' '+interim).trim();grow()}else{heard.textContent=(finals+' '+interim).trim()}bump()};
+r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){mode='';st.conv=false;save();render();bubble('n','Microphone is blocked. Allow it for this app, or type instead.')}};
+r.onend=function(){if(rec!==r)return;if(mode===m&&!busy){setTimeout(function(){if(rec===r&&mode===m){try{r.start()}catch(e){}}},150)}else{setState('Ready','')}};
+try{r.start()}catch(e){}}
+function startConv(){st.conv=true;st.open=true;save();render();el.classList.add('is-open');listen('conv')}
+function endConv(){st.conv=false;save();stopListen();halt();render();setState('Ready','')}
+/* ---------- wiring ---------- */
+function openCard(){st.open=true;save();el.classList.add('is-open');inp.focus()}
+function closeCard(){st.open=false;if(st.conv){st.conv=false}save();stopListen();halt();clearTimeout(navTimer);render()}
+q('.chu__pill').addEventListener('click',openCard);
+q('.chu__x').addEventListener('click',closeCard);
+q('.chu__send').addEventListener('click',function(){if(mode==='dict')stopListen();ask(inp.value)});
+inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(mode==='dict')stopListen();ask(inp.value)}});
+inp.addEventListener('input',grow);
+el.querySelectorAll('.chu__chip').forEach(function(b){b.addEventListener('click',function(){ask(b.textContent)})});
+stopBtn.addEventListener('click',function(){halt();if(st.conv)listen('conv')});
+q('.chu__end').addEventListener('click',endConv);
+if(dict)dict.addEventListener('click',function(){if(mode==='dict'){stopListen();return}if(st.conv)endConv();listen('dict')});
+if(conv)conv.addEventListener('click',function(){if(st.conv)endConv();else startConv()});
+spk.addEventListener('click',function(){speakOn=!speakOn;localStorage.setItem('chuSpeak',speakOn?'1':'0');spk.setAttribute('aria-pressed',speakOn);if(!speakOn)halt()});
+sel.addEventListener('change',function(){C.voice=sel.value;fetch(C.voiceUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-WP-Nonce':C.nonce},body:JSON.stringify({voice:sel.value})}).then(function(){say('Hello, this is how I sound now.')})});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&st.open)closeCard()});
+render();
+if(st.conv&&SR){setTimeout(function(){listen('conv')},400)}
 })();
