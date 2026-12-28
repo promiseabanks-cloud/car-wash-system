@@ -11,11 +11,11 @@ var I={mic:svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7
 var el=document.createElement('div');el.className='chu';el.setAttribute('role','region');el.setAttribute('aria-label','Chuchu assistant');
 var opts=C.voices.map(function(v){return '<option value="'+v[0]+'"'+(v[0]===C.voice?' selected':'')+'>'+v[0]+' \u00B7 '+v[1]+'</option>'}).join('');
 var chips=(C.chips||[]).map(function(c){return '<button type="button" class="chu__chip">'+c+'</button>'}).join('');
-el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><span class="chu__hi"></span></button>'+
+el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span></button>'+
 '<div class="chu__card" role="dialog" aria-label="Chuchu chat"><header class="chu__head"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><div class="chu__ttl"><b>Chuchu</b><small class="chu__state">Ready</small></div>'+
 '<button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
 '<div class="chu__log" aria-live="polite"></div>'+
-'<div class="chu__empty">'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
+'<div class="chu__empty"><div class="chu__greet"></div>'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
 '<div class="chu__live" hidden><div class="chu__big"></div><div class="chu__livestate">Listening</div><button class="chu__end" type="button">End conversation</button></div>'+
 '<div class="chu__dbar" hidden><span class="chu__rec"></span><span>Listening. Keep talking, then tap send.</span><button class="chu__dstop" type="button">Stop</button></div><div class="chu__comp"><textarea class="chu__in" rows="1" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu"></textarea>'+
 (SR?'<button class="chu__b chu__dict" type="button" aria-label="Dictate: keep talking, then send" title="Dictate">'+I.mic+'</button><button class="chu__b chu__conv" type="button" aria-label="Start a voice conversation" title="Talk with Chuchu">'+I.wave+'</button>':'')+
@@ -23,7 +23,7 @@ el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><
 '<footer class="chu__foot"><label>Voice <select class="chu__sel" aria-label="Chuchu voice">'+opts+'</select></label><button class="chu__stop" type="button" hidden>Stop talking</button></footer></div>';
 document.body.appendChild(el);
 var q=function(s){return el.querySelector(s)};
-var dbar=q('.chu__dbar'),hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
+var dbar=q('.chu__dbar'),hi=q('.chu__greet'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
 hi.textContent=C.greeting;
 function setState(t,cls){stateEl.textContent=t;ls.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
 function grow(){inp.style.height='40px';inp.style.height=Math.max(40,Math.min(inp.scrollHeight,110))+'px'}
