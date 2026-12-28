@@ -611,12 +611,13 @@ function chu_rest_speak( WP_REST_Request $r ) {
 	if ( mb_strlen( $text ) <= 60 ) {
 		$u     = wp_upload_dir();
 		$dir   = trailingslashit( $u['basedir'] ) . 'chuchu-cache/';
-		$cache = $dir . md5( $voice . '|' . $text ) . '.wav';
+		$cache = $dir . md5( 'v2|' . $voice . '|' . $text ) . '.wav';
 		if ( is_readable( $cache ) ) {
 			return array( 'wav' => base64_encode( (string) file_get_contents( $cache ) ) );
 		}
 	}
-	$prompt = 'Say this in a warm, natural British English accent, like a friendly colleague talking, relaxed and unhurried, with natural rises and pauses: ' . $text;
+	// Only the words to speak: any instruction put in front gets read aloud by the voice, so the voice itself carries the tone.
+	$prompt = $text;
 	$last   = '';
 	foreach ( chu_tts_models() as $m ) {
 		if ( get_transient( 'chu_dead_' . md5( $m ) ) ) {
