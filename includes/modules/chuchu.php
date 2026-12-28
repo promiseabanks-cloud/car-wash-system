@@ -400,6 +400,89 @@ function chu_flags( array $f ) {
 }
 
 /** The tools this person may use, as Gemini function declarations. */
+/** Kitchen: orders flowing through, what was made, pastry batches, order stages. Cafe scope only. */
+function chu_tool_kitchen( array $a, array $s ) {
+	if ( ! $s['cafe'] ) {
+		return array( 'error' => 'This person may not see cafe or kitchen figures.' );
+	}
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
+	if ( strtotime( $t ) - strtotime( $f ) > 8 * DAY_IN_SECONDS ) {
+		$f = gmdate( 'Y-m-d', strtotime( $t . ' -7 days' ) );
+	}
+	$stage = array();
+	$src   = array();
+	$made  = array();
+	$n     = 0;
+	$void  = 0;
+	$units = 0;
+	$pastry_sold = 0;
+	$cats  = array();
+	foreach ( c1904_cafe_categories( false ) as $c ) {
+		$cats[ (int) $c->id ] = $c->name;
+	}
+	$item_cat = array();
+	foreach ( c1904_cafe_items( true ) as $i ) {
+		$item_cat[ (int) $i->id ] = (int) $i->category_id;
+	}
+	foreach ( c1904_cafe_orders_between( $f, $t ) as $r ) {
+		if ( 'OK' !== $r->status ) {
+			$void++;
+			continue;
+		}
+		$n++;
+		$st           = '' !== trim( (string) $r->stage ) ? (string) $r->stage : 'Paid';
+		$stage[ $st ] = ( $stage[ $st ] ?? 0 ) + 1;
+		$so           = isset( $r->source ) && '' !== $r->source ? strtolower( (string) $r->source ) : 'counter';
+		$src[ $so ]   = ( $src[ $so ] ?? 0 ) + 1;
+		foreach ( c1904_cafe_lines( $r ) as $l ) {
+			if ( empty( $l['id'] ) ) {
+				continue;
+			}
+			$q                  = (int) $l['qty'];
+			$units             += $q;
+			$made[ $l['name'] ] = ( $made[ $l['name'] ] ?? 0 ) + $q;
+			if ( 9 === ( $item_cat[ (int) $l['id'] ] ?? 0 ) ) {
+				$pastry_sold += $q;
+			}
+		}
+	}
+	arsort( $made );
+	$batches = array();
+	$baked   = 0;
+	if ( function_exists( 'k1904_batches' ) ) {
+		for ( $d = strtotime( $f ); $d <= strtotime( $t ); $d += DAY_IN_SECONDS ) {
+			foreach ( k1904_batches( gmdate( 'Y-m-d', $d ) ) as $b ) {
+				$batches[] = array( 'day' => gmdate( 'Y-m-d', $d ), 'pastry' => (string) ( $b['name'] ?? '' ), 'batch_number' => (int) ( $b['no'] ?? 0 ), 'time' => (string) ( $b['time'] ?? '' ), 'made' => (int) ( $b['qty'] ?? 0 ) );
+				$baked    += (int) ( $b['qty'] ?? 0 );
+			}
+		}
+	}
+	$in = 0;
+	if ( function_exists( 'k1904_roster' ) && c1904_today() >= $f ) {
+		foreach ( k1904_roster( c1904_today() ) as $r ) {
+			if ( '' !== $r['times'] ) {
+				$in++;
+			}
+		}
+	}
+	return array(
+		'period'                        => $label,
+		'from'                          => $f,
+		'to'                            => $t,
+		'orders_sent_to_kitchen'        => $n,
+		'cancelled_orders'              => $void,
+		'orders_by_stage'               => $stage,
+		'orders_by_source'              => $src,
+		'items_prepared_in_total'       => $units,
+		'most_prepared_items'           => array_slice( $made, 0, 10, true ),
+		'pastries_sold'                 => $pastry_sold,
+		'pastry_batches_recorded'       => $batches,
+		'pastries_baked_total'          => $baked,
+		'kitchen_staff_clocked_in_today' => $in,
+		'note'                          => 'Stage names are the app\'s own. Batches are what the chef recorded as baked.',
+	);
+}
+
 function chu_declarations( array $s ) {
 	$p = array(
 		'type'       => 'object',
@@ -419,6 +502,7 @@ function chu_declarations( array $s ) {
 		$d[] = array( 'name' => 'get_carwash', 'description' => 'Car wash for a period: cars and sales, ranking of washers by sales (first names), services, vehicle types, payment methods, busiest hours, best day, voids, and the period before.', 'parameters' => $p );
 	}
 	if ( $s['cafe'] ) {
+		$d[] = array( 'name' => 'get_kitchen', 'description' => 'The kitchen: how many orders came through, what stage orders are at, what items were prepared and how many, pastry batches the chef recorded as baked, pastries sold, and how many kitchen staff clocked in today.', 'parameters' => $p );
 		$d[] = array( 'name' => 'get_cafe', 'description' => 'Cafe for a period: orders and sales, best and slowest sellers, categories (pastries vs drinks and so on), menu items that did not sell, busiest hours, order sources such as counter, website or Chowdeck, sold-out items, and the period before.', 'parameters' => $p );
 	}
 	return $d;
@@ -436,6 +520,8 @@ function chu_run_tool( $name, array $args, array $s ) {
 			return chu_tool_carwash( $args, $s );
 		case 'get_cafe':
 			return chu_tool_cafe( $args, $s );
+		case 'get_kitchen':
+			return chu_tool_kitchen( $args, $s );
 	}
 	return array( 'error' => 'No such tool.' );
 }
@@ -468,6 +554,7 @@ function chu_system_prompt( array $s, $first ) {
 		. "HOW YOU SPEAK: like a thoughtful colleague on a call, never like a report. Warm, natural, plain English. Usually one to three short sentences, lead with the answer, then offer more with something natural like 'Want me to go into the washers?' Do not list every figure. Pick what matters and say why. Never use markdown, bullet points, tables, emoji or the naira symbol. Write words people can say out loud.\n\n"
 		. "MONEY: when you SPEAK an amount, round it and say 'about', like 'about seven thousand four hundred naira' or 'roughly two and a half million naira'. If the person asks for the exact figure, give it exactly (for example '7,365 naira'). Never read long strings of digits.\n\n"
 		. "FACTS: you know nothing about the business except what the tools return. Call the tools for any figure, ranking, comparison or trend, and call more than one if needed (for example this week against last week). Never invent or guess numbers. If the tools cannot answer, say so plainly and say what you can do instead. Answer exactly what was asked: if they ask about the car wash only, talk about the car wash only. If they ask who is doing well, name the washers and compare them. Notice and mention anything unusual or worrying, and give an honest verdict such as profit or loss. Washers are called by their first names; do not worry about pronouncing them perfectly.\n\n"
+		. "THE QUESTION: answer ONLY the latest question. Earlier messages are background; never repeat or reuse an earlier answer unless asked to, and if the topic changed, call the tools again for the new topic. If the person asks about an area none of your tools covers (for example stock levels, requisitions, bookings, staff attendance, payroll or deliveries), say plainly that you cannot see that yet and offer what you can show, and never answer with figures from a different topic.\n\n"
 		. "ACCESS: you can only use the tools you were given. If asked about something outside them, say that is not something they have access to here, in a kind way, and do not hint at the figures.\n\n"
 		. "If the person asks to open, show or go to a screen, OR they agree after you offered to open one (for example 'yes', 'go ahead', 'open it'), you MUST end your reply with [[go:NAME]] using one of: " . implode( ', ', array_keys( chu_screens( $s ) ) ) . '.';
 	return $p;

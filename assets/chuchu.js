@@ -2,17 +2,18 @@
 var C=window.C1904CHU;if(!C)return;
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,syn=window.speechSynthesis;
 var KEY='chuState';
-var st={open:false,conv:false,hist:[],msgs:[]};
+var st={open:false,conv:false,hist:[],msgs:[],t:0};
 try{st=Object.assign(st,JSON.parse(sessionStorage.getItem(KEY)||'{}'))}catch(e){}
+if(st.t&&Date.now()-st.t>20*60*1000){st.hist=[];st.msgs=[];st.conv=false}
 var speakOn=localStorage.getItem('chuSpeak2')==='1',seq=0,audio=null,busy=false,rec=null,mode='',silence=null,buf='',navTimer=null;
-function save(){try{sessionStorage.setItem(KEY,JSON.stringify({open:st.open,conv:st.conv,hist:st.hist.slice(-8),msgs:st.msgs.slice(-24)}))}catch(e){}}
+function save(){try{sessionStorage.setItem(KEY,JSON.stringify({open:st.open,conv:st.conv,hist:st.hist.slice(-4),msgs:st.msgs.slice(-24),t:Date.now()}))}catch(e){}}
 var svg=function(d,x){return '<svg viewBox="0 0 24 24"'+(x||'')+'>'+d+'</svg>'};
-var I={mic:svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),spk:svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),x:svg('<path d="M6 6l12 12M18 6 6 18"/>'),send:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),wave:svg('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),stop:svg('<rect x="7" y="7" width="10" height="10" rx="2"/>')};
+var I={mic:svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),spk:svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),x:svg('<path d="M6 6l12 12M18 6 6 18"/>'),send:svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),wave:svg('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),plus:svg('<path d="M12 5v14M5 12h14"/>'),stop:svg('<rect x="7" y="7" width="10" height="10" rx="2"/>')};
 var el=document.createElement('div');el.className='chu';el.setAttribute('role','region');el.setAttribute('aria-label','Chuchu assistant');
 var chips=(C.chips||[]).map(function(c){return '<button type="button" class="chu__chip">'+c+'</button>'}).join('');
 el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><span class="chu__lbl">Ask Chuchu</span></button>'+
 '<div class="chu__card" role="dialog" aria-label="Chuchu chat"><header class="chu__head"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><div class="chu__ttl"><b>Chuchu</b><small class="chu__state">Ready</small></div>'+
-'<button class="chu__stop" type="button" hidden>Stop talking</button><button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
+'<button class="chu__stop" type="button" hidden>Stop talking</button><button class="chu__b chu__new" type="button" aria-label="Start a new chat" title="New chat">'+I.plus+'</button><button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
 '<div class="chu__log" aria-live="polite"></div>'+
 '<div class="chu__empty"><div class="chu__greet"></div>'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
 '<div class="chu__live" hidden><div class="chu__big"></div><div class="chu__livestate">Listening</div><button class="chu__end" type="button">End conversation</button></div>'+
@@ -78,6 +79,7 @@ function openCard(){st.open=true;save();el.classList.add('is-open');inp.focus()}
 function closeCard(){st.open=false;if(st.conv){st.conv=false}save();stopListen();halt();clearTimeout(navTimer);render()}
 q('.chu__pill').addEventListener('click',openCard);
 q('.chu__x').addEventListener('click',closeCard);
+q('.chu__new').addEventListener('click',function(){halt();stopListen();busy=false;st.msgs=[];st.hist=[];save();render();setState('Ready','');inp.value='';grow()});
 q('.chu__send').addEventListener('click',function(){if(mode==='dict')stopListen();ask(inp.value)});
 inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(mode==='dict')stopListen();ask(inp.value)}});
 inp.addEventListener('input',grow);
