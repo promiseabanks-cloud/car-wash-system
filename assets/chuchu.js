@@ -11,7 +11,7 @@ var I={mic:svg('<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7
 var el=document.createElement('div');el.className='chu';el.setAttribute('role','region');el.setAttribute('aria-label','Chuchu assistant');
 var opts=C.voices.map(function(v){return '<option value="'+v[0]+'"'+(v[0]===C.voice?' selected':'')+'>'+v[0]+' \u00B7 '+v[1]+'</option>'}).join('');
 var chips=(C.chips||[]).map(function(c){return '<button type="button" class="chu__chip">'+c+'</button>'}).join('');
-el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span></button>'+
+el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><span class="chu__lbl">Ask Chuchu</span></button>'+
 '<div class="chu__card" role="dialog" aria-label="Chuchu chat"><header class="chu__head"><span class="chu__orb"><i></i><i></i><i></i><i></i></span><div class="chu__ttl"><b>Chuchu</b><small class="chu__state">Ready</small></div>'+
 '<button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
 '<div class="chu__log" aria-live="polite"></div>'+
@@ -25,6 +25,7 @@ document.body.appendChild(el);
 var q=function(s){return el.querySelector(s)};
 var dbar=q('.chu__dbar'),hi=q('.chu__greet'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
 hi.textContent=C.greeting;
+var lbl=q('.chu__lbl'),hints=['Ask Chuchu','Talk to Chuchu','Need a hand?'],hi_i=0;setInterval(function(){if(st.open)return;lbl.classList.add('is-out');setTimeout(function(){hi_i=(hi_i+1)%hints.length;lbl.textContent=hints[hi_i];lbl.classList.remove('is-out')},350)},6000);
 function setState(t,cls){stateEl.textContent=t;ls.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
 function grow(){inp.style.height='40px';inp.style.height=Math.max(40,Math.min(inp.scrollHeight,110))+'px'}
 function render(){log.innerHTML='';st.msgs.forEach(function(m){bubble(m.r,m.t,m.go,true)});empty.hidden=st.msgs.length>0;el.classList.toggle('is-open',st.open);live.hidden=!st.conv;el.classList.toggle('is-conv',st.conv)}
