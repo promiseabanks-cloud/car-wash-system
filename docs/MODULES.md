@@ -11,6 +11,7 @@ A module that throws while loading is skipped and listed in site option `c1904_m
 | Module | Prefix | What it does | Data it owns |
 |---|---|---|---|
 | cafe-service, cafe-waiters | cafe1904_, w19_ | Waiter/service role, waiter menu, table service | options cafe1904_waiter_order_<id>, cafe1904_waiter_profiles |
+| chuchu | chu_ | Chuchu voice/text assistant bar in the staff app. Overseers (super admin, CEO, admin) get totals-only answers from Gemini (sales, expenses, profit, concerns); floor staff get navigation help only. Settings card under Devices and account | options chu_on, chu_key (secret), chu_model, chu_ceo_title; assets/chuchu.js and .css |
 | christmas | xm_ | Christmas look on the website and every app, 1 December to 6 January, with an off switch in Settings | option c1904_xmas |
 | departments | dm19_ | Department views and pay view | reads rq tables, options kq19_close_, m14_record_ |
 | design, screen, display-done, greetings, order-flow | ds19_, cxds_, cx1904_, cxflow_ | Customer screen design, pairing, "done" display, greeting, order flow tweaks | option cxds_design_ |
