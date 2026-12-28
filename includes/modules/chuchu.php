@@ -483,6 +483,187 @@ function chu_tool_kitchen( array $a, array $s ) {
 	);
 }
 
+/* ---------- More areas: bookings, requisitions, stock, attendance, deliveries. Counts and items only: never customer names, phones, plates or individual pay or staff names. ---------- */
+
+function chu_can_requisitions( array $s ) {
+	return function_exists( 'c1904_rq_can_see' ) && c1904_rq_can_see();
+}
+
+function chu_can_stock( array $s ) {
+	return function_exists( 'ivc_can_see' ) && ivc_can_see();
+}
+
+function chu_can_attendance( array $s ) {
+	return 'full' === $s['who'] || ( is_user_logged_in() && current_user_can( 'c1904_hr_review' ) );
+}
+
+function chu_tool_bookings( array $a, array $s ) {
+	if ( ! $s['carwash'] ) {
+		return array( 'error' => 'This person may not see car wash bookings.' );
+	}
+	$days = array();
+	$all  = 0;
+	$type = array();
+	for ( $i = 0; $i < 8; $i++ ) {
+		$d  = gmdate( 'Y-m-d', strtotime( c1904_today() . " +$i days" ) );
+		$by = array();
+		$n  = 0;
+		foreach ( c1904_bookings_for_date( $d ) as $b ) {
+			$n++;
+			$by[ strtolower( (string) $b->time_of_day ) ]  = ( $by[ strtolower( (string) $b->time_of_day ) ] ?? 0 ) + 1;
+			$vt                                             = '' !== $b->vehicle_type ? $b->vehicle_type : 'other';
+			$type[ $vt ]                                    = ( $type[ $vt ] ?? 0 ) + 1;
+		}
+		$all += $n;
+		if ( $n ) {
+			$days[] = array( 'date' => $d, 'bookings' => $n, 'by_time_of_day' => $by );
+		}
+	}
+	return array( 'next_8_days_total' => $all, 'days_with_bookings' => $days, 'by_vehicle_type' => $type, 'note' => 'Customer names, plates and phones are never shared.' );
+}
+
+function chu_tool_requisitions( array $a, array $s ) {
+	if ( ! chu_can_requisitions( $s ) ) {
+		return array( 'error' => 'This person may not see requisitions.' );
+	}
+	$states = function_exists( 'c1904_rq_states' ) ? c1904_rq_states() : array();
+	$money  = function_exists( 'c1904_rq_can_money' ) && c1904_rq_can_money();
+	$by     = array();
+	$open   = array();
+	$value  = 0;
+	foreach ( c1904_rq_all( 200 ) as $r ) {
+		if ( 'full' !== $s['who'] && 'general' !== $r->side && ! ( ( 'cafe' === $r->side && $s['cafe'] ) || ( 'carwash' === $r->side && $s['carwash'] ) ) ) {
+			continue;
+		}
+		$lab        = $states[ $r->status ][0] ?? $r->status;
+		$by[ $lab ] = ( $by[ $lab ] ?? 0 ) + 1;
+		if ( ! in_array( $r->status, array( 'CLOSED', 'REJECTED' ), true ) ) {
+			$row = array( 'title' => $r->title, 'department' => $r->dept, 'side' => $r->side, 'status' => $lab, 'needed_by' => (string) $r->needed_by, 'raised' => substr( (string) $r->created_at, 0, 10 ) );
+			if ( $money ) {
+				$row['estimated_total'] = (int) $r->est_total;
+				$value                 += (int) $r->est_total;
+			}
+			$open[] = $row;
+		}
+	}
+	$out = array( 'by_status' => $by, 'waiting_for_this_person' => function_exists( 'c1904_rq_waiting_count' ) ? c1904_rq_waiting_count() : 0, 'open_requisitions' => array_slice( $open, 0, 15 ), 'open_count' => count( $open ) );
+	if ( $money ) {
+		$out['open_estimated_value'] = $value;
+	}
+	return $out;
+}
+
+function chu_tool_stock( array $a, array $s ) {
+	if ( ! chu_can_stock( $s ) ) {
+		return array( 'error' => 'This person may not see stock.' );
+	}
+	$items = function_exists( 'ivc_load' ) ? ivc_load() : array();
+	$rows  = array();
+	$low   = array();
+	foreach ( $items as $it ) {
+		$row = array( 'item' => $it['name'], 'unit' => $it['unit'], 'on_hand' => round( (float) $it['qty'], 2 ), 'reorder_at' => (float) $it['reorder'], 'low' => (bool) $it['low'], 'used_per_day' => round( (float) $it['use'], 2 ) );
+		if ( $s['money'] ) {
+			$row['value'] = (int) $it['value'];
+		}
+		$rows[] = $row;
+		if ( $it['low'] ) {
+			$low[] = $it['name'];
+		}
+	}
+	usort( $rows, fn( $x, $y ) => (int) $y['low'] <=> (int) $x['low'] );
+	return array( 'items_tracked' => count( $rows ), 'running_low' => $low, 'items' => array_slice( $rows, 0, 50 ), 'note' => 'Quantities come from the last stock count plus purchases since.' );
+}
+
+function chu_tool_attendance( array $a, array $s ) {
+	if ( ! chu_can_attendance( $s ) ) {
+		return array( 'error' => 'This person may not see attendance.' );
+	}
+	global $wpdb;
+	$day    = c1904_today();
+	$people = function_exists( 'c1904_hr_people' ) ? c1904_hr_people() : array();
+	$ids    = array_map( 'intval', wp_list_pluck( $people, 'id' ) );
+	$unit   = array();
+	foreach ( $people as $p ) {
+		$unit[ (int) $p->id ] = (string) $p->unit;
+	}
+	$in_today = array();
+	$late     = array();
+	if ( $ids ) {
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT person_id, kind, flags FROM ' . c1904_table( 'hr_attendance' ) . " WHERE status <> 'rejected' AND server_time >= %s AND server_time < %s", $day . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $day . ' +1 day' ) ) . ' 00:00:00' ) ); // phpcs:ignore
+		foreach ( (array) $rows as $r ) {
+			if ( 'in' === $r->kind ) {
+				$in_today[ (int) $r->person_id ] = true;
+				if ( false !== strpos( (string) $r->flags, 'late' ) ) {
+					$late[ (int) $r->person_id ] = true;
+				}
+			}
+		}
+	}
+	$now = array();
+	foreach ( $ids as $id ) {
+		if ( 'in' === c1904_hr_state( $id ) ) {
+			$now[ $id ] = true;
+		}
+	}
+	$by = array();
+	foreach ( $ids as $id ) {
+		$u = $unit[ $id ] ?? 'other';
+		if ( ! isset( $by[ $u ] ) ) {
+			$by[ $u ] = array( 'staff' => 0, 'clocked_in_today' => 0, 'in_now' => 0, 'late_today' => 0 );
+		}
+		$by[ $u ]['staff']++;
+		$by[ $u ]['clocked_in_today'] += isset( $in_today[ $id ] ) ? 1 : 0;
+		$by[ $u ]['in_now']           += isset( $now[ $id ] ) ? 1 : 0;
+		$by[ $u ]['late_today']       += isset( $late[ $id ] ) ? 1 : 0;
+	}
+	return array( 'date' => $day, 'staff_on_clock_list' => count( $ids ), 'clocked_in_today' => count( $in_today ), 'in_now' => count( $now ), 'late_today' => count( $late ), 'not_clocked_in_yet' => count( $ids ) - count( $in_today ), 'by_unit' => $by, 'note' => 'Counts only. Individual staff names are not shared with me.' );
+}
+
+function chu_tool_deliveries( array $a, array $s ) {
+	if ( ! $s['cafe'] ) {
+		return array( 'error' => 'This person may not see cafe deliveries.' );
+	}
+	global $wpdb;
+	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
+	$tb  = c1904_table( 'cafe_orders' );
+	$sql = $wpdb->prepare( "SELECT source, gk_ref, gk_state, delivery_fee, gk_cost, amount, status FROM $tb WHERE status <> 'PENDING' AND created_at >= %s AND created_at < %s", $f . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $t . ' +1 day' ) ) . ' 00:00:00' ); // phpcs:ignore
+	$rows = (array) $wpdb->get_results( $sql ); // phpcs:ignore
+	$gk   = array( 'rides' => 0 );
+	$st   = array();
+	$chow = 0;
+	$web  = 0;
+	$cost = 0;
+	$fees = 0;
+	$chow_sales = 0;
+	foreach ( $rows as $r ) {
+		if ( 'OK' !== $r->status ) {
+			continue;
+		}
+		if ( 'CHOWDECK' === $r->source ) {
+			$chow++;
+			$chow_sales += (int) $r->amount;
+		}
+		if ( 'ONLINE' === $r->source ) {
+			$web++;
+		}
+		if ( '' !== (string) $r->gk_ref ) {
+			$gk['rides']++;
+			$k        = '' !== (string) $r->gk_state ? $r->gk_state : 'unknown';
+			$st[ $k ] = ( $st[ $k ] ?? 0 ) + 1;
+			$cost    += (int) $r->gk_cost;
+			$fees    += (int) $r->delivery_fee;
+		}
+	}
+	$out = array( 'period' => $label, 'from' => $f, 'to' => $t, 'own_delivery_rides' => $gk['rides'], 'rides_by_state' => $st, 'chowdeck_orders' => $chow, 'website_orders' => $web );
+	if ( $s['money'] ) {
+		$out['delivery_fees_charged'] = $fees;
+		$out['rider_cost'] = $cost;
+		$out['delivery_margin'] = $fees - $cost;
+		$out['chowdeck_sales'] = $chow_sales;
+	}
+	return $out;
+}
+
 function chu_declarations( array $s ) {
 	$p = array(
 		'type'       => 'object',
@@ -505,6 +686,22 @@ function chu_declarations( array $s ) {
 		$d[] = array( 'name' => 'get_kitchen', 'description' => 'The kitchen: how many orders came through, what stage orders are at, what items were prepared and how many, pastry batches the chef recorded as baked, pastries sold, and how many kitchen staff clocked in today.', 'parameters' => $p );
 		$d[] = array( 'name' => 'get_cafe', 'description' => 'Cafe for a period: orders and sales, best and slowest sellers, categories (pastries vs drinks and so on), menu items that did not sell, busiest hours, order sources such as counter, website or Chowdeck, sold-out items, and the period before.', 'parameters' => $p );
 	}
+	$none = array( 'type' => 'object', 'properties' => new stdClass() );
+	if ( $s['carwash'] ) {
+		$d[] = array( 'name' => 'get_bookings', 'description' => 'Car wash bookings customers made online for today and the next 7 days: counts per day, time of day and vehicle type. No customer details.', 'parameters' => $none );
+	}
+	if ( chu_can_requisitions( $s ) ) {
+		$d[] = array( 'name' => 'get_requisitions', 'description' => 'Purchase requisitions: how many at each stage, which are open and waiting, what they are for, and the estimated value where the person may see money.', 'parameters' => $none );
+	}
+	if ( chu_can_stock( $s ) ) {
+		$d[] = array( 'name' => 'get_stock', 'description' => 'Stock on hand for ingredients and supplies: quantity, reorder level, items running low and daily use.', 'parameters' => $none );
+	}
+	if ( chu_can_attendance( $s ) ) {
+		$d[] = array( 'name' => 'get_attendance', 'description' => 'Staff attendance today as counts: on the clock list, clocked in today, in now, late, not yet in, by car wash or cafe. No names.', 'parameters' => $none );
+	}
+	if ( $s['cafe'] ) {
+		$d[] = array( 'name' => 'get_deliveries', 'description' => 'Cafe deliveries for a period: own delivery rides and their state, Chowdeck orders, website orders, and delivery fees against rider cost where money is allowed.', 'parameters' => $p );
+	}
 	return $d;
 }
 
@@ -522,6 +719,16 @@ function chu_run_tool( $name, array $args, array $s ) {
 			return chu_tool_cafe( $args, $s );
 		case 'get_kitchen':
 			return chu_tool_kitchen( $args, $s );
+		case 'get_bookings':
+			return chu_tool_bookings( $args, $s );
+		case 'get_requisitions':
+			return chu_tool_requisitions( $args, $s );
+		case 'get_stock':
+			return chu_tool_stock( $args, $s );
+		case 'get_attendance':
+			return chu_tool_attendance( $args, $s );
+		case 'get_deliveries':
+			return chu_tool_deliveries( $args, $s );
 	}
 	return array( 'error' => 'No such tool.' );
 }
@@ -554,7 +761,7 @@ function chu_system_prompt( array $s, $first ) {
 		. "HOW YOU SPEAK: like a thoughtful colleague on a call, never like a report. Warm, natural, plain English. Usually one to three short sentences, lead with the answer, then offer more with something natural like 'Want me to go into the washers?' Do not list every figure. Pick what matters and say why. Never use markdown, bullet points, tables, emoji or the naira symbol. Write words people can say out loud.\n\n"
 		. "MONEY: when you SPEAK an amount, round it and say 'about', like 'about seven thousand four hundred naira' or 'roughly two and a half million naira'. If the person asks for the exact figure, give it exactly (for example '7,365 naira'). Never read long strings of digits.\n\n"
 		. "FACTS: you know nothing about the business except what the tools return. Call the tools for any figure, ranking, comparison or trend, and call more than one if needed (for example this week against last week). Never invent or guess numbers. If the tools cannot answer, say so plainly and say what you can do instead. Answer exactly what was asked: if they ask about the car wash only, talk about the car wash only. If they ask who is doing well, name the washers and compare them. Notice and mention anything unusual or worrying, and give an honest verdict such as profit or loss. Washers are called by their first names; do not worry about pronouncing them perfectly.\n\n"
-		. "THE QUESTION: answer ONLY the latest question. Earlier messages are background; never repeat or reuse an earlier answer unless asked to, and if the topic changed, call the tools again for the new topic. If the person asks about an area none of your tools covers (for example stock levels, requisitions, bookings, staff attendance, payroll or deliveries), say plainly that you cannot see that yet and offer what you can show, and never answer with figures from a different topic.\n\n"
+		. "THE QUESTION: answer ONLY the latest question. Earlier messages are background; never repeat or reuse an earlier answer unless asked to, and if the topic changed, call the tools again for the new topic. If the person asks about an area none of your tools covers (for example payroll, individual salaries, customer details or anything you have no tool for), say plainly that you cannot see that yet and offer what you can show, and never answer with figures from a different topic.\n\n"
 		. "ACCESS: you can only use the tools you were given. If asked about something outside them, say that is not something they have access to here, in a kind way, and do not hint at the figures.\n\n"
 		. "If the person asks to open, show or go to a screen, OR they agree after you offered to open one (for example 'yes', 'go ahead', 'open it'), you MUST end your reply with [[go:NAME]] using one of: " . implode( ', ', array_keys( chu_screens( $s ) ) ) . '.';
 	return $p;
