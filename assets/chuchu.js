@@ -16,16 +16,16 @@ el.innerHTML='<button class="chu__pill" type="button" aria-label="Open Chuchu"><
 '<button class="chu__b chu__spk" type="button" aria-label="Chuchu voice on or off" aria-pressed="'+speakOn+'">'+I.spk+'</button><button class="chu__b chu__x" type="button" aria-label="Close">'+I.x+'</button></header>'+
 '<div class="chu__log" aria-live="polite"></div>'+
 '<div class="chu__empty">'+(chips?'<p>Try asking</p><div class="chu__chips">'+chips+'</div>':'')+'</div>'+
-'<div class="chu__live" hidden><div class="chu__big"><i></i><i></i><i></i><i></i><i></i></div><p class="chu__heard"></p><button class="chu__end" type="button">End conversation</button></div>'+
+'<div class="chu__live" hidden><div class="chu__big"></div><div class="chu__livestate">Listening</div><button class="chu__end" type="button">End conversation</button></div>'+
 '<div class="chu__comp"><textarea class="chu__in" rows="1" maxlength="400" placeholder="Ask Chuchu anything" aria-label="Ask Chuchu"></textarea>'+
 (SR?'<button class="chu__b chu__dict" type="button" aria-label="Dictate: keep talking, then send" title="Dictate">'+I.mic+'</button><button class="chu__b chu__conv" type="button" aria-label="Start a voice conversation" title="Talk with Chuchu">'+I.wave+'</button>':'')+
 '<button class="chu__b chu__send" type="button" aria-label="Send">'+I.send+'</button></div>'+
 '<footer class="chu__foot"><label>Voice <select class="chu__sel" aria-label="Chuchu voice">'+opts+'</select></label><button class="chu__stop" type="button" hidden>Stop talking</button></footer></div>';
 document.body.appendChild(el);
 var q=function(s){return el.querySelector(s)};
-var hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=q('.chu__heard'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
+var hi=q('.chu__hi'),log=q('.chu__log'),inp=q('.chu__in'),stateEl=q('.chu__state'),live=q('.chu__live'),heard=document.createElement('p'),ls=q('.chu__livestate'),empty=q('.chu__empty'),spk=q('.chu__spk'),stopBtn=q('.chu__stop'),dict=q('.chu__dict'),conv=q('.chu__conv'),sel=q('.chu__sel');
 hi.textContent=C.greeting;
-function setState(t,cls){stateEl.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
+function setState(t,cls){stateEl.textContent=t;ls.textContent=t;['is-listening','is-thinking','is-talking'].forEach(function(c){el.classList.remove(c)});if(cls)el.classList.add(cls)}
 function grow(){inp.style.height='40px';inp.style.height=Math.max(40,Math.min(inp.scrollHeight,110))+'px'}
 function render(){log.innerHTML='';st.msgs.forEach(function(m){bubble(m.r,m.t,m.go,true)});empty.hidden=st.msgs.length>0;el.classList.toggle('is-open',st.open);live.hidden=!st.conv;el.classList.toggle('is-conv',st.conv)}
 function bubble(r,t,go,quiet){var p=document.createElement('div');p.className='chu__m '+r;var s=document.createElement('span');s.textContent=t;p.appendChild(s);if(go){var a=document.createElement('a');a.href=go;a.textContent='Open';a.className='chu__go';p.appendChild(a)}log.appendChild(p);log.scrollTop=log.scrollHeight;if(!quiet)empty.hidden=true;return p}
@@ -60,7 +60,7 @@ var finals=buf;
 function bump(){clearTimeout(silence);if(mode==='conv'){silence=setTimeout(function(){var t=(finals+' '+(heard.dataset.i||'')).trim();finals='';heard.textContent='';heard.dataset.i='';if(t)ask(t);else if(rec===r){try{r.stop()}catch(e){}}},2000)}}
 r.onstart=function(){setState('Listening','is-listening');if(m==='dict'){dict.classList.add('is-on');el.classList.add('is-dict')}};
 r.onresult=function(e){var interim='';for(var i=e.resultIndex;i<e.results.length;i++){var s=e.results[i][0].transcript;if(e.results[i].isFinal)finals+=(finals&&!/\s$/.test(finals)?' ':'')+s.trim();else interim+=s}
-heard.dataset.i=interim;if(m==='dict'){inp.value=(finals+' '+interim).trim();grow()}else{heard.textContent=(finals+' '+interim).trim()}bump()};
+heard.dataset.i=interim;if(m==='dict'){inp.value=(finals+' '+interim).trim();grow()}bump()};
 r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){mode='';st.conv=false;save();render();bubble('n','Microphone is blocked. Allow it for this app, or type instead.')}};
 r.onend=function(){if(rec!==r)return;if(mode===m&&!busy){setTimeout(function(){if(rec===r&&mode===m){try{r.start()}catch(e){}}},150)}else{setState('Ready','')}};
 try{r.start()}catch(e){}}
