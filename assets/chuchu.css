@@ -1,0 +1,16 @@
+.chu{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9990;width:min(680px,calc(100vw - 20px));font:15px/1.4 inherit;color:#111}
+.chu__bar{display:flex;align-items:center;gap:8px;background:#111;color:#fff;border-radius:999px;padding:6px 8px 6px 14px}
+.chu__dot{width:10px;height:10px;border-radius:50%;background:#5B80F0;flex:none}
+.chu.is-listening .chu__dot{background:#E5484D;animation:chupulse 1s ease-in-out infinite}
+.chu__hi{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.chu__in{flex:1;min-width:0;background:transparent;border:0;color:#fff;font:inherit;outline:0;display:none}
+.chu.is-open .chu__in{display:block}.chu.is-open .chu__hi{display:none}
+.chu__b{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#2a2a2a;color:#fff;cursor:pointer;display:grid;place-items:center;font-size:16px}
+.chu__b:hover{background:#3a3a3a}.chu__b[aria-pressed=false]{opacity:.5}
+.chu__x{background:transparent}
+.chu__log{display:none;margin-top:8px;background:#fff;border:1px solid #e3e3e3;border-radius:18px;padding:12px 14px;max-height:45vh;overflow:auto}
+.chu.is-open .chu__log{display:block}
+.chu__m{margin:0 0 8px}.chu__m.u{color:#666;font-size:13px}.chu__m.c{color:#111}
+@keyframes chupulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.chu.is-listening .chu__dot{animation:none}}
+@media (max-width:760px){.chu{top:6px}}
