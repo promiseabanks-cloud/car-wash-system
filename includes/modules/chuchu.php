@@ -54,10 +54,8 @@ function chu_voices() {
 }
 
 function chu_voice() {
-	$v = (string) get_user_meta( get_current_user_id(), 'chu_voice', true );
-	if ( ! isset( chu_voices()[ $v ] ) ) {
-		$v = (string) get_site_option( 'chu_voice', 'Sulafat' );
-	}
+	// One voice for everyone, chosen in Chuchu settings.
+	$v = (string) get_site_option( 'chu_voice', 'Sulafat' );
 	return isset( chu_voices()[ $v ] ) ? $v : 'Sulafat';
 }
 
@@ -606,6 +604,10 @@ function chu_rest_speak( WP_REST_Request $r ) {
 		return new WP_REST_Response( array( 'error' => 'nospeech' ), 200 );
 	}
 	$voice = chu_voice();
+	$pv    = sanitize_text_field( (string) $r['voice'] );
+	if ( '' !== $pv && isset( chu_voices()[ $pv ] ) ) {
+		$voice = $pv; // lets the settings page play a sample of a voice
+	}
 	// Short fixed phrases (like "One moment.") are saved once per voice so they play instantly and cost nothing.
 	$cache = '';
 	if ( mb_strlen( $text ) <= 60 ) {
@@ -794,11 +796,13 @@ function chu_screen() {
 	echo '<form method="post" class="chs-card" data-busy><input type="hidden" name="_chu" value="' . esc_attr( wp_create_nonce( 'chu_save' ) ) . '">';
 	echo '<h3>Switch on</h3><label class="chs-row"><input type="checkbox" name="chu_on" value="1"' . checked( $on, true, false ) . '><span><b>Show Chuchu in the staff app</b><small>Appears at the top for the people listed below.</small></span></label>';
 	echo '<h3>Gemini key</h3><label class="chs-field"><span>' . ( $has ? 'A key is saved and hidden. Paste a new one only to replace it.' : 'Paste the key from Google AI Studio.' ) . '</span><input class="ui-in" type="password" name="chu_key" autocomplete="off" placeholder="' . ( $has ? 'Leave empty to keep the saved key' : 'Paste the key here' ) . '"></label>';
-	echo '<h3>Voice</h3><label class="chs-field"><span>The default voice. Each person can pick their own from the Chuchu bar.</span><select class="ui-in" name="chu_voice">';
+	echo '<h3>Voice</h3><label class="chs-field"><span>Chuchu\'s voice, the same for everyone. Press Hear it to listen before you save.</span><select class="ui-in" id="chu-vsel" name="chu_voice">';
 	foreach ( chu_voices() as $k => $v ) {
 		echo '<option value="' . esc_attr( $k ) . '"' . selected( (string) get_site_option( 'chu_voice', 'Sulafat' ), $k, false ) . '>' . esc_html( $v[0] . ' (' . $v[1] . ')' ) . '</option>';
 	}
 	echo '</select></label>';
+	echo '<div class="chs-actions"><button class="ui-btn ui-btn--ghost" type="button" id="chu-hear">Hear it</button><span class="ui-fine" id="chu-hear-s"></span></div>';
+	echo '<script>(function(){var b=document.getElementById("chu-hear"),s=document.getElementById("chu-vsel"),m=document.getElementById("chu-hear-s");if(!b)return;b.addEventListener("click",function(){m.textContent="One moment...";fetch(' . wp_json_encode( esc_url_raw( rest_url( 'c1904/v1/chuchu/speak' ) ) ) . ',{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-WP-Nonce":' . wp_json_encode( wp_create_nonce( 'wp_rest' ) ) . '},body:JSON.stringify({text:"Hello, this is how I sound. How can I help you today?",voice:s.value})}).then(function(r){return r.json()}).then(function(d){if(d&&d.wav){m.textContent="";new Audio("data:audio/wav;base64,"+d.wav).play()}else{m.textContent="The voice is resting for now (free limit). Try again later."}}).catch(function(){m.textContent="Could not play it."})})})();</script>';
 	echo '<h3>Greeting</h3><label class="chs-field"><span>Title used when the CEO is greeted</span><input class="ui-in" type="text" name="chu_title" maxlength="12" value="' . esc_attr( (string) get_site_option( 'chu_ceo_title', 'Mr.' ) ) . '"></label>';
 	echo '<div class="chs-actions"><button class="ui-btn" type="submit" name="chu_act" value="save">Save</button>';
 	if ( $has ) {
