@@ -589,11 +589,13 @@
       else if (balance !== null && s.t > balance) { ok = false; walletHint.textContent = 'Wallet has ' + naira(balance) + ', not enough for ' + naira(s.t) + '. Top up first or pick another way to pay.'; walletHint.classList.add('is-bad'); }
       else { walletHint.textContent = 'Wallet balance: ' + naira(balance); walletHint.classList.remove('is-bad'); }
     }
+    if (m === 'WEBSITE') { var wr = $('[data-cafe-webref]', form); if (!wr || !wr.value.trim()) ok = false; }
     charge.disabled = !ok;
     charge.textContent = s.t ? 'Take ' + naira(s.t) : 'Take payment';
   }
   $$('input[name=payment_method]', form).forEach(function (r) { r.addEventListener('change', function () { gate(); cashChange(); syncName();queuePush(); }); });
   given.addEventListener('input', cashChange);
+  var webRef = $('[data-cafe-webref]', form); if (webRef) webRef.addEventListener('input', gate);
 
   function pickCustomer(it) {
     custId.value = it.id; balance = it.balance;

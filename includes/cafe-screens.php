@@ -91,7 +91,7 @@ function c1904_staff_screen_cafe() {
 						<span class="cafe-change" data-cafe-change hidden></span>
 					</p>
 					<div class="cafe-web" data-cafe-web hidden>
-						<label class="ui-field"><span>Website order number <small>optional, from the customer's confirmation</small></span><input type="text" name="web_ref" maxlength="30" autocomplete="off" placeholder="e.g. 1042" data-cafe-webref></label>
+						<label class="ui-field"><span>Website order number <small>required, from the customer's confirmation</small></span><input type="text" name="web_ref" maxlength="30" autocomplete="off" placeholder="e.g. 1042" data-cafe-webref></label>
 						<p class="ui-fine">The customer already paid on the website. This goes to the kitchen and is counted under Website orders. Orders placed on the website with payment confirmed arrive here by themselves, so do not enter those.</p>
 					</div>
 					<div class="cafe-wallet" data-cafe-wallet hidden>

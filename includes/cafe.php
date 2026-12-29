@@ -348,7 +348,7 @@ function c1904_cafe_web_ref( $raw ) {
 	global $wpdb;
 	$ref = strtoupper( preg_replace( '/[^A-Za-z0-9\-]/', '', (string) $raw ) );
 	if ( '' === $ref ) {
-		return '';
+		return new WP_Error( 'c1904_cafe', 'Type the website order number from the customer\'s confirmation. It stops the same order being entered twice.' );
 	}
 	$ref = substr( $ref, 0, 30 );
 	$t   = c1904_table( 'cafe_orders' );
