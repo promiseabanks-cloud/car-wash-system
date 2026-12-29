@@ -205,6 +205,7 @@ function c1904_shell() {
 			'cafe_pay'     => 'Cafe payments',
 			'cafe_item'    => 'Menu item',
 			'cafe_sales'   => 'Cafe sales',
+			'cafe_items'   => 'Items sold',
 			'cafe_orders'  => 'Orders today',
 			'cafe_chowdeck' => 'Chowdeck orders',
 			'cafe_screen'  => 'Customer screen',
@@ -250,6 +251,9 @@ function c1904_shell() {
 				$screen = 'more';
 			}
 			$screen = c1904_unit_gate( $screen );
+			if ( 'cafe_items' === $screen && ! current_user_can( 'c1904_manage' ) && ! current_user_can( 'c1904_finance' ) ) {
+				$screen = 'cafe';
+			}
 			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales', 'cafe_pay' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
 			}

@@ -29,6 +29,7 @@ function c1904_cafe_nav() {
 		'cafe_chowdeck' => array( 'Chowdeck', 'bolt', false ),
 		'cafe_menu'   => array( 'Menu', 'tag', true ),
 		'cafe_sales'  => array( 'Sales', 'chart', true ),
+		'cafe_items'  => array( 'Items sold', 'cup', true ),
 		'cafe_screen' => array( 'Screen', 'monitor', false ),
 	);
 	foreach ( $nav as $k => $n ) {
