@@ -257,7 +257,8 @@ function c1904_cal_by_method( $washes, $orders, $only = '' ) {
 	}
 	foreach ( $orders as $o ) {
 		if ( 'OK' === $o->status && ( '' === $only || 0 === strpos( (string) $o->created_at, $only ) ) ) {
-			$by[ $o->payment_method ] = ( $by[ $o->payment_method ] ?? 0 ) + (int) $o->amount;
+			$ch        = c1904_pay_channel( $o->payment_method );
+			$by[ $ch ] = ( $by[ $ch ] ?? 0 ) + (int) $o->amount;
 		}
 	}
 	arsort( $by );

@@ -79,7 +79,7 @@ function c1904_staff_screen_cafe() {
 				<div class="cafe-pay">
 					<span class="cafe-pay__t">Paid by</span>
 					<div class="ui-pay ui-pay--chowdeck" role="group" aria-label="Payment">
-						<?php foreach ( array( 'CASH' => array( 'Cash', 'wallet' ), 'TRANSFER' => array( 'Transfer', 'phone' ), 'POS' => array( 'POS', 'tag' ), 'WALLET' => array( 'Wallet', 'user' ) ) as $k => $p ) : ?>
+						<?php foreach ( array( 'CASH' => array( 'Cash', 'wallet' ), 'TRANSFER' => array( 'Transfer', 'phone' ), 'POS' => array( 'POS', 'tag' ), 'WALLET' => array( 'Wallet', 'user' ), 'WEBSITE' => array( 'Website order', 'globe' ) ) as $k => $p ) : ?>
 							<?php if ( 'WALLET' === $k ) : ?>
 								<button type="button" class="ui-paybtn" data-cdo-open aria-haspopup="dialog"><span><?php echo c1904_icon( 'bolt' ); // phpcs:ignore ?>Chowdeck</span></button>
 							<?php endif; ?>
@@ -90,6 +90,10 @@ function c1904_staff_screen_cafe() {
 						<label class="ui-field"><span>Cash given <small>optional, to work out change</small></span><input type="number" inputmode="numeric" min="0" step="50" data-cafe-given placeholder="₦"></label>
 						<span class="cafe-change" data-cafe-change hidden></span>
 					</p>
+					<div class="cafe-web" data-cafe-web hidden>
+						<label class="ui-field"><span>Website order number <small>optional, from the customer's confirmation</small></span><input type="text" name="web_ref" maxlength="30" autocomplete="off" placeholder="e.g. 1042" data-cafe-webref></label>
+						<p class="ui-fine">The customer already paid on the website. This goes to the kitchen and is counted under Website orders. Orders placed on the website with payment confirmed arrive here by themselves, so do not enter those.</p>
+					</div>
 					<div class="cafe-wallet" data-cafe-wallet hidden>
 						<div class="ui-lookup">
 							<label class="ui-search"><?php echo c1904_icon( 'search' ); // phpcs:ignore ?><input type="search" placeholder="Customer name, phone or 1904-ID" data-suggest="customer" data-suggest-empty="No customer matches yet." data-cafe-lookup aria-label="Find the customer paying from their wallet"></label>

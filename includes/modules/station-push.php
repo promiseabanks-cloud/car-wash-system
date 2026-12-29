@@ -77,7 +77,7 @@ add_action('init',function(){
 },7);
 /** Counter sales and confirmed Chowdeck orders enter the same station queues. */
 function kb19_order_in_prep($o){
- return $o && $o->status==='OK' && ($o->source==='COUNTER' || ($o->source==='CHOWDECK' && $o->stage==='PREPARING'));
+ return $o && $o->status==='OK' && ($o->source==='COUNTER' || ($o->source==='CHOWDECK' && $o->stage==='PREPARING') || ($o->source==='ONLINE' && in_array($o->stage,['NEW','PREPARING'],true)));
 }
 function kb19_dispatch($id){
  global $wpdb;

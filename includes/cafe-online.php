@@ -500,6 +500,7 @@ function c1904_co_set_stage( $id, $stage, $actor, array $extra = array() ) {
 	}
 	$wpdb->update( c1904_table( 'cafe_orders' ), $row, array( 'id' => (int) $o->id ) );
 	$o = c1904_cafe_get_order( (int) $o->id );
+	update_option( 'kq19_revision', wp_generate_uuid4(), false ); // Kitchen screens refresh.
 	if ( 'PREPARING' === $stage ) {
 		c1904_co_mail_customer( $o, 'preparing' );
 	} elseif ( 'READY' === $stage ) {
@@ -545,6 +546,7 @@ function c1904_co_cancel( $id, $reason, $actor ) {
 		return $r;
 	}
 	$wpdb->update( c1904_table( 'cafe_orders' ), array( 'stage' => 'CANCELLED' ), array( 'id' => (int) $o->id ) );
+	update_option( 'kq19_revision', wp_generate_uuid4(), false ); // Off the kitchen queue.
 	c1904_co_mail_customer( c1904_cafe_get_order( (int) $o->id ), 'cancelled' );
 	return 'CARD' === $o->payment_method
 		? 'Order cancelled. Refund ' . c1904_naira( $o->amount ) . ' to the customer in the ' . c1904_card_label( c1904_ref_gateway( $o->pay_ref ) ) . ' dashboard.'
@@ -570,11 +572,20 @@ function c1904_co_items_text( $o ) {
 	return implode( ', ', array_map( fn( $l ) => $l['qty'] . '× ' . $l['name'], c1904_cafe_lines( $o ) ) );
 }
 
+/** Tells the kitchen screens (and station alerts) that a paid website order is waiting. Safe to call twice. */
+function c1904_co_kitchen_ping( $o ) {
+	update_option( 'kq19_revision', wp_generate_uuid4(), false );
+	if ( $o && function_exists( 'kb19_schedule' ) ) {
+		kb19_schedule( (int) $o->id );
+	}
+}
+
 /** A paid order arrived: confirm to the customer and alert the cafe. */
 function c1904_co_announce( $o ) {
 	if ( ! $o ) {
 		return;
 	}
+	c1904_co_kitchen_ping( $o ); // Paid: the kitchen queue gets it straight away.
 	c1904_co_mail_customer( $o, 'received' );
 	c1904_mail(
 		c1904_notify_emails(),

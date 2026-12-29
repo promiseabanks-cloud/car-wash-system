@@ -151,12 +151,12 @@ function kq19_decorate(&$out,$items,$day){
  $begin=$day===$today?gmdate('Y-m-d',strtotime($day.' -1 day')):$day;
  $end=gmdate('Y-m-d',strtotime($day.' +1 day'));
  $t=c1904_table('cafe_orders');
- $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.order_key,o.items,o.created_at,o.customer_name,o.note,o.status,o.source,o.stage,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source IN ('COUNTER','CHOWDECK') AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
+ $rows=$wpdb->get_results($wpdb->prepare("SELECT o.id,o.order_key,o.items,o.created_at,o.customer_name,o.note,o.status,o.source,o.stage,o.fulfil,d.option_value AS completed FROM $t o LEFT JOIN $wpdb->options d ON d.option_name=CONCAT('$prefix',o.id) WHERE o.status='OK' AND o.source IN ('COUNTER','CHOWDECK','ONLINE') AND o.id>%d AND o.created_at>=%s AND o.created_at<%s ORDER BY o.created_at,o.id",$start,$begin.' 00:00:00',$end.' 00:00:00'));
  foreach($rows as $o){
  $done=maybe_unserialize($o->completed);
  if($done){if(substr($done['at'],0,10)===$day)$out['done'][]=$done;continue;}
  if(!kb19_order_in_prep($o))continue;
- $delivery=$o->source==='CHOWDECK';
+ $delivery=$o->source==='CHOWDECK'||($o->source==='ONLINE'&&$o->fulfil==='DELIVERY');
  $sig=kq19_ticket($o,$items);
  if(!$sig)continue;
  $take=get_option('dining1904_'.$o->id,[]);
@@ -166,7 +166,7 @@ function kq19_decorate(&$out,$items,$day){
  if(($items[$id]??'')==='fresh')$lines[]=['id'=>$id,'name'=>$l['name'],'qty'=>$qty,'service'=>$delivery?'Delivery':dining1904_label($qty,(int)($take[$id]??0))];
  }
  $lines=kq19_pre_subtract($lines,$o->order_key??'');if(!$lines)continue;
- $out['queue'][]=['id'=>(int)$o->id,'sig'=>$sig,'ref'=>c1904_cafe_receipt_no($o),'name'=>trim($o->customer_name??'')?:($delivery?'Chowdeck customer':'Walk-in'),'via'=>$delivery?'Chowdeck':'','epoch'=>(new DateTimeImmutable($o->created_at,wp_timezone()))->getTimestamp(),'server'=>get_option('cafe1904_waiter_order_'.$o->id,[])['name']??'','at'=>mysql2date('j M · g:i a',$o->created_at),'note'=>$o->note,'lines'=>$lines];
+ $out['queue'][]=['id'=>(int)$o->id,'sig'=>$sig,'ref'=>c1904_cafe_receipt_no($o),'name'=>trim($o->customer_name??'')?:($delivery?'Chowdeck customer':'Walk-in'),'via'=>$o->source==='CHOWDECK'?'Chowdeck':($o->source==='ONLINE'?'Website':''),'epoch'=>(new DateTimeImmutable($o->created_at,wp_timezone()))->getTimestamp(),'server'=>get_option('cafe1904_waiter_order_'.$o->id,[])['name']??'','at'=>mysql2date('j M · g:i a',$o->created_at),'note'=>$o->note,'lines'=>$lines];
  }
  kq19_pre_merge($out,$items,$day,$bar);
 }
