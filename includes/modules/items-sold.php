@@ -82,11 +82,11 @@ function c1904_staff_screen_cafe_items() {
 		echo '<a class="ui-chip ' . ( $r[0] === $from && $r[1] === $to ? 'is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'cafe_items', $args ) ) . '">' . esc_html( $l ) . '</a>';
 	}
 	echo '</div>';
-	echo '<form method="get" class="ui-daterange"><input type="hidden" name="tab" value="cafe_items">';
-	echo '<label class="ui-field"><span>Pick a month</span><input type="month" name="month" value="' . esc_attr( $from && $to && substr( $from, 0, 7 ) === substr( $to, 0, 7 ) && '01' === substr( $from, 8 ) ? substr( $from, 0, 7 ) : '' ) . '" max="' . esc_attr( substr( $today, 0, 7 ) ) . '"></label>';
-	echo '<button class="ui-btn ui-btn--sm">Show</button></form>';
-	echo '<form method="get" class="ui-daterange"><input type="hidden" name="tab" value="cafe_items">';
-	echo '<label class="ui-field"><span>From</span><input type="date" name="from" value="' . esc_attr( $from ) . '"></label><label class="ui-field"><span>To</span><input type="date" name="to" value="' . esc_attr( $to ) . '"></label><button class="ui-btn ui-btn--sm">Show</button></form>';
+	echo '<style>.is-pick{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin:4px 0 10px}.is-pick .ui-btn{height:48px}.is-more{margin:0 0 14px}.is-more summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--accent);padding:6px 0}.is-more .ui-daterange{margin:8px 0 0}.is-more .ui-daterange .ui-btn{grid-column:span 2}.is-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.is-tiles .ui-stat--hero{grid-column:span 2}.is-rank{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--soft);font-size:11.5px;font-weight:800}.is-top .is-rank{background:var(--accent);color:#fff}.is-bar b small{font-weight:600;color:var(--muted);margin-left:6px}.is-zero{opacity:.55}</style>';
+	$mval = $from && $to && substr( $from, 0, 7 ) === substr( $to, 0, 7 ) && '01' === substr( $from, 8 ) ? substr( $from, 0, 7 ) : '';
+	echo '<form method="get" class="is-pick"><input type="hidden" name="tab" value="cafe_items"><label class="ui-field"><span>Pick a month</span><input type="month" name="month" value="' . esc_attr( $mval ) . '" max="' . esc_attr( substr( $today, 0, 7 ) ) . '"></label><button class="ui-btn">Show</button></form>';
+	echo '<details class="is-more"' . ( $from && ! $mval && ! in_array( array( $from, $to ), array_values( $ranges ), true ) ? ' open' : '' ) . '><summary>Or choose exact dates</summary><form method="get" class="ui-daterange"><input type="hidden" name="tab" value="cafe_items">';
+	echo '<label class="ui-field"><span>From</span><input type="date" name="from" value="' . esc_attr( $from ) . '"></label><label class="ui-field"><span>To</span><input type="date" name="to" value="' . esc_attr( $to ) . '"></label><button class="ui-btn ui-btn--sm">Show</button></form></details>';
 
 	$sold = c1904_is_totals( $from, $to );
 	$rows = array();
@@ -113,8 +113,8 @@ function c1904_staff_screen_cafe_items() {
 	$money = array_sum( array_column( $rows, 'money' ) );
 
 	$label = ! $from && ! $to ? 'Since the first sale' . ( c1904_is_first_sale() ? ' (' . c1904_is_first_sale() . ')' : '' ) : mysql2date( 'j M Y', $from ?: $today ) . ' to ' . mysql2date( 'j M Y', $to ?: $today );
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Items sold</span><b data-count="' . (int) $units . '">' . (int) $units . '</b><small>' . esc_html( $label ) . '</small></div>';
-	echo '<div class="ui-stat"><span>Worth</span><b data-count="' . (int) $money . '">' . esc_html( c1904_naira( $money ) ) . '</b></div></div>';
+	echo '<div class="ui-stats is-tiles"><div class="ui-stat ui-stat--hero"><span>Items sold</span><b data-count="' . (int) $units . '">' . (int) $units . '</b><small>' . esc_html( $label ) . '</small></div>';
+	echo '<div class="ui-stat"><span>Worth</span><b>' . esc_html( c1904_naira( $money ) ) . '</b></div><div class="ui-stat"><span>Kinds sold</span><b>' . (int) count( array_filter( array_column( $rows, 'qty' ) ) ) . '</b><small>of ' . (int) count( $rows ) . ' items</small></div></div>';
 
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>Every item</h3></div>';
 	if ( ! $rows ) {
@@ -122,8 +122,10 @@ function c1904_staff_screen_cafe_items() {
 	} else {
 		$max = max( 1, max( array_column( $rows, 'qty' ) ) );
 		echo '<div class="ui-card ui-bars">';
+		$n = 0;
 		foreach ( $rows as $r ) {
-			echo '<div class="ui-bar"><span>' . esc_html( $r['name'] ) . ( $r['cat'] ? ' <small>' . esc_html( $r['cat'] ) . '</small>' : '' ) . ( $r['gone'] ? ' <small>(removed)</small>' : '' ) . '</span><b>' . (int) $r['qty'] . ' sold</b><i style="width:' . esc_attr( $r['qty'] ? max( 3, round( $r['qty'] / $max * 100 ) ) : 0 ) . '%"></i></div>'; // phpcs:ignore
+			$n++;
+			echo '<div class="ui-bar is-bar' . ( $n <= 3 && $r['qty'] ? ' is-top' : '' ) . ( $r['qty'] ? '' : ' is-zero' ) . '"><span><em class="is-rank">' . (int) $n . '</em>' . esc_html( $r['name'] ) . ( $r['cat'] ? ' <small>' . esc_html( $r['cat'] ) . '</small>' : '' ) . ( $r['gone'] ? ' <small>(removed)</small>' : '' ) . '</span><b>' . (int) $r['qty'] . ' sold' . ( $units && $r['qty'] ? '<small>' . round( $r['qty'] / $units * 100 ) . '%</small>' : '' ) . '</b><i style="width:' . esc_attr( $r['qty'] ? max( 3, round( $r['qty'] / $max * 100 ) ) : 0 ) . '%"></i></div>'; // phpcs:ignore
 		}
 		echo '</div>';
 	}
