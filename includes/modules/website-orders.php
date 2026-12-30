@@ -43,7 +43,18 @@ function c1904_wo_waiting() {
 	return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . c1904_table( 'cafe_orders' ) . " WHERE source = 'ONLINE' AND status = 'OK' AND stage IN ('NEW','PREPARING')" ); // phpcs:ignore
 }
 
+function c1904_wo_assets() {
+	static $done = false;
+	if ( $done ) {
+		return;
+	}
+	$done = true;
+	$v    = C1904_VERSION . '.' . (int) @filemtime( C1904_DIR . 'assets/website-orders.css' );
+	echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/website-orders.css?v=' . $v ) . '">'; // phpcs:ignore
+}
+
 function c1904_wo_panel() {
+	c1904_wo_assets();
 	$today = c1904_today();
 	$ts    = strtotime( $today );
 	$tod   = c1904_wo_totals( $today, $today );
@@ -52,19 +63,32 @@ function c1904_wo_panel() {
 	$all   = c1904_wo_totals();
 	$wait  = c1904_wo_waiting();
 	$ord   = fn( $c ) => (int) $c . ' ' . ( 1 === (int) $c ? 'order' : 'orders' );
-	echo '<section class="ui-sec wo-panel"><div class="ui-sec__head"><h3>Website orders</h3>';
-	echo '<small class="cafe-count">' . (int) $wait . ' ' . ( $wait ? 'in the kitchen now' : 'waiting' ) . '</small></div>';
-	echo '<div class="ui-stats"><div class="ui-stat ui-stat--hero"><span>Website orders today</span><b data-count="' . (int) $tod['amount'] . '">' . esc_html( c1904_naira( $tod['amount'] ) ) . '</b><small>' . esc_html( $ord( $tod['n'] ) ) . '</small></div>'; // phpcs:ignore
-	echo c1904_stat_tile( 'This week', $wk['amount'], $ord( $wk['n'] ) ); // phpcs:ignore
-	echo c1904_stat_tile( 'This month', $mo['amount'], $ord( $mo['n'] ) ); // phpcs:ignore
-	echo c1904_stat_tile( 'All time', $all['amount'], $ord( $all['n'] ) ); // phpcs:ignore
-	echo '</div>';
-	$w = fn( $v ) => $tod['amount'] > 0 ? max( $v > 0 ? 3 : 0, (int) round( $v / $tod['amount'] * 100 ) ) : 0;
-	echo '<div class="ui-card ui-bars" style="margin-top:12px"><div class="ui-bar"><span>Paid by card today</span><b>' . esc_html( c1904_naira( $tod['card'] ) ) . '</b><i style="width:' . (int) $w( $tod['card'] ) . '%"></i></div>';
-	echo '<div class="ui-bar"><span>Paid from wallet today <small>shown under Wallet in finance</small></span><b>' . esc_html( c1904_naira( $tod['wallet'] ) ) . '</b><i style="width:' . (int) $w( $tod['wallet'] ) . '%"></i></div>';
-	echo '<div class="ui-bar"><span>Typed in at the counter today</span><b>' . esc_html( c1904_naira( $tod['typed'] ) ) . '</b><i style="width:' . (int) $w( $tod['typed'] ) . '%"></i></div></div>';
-	if ( current_user_can( 'c1904_finance' ) || current_user_can( 'c1904_manage' ) ) {
-		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" style="margin-top:12px" href="' . esc_url( c1904_staff_link( 'fin_today', array( 'u' => 'cafe', 'ch' => 'WEBSITE', 'range' => 'today' ) ) ) . '">' . c1904_icon( 'list' ) . '<span>Every website sale today, with who and what</span></a>'; // phpcs:ignore
+	$pct   = fn( $v ) => $tod['amount'] > 0 ? round( $v / $tod['amount'] * 100, 2 ) : 0;
+	$parts = array(
+		array( 'card', 'By card', $tod['card'] ),
+		array( 'wallet', 'From wallet', $tod['wallet'] ),
+		array( 'typed', 'Typed in at the counter', $tod['typed'] ),
+	);
+	echo '<section class="ui-sec wo">';
+	echo '<div class="wo-head"><h3>Website orders</h3><span class="wo-live' . ( $wait ? ' is-on' : '' ) . '"><i></i>' . ( $wait ? (int) $wait . ' in the kitchen now' : 'Nothing waiting' ) . '</span></div>';
+	echo '<div class="wo-hero"><div class="wo-hero__main"><span>Today</span><b data-count="' . (int) $tod['amount'] . '">' . esc_html( c1904_naira( $tod['amount'] ) ) . '</b><small>' . esc_html( $ord( $tod['n'] ) ) . ' from the website</small></div>'; // phpcs:ignore
+	echo '<div class="wo-hero__split"><span>How today was paid</span><div class="wo-bar" role="img" aria-label="Split of today\'s website money">';
+	foreach ( $parts as $pt ) {
+		echo '<i class="wo-' . esc_attr( $pt[0] ) . '" style="width:' . esc_attr( $pct( $pt[2] ) ) . '%"></i>';
 	}
-	echo '<p class="ui-fine">Paid orders go to the kitchen, and drinks to the barista, as soon as payment is confirmed.</p></section>';
+	echo '</div><ul>';
+	foreach ( $parts as $pt ) {
+		echo '<li class="wo-' . esc_attr( $pt[0] ) . '"><i></i><span>' . esc_html( $pt[1] ) . '</span><b>' . esc_html( c1904_naira( $pt[2] ) ) . '</b></li>';
+	}
+	echo '</ul></div></div>';
+	echo '<div class="wo-tiles">';
+	foreach ( array( array( 'This week', $wk ), array( 'This month', $mo ), array( 'All time', $all ) ) as $tl ) {
+		echo '<div class="wo-tile"><span>' . esc_html( $tl[0] ) . '</span><b>' . esc_html( c1904_naira( $tl[1]['amount'] ) ) . '</b><small>' . esc_html( $ord( $tl[1]['n'] ) ) . '</small></div>'; // phpcs:ignore
+	}
+	echo '</div>';
+	echo '<p class="wo-note">Wallet-paid website orders are counted under Wallet in the finance desk. Paid orders go to the kitchen, and drinks to the barista, as soon as payment is confirmed.</p>';
+	if ( current_user_can( 'c1904_finance' ) || current_user_can( 'c1904_manage' ) ) {
+		echo '<a class="wo-link" href="' . esc_url( c1904_staff_link( 'fin_today', array( 'u' => 'cafe', 'ch' => 'WEBSITE', 'range' => 'today' ) ) ) . '"><span>See every website sale today</span>' . c1904_icon( 'list' ) . '</a>'; // phpcs:ignore
+	}
+	echo '</section>';
 }
