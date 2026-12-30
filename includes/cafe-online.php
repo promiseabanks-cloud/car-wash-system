@@ -745,9 +745,6 @@ add_action(
 /** Staff actions from the Orders board (called first thing by c1904_cafe_handle). */
 function c1904_co_staff_handle( $action, array $post, $me ) {
 	$orders = c1904_staff_link( 'cafe_orders' );
-	if ( 0 === strpos( $action, 'cafe_online_desk_' ) ) {
-		c1904_desk_staff( $action, $post, $me );
-	}
 	if ( 'cafe_online_toggle' === $action ) {
 		if ( ! current_user_can( 'c1904_manage' ) ) {
 			c1904_redirect_with( $orders, 'Only a manager can switch online orders on or off.', true );
@@ -1196,7 +1193,6 @@ function c1904_co_board() {
 		echo '<button class="ui-btn ui-btn--sm">Save wording</button></form></details>';
 	}
 	echo '</section>';
-	c1904_desk_board();
 }
 
 /** On the board: the code the rider must give before the order is released (managers can override). */
@@ -1452,5 +1448,4 @@ add_action(
 	102
 );
 
-require_once C1904_DIR . 'includes/cafe-desks.php';
 require_once C1904_DIR . 'includes/cafe-gokada.php';

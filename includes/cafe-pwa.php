@@ -36,7 +36,7 @@ add_action(
 				'id'               => '/?side=cafe',
 				'name'             => '1904 Cafe',
 				'short_name'       => '1904 Cafe',
-				'description'      => 'Order ahead, book a desk and pay from your 1904 wallet.',
+				'description'      => 'Order ahead, become a member and pay from your 1904 wallet.',
 				'lang'             => 'en-NG',
 				'start_url'        => home_url( '/?side=cafe&source=pwa' ),
 				'scope'            => home_url( '/' ),

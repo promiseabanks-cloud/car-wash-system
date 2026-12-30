@@ -44,10 +44,10 @@ function c1904_customer_handle_post() {
 		if ( $then['then'] ) {
 			update_user_meta( $r, 'c1904_services', 'both' ); // They came to book a wash.
 		}
-		if ( ! $then['then'] && ! c1904_has_carwash( $r ) && ! in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+		if ( ! $then['then'] && ! c1904_has_carwash( $r ) && ! in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'checkin', 'order' ), true ) ) {
 			c1904_redirect_with( c1904_app_link( 'cafe' ), 'Welcome to 1904! Your account is ready.' );
 		}
-		if ( $then['then'] || in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+		if ( $then['then'] || in_array( (string) ( $q['tab'] ?? '' ), array( 'cafe', 'menu', 'desk', 'member', 'checkin', 'order' ), true ) ) {
 			c1904_redirect_with( $then['then'] ? c1904_app_link( 'car', array_filter( $then ) ) : c1904_app_link( (string) $q['tab'] ), 'Welcome to 1904! Your account is ready.' );
 		}
 		c1904_redirect_with( c1904_app_link( 'pick' ), 'Welcome to 1904! Where would you like to start?' );

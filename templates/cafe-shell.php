@@ -43,6 +43,7 @@ $body = ob_get_clean();
 		<header class="cx-top">
 			<?php if ( $s['back'] ) : ?><a class="ui-top__back" href="<?php echo esc_url( $s['back'] ); ?>" aria-label="Back"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?></a><?php endif; ?>
 			<h1><?php echo esc_html( $s['title'] ); ?></h1>
+			<?php if ( function_exists( 'c1904_mb_top_button' ) ) { c1904_mb_top_button(); } // One tap: the member code goes on the customer screen. ?>
 			<span class="cx-top__meta"><b data-clock><?php echo esc_html( current_time( 'H:i' ) ); ?></b><small><?php echo esc_html( current_time( 'D j M' ) ); ?></small></span>
 			<?php echo c1904_theme_toggle(); // phpcs:ignore ?>
 			<?php if ( c1904_multi_unit() ) : ?><a class="cx-top__car" href="<?php echo esc_url( c1904_staff_link( 'hub' ) ); ?>" aria-label="Overview"><?php echo c1904_icon( 'home' ); // phpcs:ignore ?></a><?php endif; ?>

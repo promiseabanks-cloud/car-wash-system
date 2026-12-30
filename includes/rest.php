@@ -17,6 +17,7 @@ function c1904_customer_summary( $user_id ) {
 		'phone'   => (string) get_user_meta( $u->ID, 'c1904_phone', true ),
 		'avatar'  => c1904_avatar_url( $u->ID ),
 		'balance' => c1904_wallet_balance( $u->ID ),
+		'member'  => function_exists( 'c1904_mb_brief' ) ? c1904_mb_brief( $u->ID ) : null,
 		'cars'    => array_map(
 			fn( $c ) => array(
 				'id'    => (int) $c->id,
@@ -32,7 +33,7 @@ function c1904_customer_summary( $user_id ) {
 	);
 }
 
-/** Finds customers by email, phone, plate, customer ID or name. */
+/** Finds customers by email, phone, plate, 1904 ID or name. */
 function c1904_find_customers( $q, $limit = 8 ) {
 	global $wpdb;
 	$q = trim( (string) $q );

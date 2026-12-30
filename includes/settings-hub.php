@@ -59,6 +59,9 @@ function c1904_hub_groups() {
 	$caf = array();
 	if ( $mg && $cafe ) {
 		$caf[] = array( 'Cafe menu', 'Items, prices, photos, sold out', $l( 'cafe_menu' ), 'cup', null );
+		if ( function_exists( 'c1904_mb_on' ) ) {
+			$caf[] = array( 'Membership', 'Members, price, free washes, sell a membership', $l( 'cafe_members' ), 'idcard', $chip( c1904_mb_on() ) );
+		}
 		$caf[] = array( 'Customer screen', 'Pair the display, promotions', $l( 'cafe_screen' ), 'monitor', null );
 		$caf[] = array( '1904 Cafe app', c1904_on_floor( 'cafe' ) ? 'Counter, orders, sales' : 'Orders, menu, sales', home_url( '/?app=cafe' ), 'cup', null );
 	}

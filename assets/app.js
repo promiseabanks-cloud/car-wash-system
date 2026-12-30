@@ -312,6 +312,7 @@
           if (v) sum += v; else { sum += price; from = true; }
         } else sum += price;
       });
+      if (form && form.c1904Off) sum = Math.max(0, sum - form.c1904Off()); // A member's free wash comes off first (membership-staff.js).
       if (dock) {
         var b = $('[data-sum]', dock);
         b.textContent = (from ? 'from ' : '') + naira(sum);
@@ -618,11 +619,13 @@
       results.innerHTML = ''; lookup.value = '';
       saveCar.hidden = false;
       showCars(c); checkWallet(); vibrate();
+      log.dispatchEvent(new CustomEvent('c1904:customer', { detail: c }));
     }
     if (preCustomer) { saveCar.hidden = false; showCars(preCustomer); }
     chosen.addEventListener('click', function (e) {
       if (!e.target.closest('[data-clear]')) return;
       idField.value = '0'; balance = null; chosen.hidden = true; chosen.innerHTML = ''; carsBox.innerHTML = ''; saveCar.hidden = true; checkWallet();
+      log.dispatchEvent(new CustomEvent('c1904:customer', { detail: null }));
     });
     // A walk-in from an earlier visit: fill in what we know about them and their car.
     function fillWalkin(w) {
