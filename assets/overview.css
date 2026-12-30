@@ -44,7 +44,7 @@
 /* ---- The greeting comes first; the small pills line up beside it ---- */
 .ui-hello .ov-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1;justify-self:start;order:4}
 .ov-tools .quick26{margin:0}
-.ov-tools .quick26 a,.ov-tools #viewas19,.ui-hello .ov-tools .ui-hello__site{height:34px;margin:0!important;padding:0 13px!important;border:1px solid var(--line)!important;border-radius:999px!important;background:var(--card)!important;color:var(--ink)!important;font:600 13px var(--body)!important;box-shadow:none!important}
+.ov-tools .quick26 a,.ov-tools #viewas19,.ov-tools .wa-open,.ui-hello .ov-tools .ui-hello__site{height:34px;margin:0!important;padding:0 13px!important;border:1px solid var(--line)!important;border-radius:999px!important;background:var(--card)!important;color:var(--ink)!important;font:600 13px var(--body)!important;box-shadow:none!important}
 .ui-hello .ov-tools .ui-hello__site{width:auto;gap:6px}
 .ui-hello .ov-tools .ui-hello__site span{display:inline}
 .ov-tools .quick26 img,.ov-tools .quick26 svg{width:18px;height:18px}

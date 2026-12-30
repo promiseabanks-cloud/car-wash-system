@@ -196,16 +196,16 @@
     $('[data-thanks-receipt]').innerHTML = '<div><span>Receipt</span><span>' + esc(t.no) + '</span></div>' + t.lines.map(function (l) { return '<div><span>' + l.qty + ' × ' + esc(l.name) + '</span><span>' + naira(l.line) + '</span></div>'; }).join('') + '<div class="t"><span>TOTAL</span><span>' + naira(t.total) + '</span></div>';
   }
 
-  /* Members checking in: the code, then a short hello to each person who scans it. */
+  /* Members checking in and out: the code, then a short hello or goodbye to each person who scans it. */
   function renderMember(m) {
-    var q = $('[data-member-qr]'), hi = $('[data-member-hi]'), h = m.hi, ok = h && (h.status === 'in' || h.status === 'again');
+    var q = $('[data-member-qr]'), hi = $('[data-member-hi]'), h = m.hi, ok = h && /^(in|back|out)$/.test(h.status);
     if (q.getAttribute('d') !== m.qr) q.setAttribute('d', m.qr);
     if (!h) { hi.hidden = true; last.hi = ''; return; }
     if (last.hi === h.n) return;
     last.hi = h.n;
-    hi.classList.toggle('is-no', !ok);
-    $('[data-member-name]').textContent = (ok ? (h.status === 'in' ? 'Welcome, ' : 'Welcome back, ') : 'Hello, ') + h.first + '!';
-    $('[data-member-words]').textContent = ok ? h.words + ' · ' + h.washes + (h.washes === 1 ? ' free car wash' : ' free car washes') : 'Please ask at the counter about your membership.';
+    hi.classList.toggle('is-no', !ok); hi.classList.toggle('is-out', !!h && h.status === 'out');
+    $('[data-member-name]').textContent = ({ 'in': 'Welcome, ', back: 'Welcome back, ', out: 'See you soon, ' }[h.status] || 'Hello, ') + h.first + '!';
+    $('[data-member-words]').textContent = ok ? (h.status === 'out' ? 'You are checked out · ' : '') + h.words + ' · ' + h.washes + (h.washes === 1 ? ' free car wash' : ' free car washes') : 'Please ask at the counter about your membership.';
     hi.hidden = true; void hi.offsetWidth; hi.hidden = false;
   }
 

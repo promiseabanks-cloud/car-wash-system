@@ -20,7 +20,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const C1904_MB_DB = '1';
+const C1904_MB_DB = '2'; // 2: visits also keep when the person left.
 
 /* ---------- Settings ---------- */
 
@@ -100,6 +100,8 @@ add_action(
 			via varchar(8) NOT NULL DEFAULT 'APP',
 			staff_id bigint(20) unsigned NOT NULL DEFAULT 0,
 			created_at datetime NOT NULL,
+			out_at datetime NULL DEFAULT NULL,
+			moved_at datetime NULL DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY person_day (customer_id,visit_date),
 			KEY visit_date (visit_date)
@@ -112,6 +114,9 @@ add_action(
 			PRIMARY KEY  (wash_id),
 			KEY customer_id (customer_id)
 		) $cs" ) && $ok; // phpcs:ignore
+		if ( $ok && ! $wpdb->get_var( 'SHOW COLUMNS FROM ' . c1904_table( 'member_visits' ) . " LIKE 'out_at'" ) ) { // phpcs:ignore
+			$ok = false !== $wpdb->query( 'ALTER TABLE ' . c1904_table( 'member_visits' ) . ' ADD out_at datetime NULL DEFAULT NULL, ADD moved_at datetime NULL DEFAULT NULL' ); // phpcs:ignore
+		}
 		if ( $ok ) {
 			update_site_option( 'c1904_member_db', C1904_MB_DB );
 		}
@@ -467,29 +472,55 @@ function c1904_mb_free_total( $from, $to ) {
 
 /* ---------- Checking in ---------- */
 
+/** Today's visit of a person, or null: created_at (first in), out_at (left, empty while they are here), moved_at (last scan). */
+function c1904_mb_today_visit( $uid ) {
+	global $wpdb;
+	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'member_visits' ) . ' WHERE customer_id = %d AND visit_date = %s', $uid, c1904_today() ) ); // phpcs:ignore
+}
+
 /**
- * Checks a person in for today. Coming back later the same day is fine: the first time stands.
+ * One code, both ways. The first scan of the day checks a person in, the next one checks them out, and one after that
+ * brings them back in. The first time in stands for the day, so a lunch break never counts as a second visit.
+ * A second scan within a few seconds is the same scan (a phone that read the code twice), so nothing changes.
  *
- * @param string $via APP (signed in), ID (typed their ID) or STAFF.
- * @return array status in|again|ended|none, first name, code and state
+ * @param string $via  APP (signed in), ID (typed their ID) or STAFF.
+ * @param string $want '' to switch, 'in' to only bring someone back in, 'look' to only read where they stand.
+ * @return array status in|back|out|ended|none, repeat (nothing changed), first name, code, at (time of it) and state
  */
-function c1904_mb_checkin( $uid, $via = 'APP', $staff = 0 ) {
+function c1904_mb_checkin( $uid, $via = 'APP', $staff = 0, $want = '' ) {
 	global $wpdb;
 	$u   = get_userdata( $uid );
 	$s   = c1904_mb_state( $uid );
-	$out = array( 'status' => $s['ever'] ? 'ended' : 'none', 'uid' => (int) $uid, 'first' => $u ? c1904_first_name( $u ) : '', 'code' => c1904_mb_code( $uid ), 'at' => '', 'state' => $s );
+	$out = array( 'status' => $s['ever'] ? 'ended' : 'none', 'repeat' => false, 'uid' => (int) $uid, 'first' => $u ? c1904_first_name( $u ) : '', 'code' => c1904_mb_code( $uid ), 'at' => '', 'state' => $s );
 	if ( ! $s['active'] ) {
 		return $out;
 	}
-	$t             = c1904_table( 'member_visits' );
-	$new           = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $t (customer_id, visit_date, via, staff_id, created_at) VALUES (%d, %s, %s, %d, %s)", $uid, c1904_today(), $via, $staff, c1904_now() ) ); // phpcs:ignore
-	$out['at']     = (string) $wpdb->get_var( $wpdb->prepare( "SELECT created_at FROM $t WHERE customer_id = %d AND visit_date = %s", $uid, c1904_today() ) ); // phpcs:ignore
-	$out['status'] = $new ? 'in' : 'again';
+	$t   = c1904_table( 'member_visits' );
+	$now = c1904_now();
+	$new = 'look' === $want ? 0 : $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $t (customer_id, visit_date, via, staff_id, created_at, moved_at) VALUES (%d, %s, %s, %d, %s, %s)", $uid, c1904_today(), $via, $staff, $now, $now ) ); // phpcs:ignore
+	$v   = c1904_mb_today_visit( $uid );
+	if ( ! $v ) {
+		$out['status'] = 'look' === $want ? '' : $out['status'];
+		return $out;
+	}
+	$moved         = $v->moved_at ? $v->moved_at : $v->created_at;
+	$out['repeat'] = ! $new;
+	if ( ! $new && 'look' !== $want && ( 'in' === $want ? $v->out_at : strtotime( $now ) - strtotime( $moved ) >= C1904_MB_TWICE ) ) {
+		// Only the first of two scans arriving together finds the row as it was.
+		$did = $v->out_at
+			? $wpdb->query( $wpdb->prepare( "UPDATE $t SET out_at = NULL, moved_at = %s WHERE id = %d AND out_at IS NOT NULL", $now, $v->id ) ) // phpcs:ignore
+			: $wpdb->query( $wpdb->prepare( "UPDATE $t SET out_at = %s, moved_at = %s WHERE id = %d AND out_at IS NULL", $now, $now, $v->id ) ); // phpcs:ignore
+		$out['repeat'] = ! $did;
+		$v             = c1904_mb_today_visit( $uid );
+		$moved         = $v->moved_at;
+	}
+	$out['status'] = $v->out_at ? 'out' : ( $moved > $v->created_at ? 'back' : 'in' );
+	$out['at']     = $v->out_at ? $v->out_at : $moved;
 	$out['state']  = c1904_mb_state( $uid );
 	return $out;
 }
 
-/** People checked in on a day, newest first. */
+/** People who came in on a day, newest first. */
 function c1904_mb_visits( $date ) {
 	global $wpdb;
 	return $wpdb->get_results( $wpdb->prepare( 'SELECT v.*, u.display_name FROM ' . c1904_table( 'member_visits' ) . " v JOIN $wpdb->users u ON u.ID = v.customer_id WHERE v.visit_date = %s ORDER BY v.id DESC", $date ) ); // phpcs:ignore
@@ -503,6 +534,7 @@ function c1904_mb_visits( $date ) {
  */
 
 const C1904_MB_SHOW = 120;  // Seconds the code stays on the screen after one tap.
+const C1904_MB_TWICE = 10;  // Seconds in which a second scan counts as the same one.
 const C1904_MB_KEY  = 600;  // Seconds a scanned code still works.
 
 /** Starts showing the code for a screen (or for a staff member's own device when none is linked). */
@@ -541,15 +573,18 @@ function c1904_mb_key_url( $key ) {
 	return c1904_app_url( '/?tab=checkin&k=' . $key );
 }
 
-/** Tells the counter and the customer screen who just checked in. */
+/** Tells the counter and the customer screen who just checked in or out. */
 function c1904_mb_tell_screen( $screen, array $r ) {
 	$v = get_site_transient( 'c1904_mb_s_' . $screen );
 	if ( ! is_array( $v ) ) {
 		return;
 	}
-	foreach ( (array) $v['in'] as $x ) {
-		if ( $x['uid'] === $r['uid'] && $x['status'] === $r['status'] && time() - $x['t'] < 60 ) {
-			return; // The same phone, refreshed.
+	foreach ( array_reverse( (array) $v['in'] ) as $x ) {
+		if ( $x['uid'] === $r['uid'] ) {
+			if ( $x['status'] === $r['status'] && time() - $x['t'] < 60 && ( $r['repeat'] || ! in_array( $r['status'], array( 'in', 'back', 'out' ), true ) ) ) {
+				return; // The same phone, reading the code twice.
+			}
+			break;
 		}
 	}
 	$s       = $r['state'];
@@ -571,7 +606,7 @@ function c1904_mb_tell_screen( $screen, array $r ) {
 		),
 		-12
 	);
-	if ( in_array( $r['status'], array( 'in', 'again' ), true ) && $v['until'] > time() ) {
+	if ( in_array( $r['status'], array( 'in', 'back', 'out' ), true ) && $v['until'] > time() ) {
 		$v['until'] = max( $v['until'], time() + 30 ); // Room for the next person in the queue.
 	}
 	set_site_transient( 'c1904_mb_s_' . $screen, $v, HOUR_IN_SECONDS );

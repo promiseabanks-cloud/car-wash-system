@@ -8,7 +8,7 @@
 		var site = hello.querySelector('.ui-hello__site'), tools = document.createElement('div');
 		tools.className = 'ov-tools';
 		hello.appendChild(tools);
-		[main.querySelector(':scope > .quick26'), document.getElementById('viewas19'), site].forEach(function (el) { if (el) { tools.appendChild(el); } });
+		[main.querySelector(':scope > .quick26'), document.getElementById('viewas19'), document.querySelector('.wa-open'), site].forEach(function (el) { if (el) { tools.appendChild(el); } });
 		var tax = main.querySelector(':scope > [href*="finance=tax"]'), two = main.querySelector(':scope > .ov-two');
 		main.insertBefore(hello, main.firstChild);
 		if (tax && two) { main.appendChild(tax); }

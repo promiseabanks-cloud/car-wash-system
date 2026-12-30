@@ -1,9 +1,10 @@
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '..');
 const ui = new URL('./ui/generated/', import.meta.url);
 await mkdir(ui, { recursive: true });
+for (const name of await readdir(resolve(root, 'assets/fonts'))) await copyFile(resolve(root, 'assets/fonts', name), new URL(name, ui));
 for (const name of ['app.css','cafe.css','cafe-app.css','cafe-display.css']) {
   await copyFile(resolve(root, 'assets', name), new URL(name, ui));
 }
@@ -45,7 +46,9 @@ display = display.slice(0, a) + `/* ---- Desktop feed (replaces the server polli
       var sig = JSON.stringify(v.menu);
       if (sig !== last.menu) { last.menu = sig; missingPhotos.clear(); menu = v.menu; if (shown === 'idle') startSlides(); }
     }
-    if (v.state === 'welcome' && v.welcome) { welcomePane.querySelector('h1').textContent = 'Welcome, ' + v.welcome + '!'; show('welcome'); }
+    promos = v.promos || [];
+    if (v.state === 'member' && v.member) { renderMember(v.member); show('member'); }
+    else if (v.state === 'welcome' && v.welcome) { welcomePane.querySelector('h1').textContent = 'Welcome, ' + v.welcome + '!'; show('welcome'); }
     else if (v.state === 'order' && v.order) { renderOrder(v.order); show('order'); }
     else if (v.state === 'thanks' && v.thanks) { renderThanks(v.thanks); show('thanks'); }
     else show('idle');

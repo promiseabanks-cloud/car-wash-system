@@ -48,3 +48,17 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - Daily job `c1904_mb_daily`, 9 am Lagos, on the staff site.
 - Undo: put the old files back and delete the four modules. The tables can stay. Members who already paid would then need to be looked after by hand, so check `1904_members` first.
 - Goes with the website change that adds the /membership/ page.
+
+## 2026-12-30 Check out, QR on the customer screen only, Work as a role (LIVE 2026-12-30 20:27 Lagos)
+- One QR for both: the first scan of the day checks in, the next checks out, a third brings the person back in. Still one visit a day. A second scan within 10 seconds is the same scan. "I am still here" undoes a check-out for 10 minutes. A new day always starts with checking in. `1904_member_visits` gets `out_at` and `moved_at` (added by itself, `c1904_member_db` = 2).
+- Member QR never shows on the staff device. It goes to the linked customer screen, or the only one that is on; with several it asks once; with none it helps turn one on (second monitor, or a tablet's code).
+- New `includes/modules/work-as.php` + `assets/work-as.css`: super admins only. Role, side and finance access are answered from the chosen role for that browser's log-in; nothing is written to the account. Sales are real and carry the person's own name.
+- Undo: put the old files back and delete the two new ones. The two extra columns can stay.
+- Backup: `/home/s1904/1904-backups/membership-inout-20261230/` (`old/`, `new/manifest.json`).
+
+## 2026-12-30 1904 Desktop: member code and slides on its own customer screen (LIVE 2026-12-30 21:23 Lagos, app 0.2.32)
+- The desktop app draws its own customer screen and the website could not reach it: Member QR said "No customer screen is on", and the slides only ran after the Counter page itself (`/?tab=cafe`) had been open. Its page also blocked photos from 1904solutions.com.
+- App (`desktop/`): `window.desktopScreen.member()` takes the code from the counter page and shows it on a second display only (never on the cashier's); greets people as they scan. The menu is read from the public customer screen feed every 10 minutes and kept in `screen.json`, so slides run on every page, from start-up and offline. The Counter counts at `/` too. Thank-you shows straight from the receipt page. The customer screen reopens if it was on last time. Fonts are bundled.
+- Site: `membership-staff.php` (`show` with `desk` returns the code to a signed-in cashier's app) and `membership-staff.js`. App versions before this one get "Update the 1904 app".
+- After each build: rewrite `uploads/1904-desktop/latest.json`.
+- Backup: `/home/s1904/1904-backups/desktop-qr-20261230/`.
