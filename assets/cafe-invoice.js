@@ -5,6 +5,15 @@
   'use strict';
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+  // Account to pay to: from the site setting; remembered on the device so the offline counter can print it too.
+  function bank() {
+    var b = window.C1904_INVOICE_BANK;
+    try {
+      if (Array.isArray(b)) localStorage.setItem('c1904_invoice_bank', JSON.stringify(b));
+      else b = JSON.parse(localStorage.getItem('c1904_invoice_bank') || '[]');
+    } catch (e) { b = Array.isArray(b) ? b : []; }
+    return Array.isArray(b) ? b.slice(0, 4) : [];
+  }
   function read(form) {
     var lines = [].map.call(form.querySelectorAll('[data-cafe-lines] .cafe-line'), function (row) {
       var take = row.querySelector('.cafe-take');
@@ -28,6 +37,7 @@
       fee: fee,
       total: ((form.querySelector('[data-cafe-total2]') || {}).textContent || '').trim(),
       name: guest ? guest.value.trim().slice(0, 28) : '',
+      bank: bank(),
       ref: 'INV-' + pad(d.getDate()) + pad(d.getMonth() + 1) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()),
       at: d.toLocaleString('en-GB')
     };
