@@ -925,7 +925,7 @@ function ivc_parse_item_text( $text ) {
 function ivc_sales( $day ) {
 	global $wpdb;
 	$out = array( 'counter' => array( 'n' => 0, 'amount' => 0.0 ), 'chowdeck' => array( 'n' => 0, 'gross' => 0.0, 'pending' => 0 ), 'total' => 0.0, 'items' => array() );
-	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT items, amount FROM ' . c1904_table( 'cafe_orders' ) . " WHERE status = 'OK' AND created_at >= %s AND created_at < %s", $day . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $day . ' +1 day' ) ) . ' 00:00:00' ) ) as $o ) { // phpcs:ignore
+	foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT items, amount FROM ' . c1904_table( 'cafe_orders' ) . " WHERE status = 'OK'" . c1904_test_not_sql() . " AND created_at >= %s AND created_at < %s", $day . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $day . ' +1 day' ) ) . ' 00:00:00' ) ) as $o ) { // phpcs:ignore
 		$out['counter']['n']++;
 		$out['counter']['amount'] += (float) $o->amount;
 		foreach ( (array) json_decode( (string) $o->items, true ) as $l ) {

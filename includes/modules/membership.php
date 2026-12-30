@@ -239,7 +239,7 @@ function c1904_mb_state( $uid, $date = '', $skip_wash = 0 ) {
 	$s['month_end']   = c1904_mb_plus( $now->end_date, -30 * $after );
 	$s['month_start'] = $after === $months - 1 ? $now->start_date : c1904_mb_plus( $s['month_end'], -29 );
 
-	$used             = $wpdb->get_col( $wpdb->prepare( 'SELECT DATE(w.created_at) FROM ' . c1904_table( 'member_washes' ) . ' m JOIN ' . c1904_table( 'washes' ) . " w ON w.id = m.wash_id WHERE m.customer_id = %d AND w.status = 'OK' AND w.id <> %d ORDER BY w.created_at", $uid, $skip_wash ) ); // phpcs:ignore
+	$used             = $wpdb->get_col( $wpdb->prepare( 'SELECT DATE(w.created_at) FROM ' . c1904_table( 'member_washes' ) . ' m JOIN ' . c1904_table( 'washes' ) . " w ON w.id = m.wash_id WHERE m.customer_id = %d AND ( w.status = 'OK' OR w.void_reason = '" . C1904_TA_REASON . "' ) AND w.id <> %d ORDER BY w.created_at", $uid, $skip_wash ) ); // phpcs:ignore
 	$in_month         = array_filter( $used, fn( $d ) => $d >= $s['month_start'] && $d <= $s['month_end'] );
 	$s['washes_used'] = count( $in_month );
 	$s['washes_left'] = max( 0, $s['washes'] - $s['washes_used'] );

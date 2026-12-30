@@ -98,7 +98,7 @@ function c1904_washer_earnings( $from, $to ) {
 			// A member's free wash still earns the washer their share of what it is worth (modules/membership.php).
 			'SELECT w.washer_id, MAX(w.washer_name) washer_name, COUNT(*) cars, SUM(w.amount' . ( function_exists( 'c1904_mb_free_total' ) ? ' + COALESCE(m.value,0)' : '' ) . ') gross FROM ' . c1904_table( 'washes' ) . ' w' .
 			( function_exists( 'c1904_mb_free_total' ) ? ' LEFT JOIN ' . c1904_table( 'member_washes' ) . ' m ON m.wash_id = w.id' : '' ) .
-			" WHERE w.status = 'OK' AND w.washer_id > 0 AND w.created_at >= %s AND w.created_at < %s GROUP BY w.washer_id ORDER BY gross DESC",
+			" WHERE w.status = 'OK'" . c1904_test_not_sql( 'w.customer_id' ) . " AND w.washer_id > 0 AND w.created_at >= %s AND w.created_at < %s GROUP BY w.washer_id ORDER BY gross DESC",
 			$from . ' 00:00:00',
 			gmdate( 'Y-m-d', strtotime( $to . ' +1 day' ) ) . ' 00:00:00'
 		)
