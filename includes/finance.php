@@ -123,6 +123,9 @@ function c1904_fin_money( $from, $to ) {
 			$out['carwash']['washer_base'] += $a;
 		}
 	}
+	if ( function_exists( 'c1904_mb_free_total' ) ) {
+		$out['carwash']['washer_base'] += c1904_mb_free_total( $from, $to ); // Members' free washes bring in nothing, but the washer is still paid.
+	}
 	foreach ( c1904_cafe_orders_between( $from, $to ) as $o ) {
 		if ( 'OK' !== $o->status ) {
 			continue;
@@ -175,6 +178,7 @@ function c1904_fin_nav() {
 	if ( current_user_can( 'c1904_ceo' ) || current_user_can( 'c1904_cfo' ) ) {
 		$n['fin_audit'] = array( 'Audit', 'lock' );
 	}
+	$n['cafe_items'] = array( 'Items sold', 'cup' );
 	if ( current_user_can( 'c1904_expense_view' ) ) {
 		$n['expenses'] = array( 'Expenses', 'receipt' );
 	}

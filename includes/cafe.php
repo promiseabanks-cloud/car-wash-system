@@ -366,7 +366,7 @@ function c1904_cafe_web_ref( $raw ) {
 }
 
 function c1904_cafe_source_label( $source ) {
-	return array( 'ONLINE' => 'Online', 'CHOWDECK' => 'Chowdeck' )[ $source ] ?? 'Counter';
+	return array( 'ONLINE' => 'Online', 'CHOWDECK' => 'Chowdeck', 'MEMBER' => 'Membership' )[ $source ] ?? 'Counter';
 }
 
 /** Receipt number printed on the slip, e.g. CF-00012. */
@@ -511,6 +511,7 @@ function c1904_cafe_void_order( $id, $reason, $actor ) {
 		array( 'status' => 'VOID', 'void_reason' => sanitize_text_field( $reason ), 'voided_by' => (int) $actor ),
 		array( 'id' => (int) $id )
 	);
+	do_action( 'c1904_cafe_order_voided', $o, (int) $actor ); // A membership sale also ends the membership.
 	$by = get_userdata( $actor );
 	c1904_mail(
 		c1904_notify_emails(),
@@ -570,7 +571,7 @@ function c1904_cafe_export_csv( $from, $to ) {
 	header( 'Content-Disposition: attachment; filename="1904-cafe-sales-' . $from . '-to-' . $to . '.csv"' );
 	$f = fopen( 'php://output', 'w' );
 	fwrite( $f, "\xEF\xBB\xBF" );
-	fputcsv( $f, array( 'Receipt', 'Date', 'Time', 'Items', 'Item count', 'Amount (NGN)', 'Paid by', 'Customer', 'Customer ID', 'Note', 'Cashier', 'Status', 'Void reason', 'Source' ) );
+	fputcsv( $f, array( 'Receipt', 'Date', 'Time', 'Items', 'Item count', 'Amount (NGN)', 'Paid by', 'Customer', '1904 ID', 'Note', 'Cashier', 'Status', 'Void reason', 'Source' ) );
 	foreach ( $rows as $o ) {
 		$items = implode( '; ', array_map( fn( $l ) => $l['qty'] . ' x ' . $l['name'], c1904_cafe_lines( $o ) ) );
 		fputcsv( $f, c1904_csv_safe( array( c1904_cafe_receipt_no( $o ), mysql2date( 'Y-m-d', $o->created_at ), mysql2date( 'H:i', $o->created_at ), $items, $o->item_count, $o->amount, c1904_label( c1904_payment_labels(), $o->payment_method ), $o->customer_name, $o->customer_id ? c1904_customer_code( $o->customer_id ) : '', $o->note, $o->cashier_name, $o->status, $o->void_reason, c1904_cafe_source_label( $o->source ?? '' ) ) ) );

@@ -4,7 +4,7 @@
  *
  * Why: the mail plugin forced one sender name per site, so a cafe "Edited order" email arrived from "1904 Car Wash".
  * Now the sender name is chosen from what the email is about:
- *   cafe orders, kitchen, pastries, delivery, desks, cafe receipts   -> "1904 Cafe"
+ *   cafe orders, kitchen, pastries, delivery, membership, cafe receipts -> "1904 Cafe"
  *   washes, bookings, vehicles, car wash receipts                    -> "1904 Car Wash"
  *   kids / colouring book                                            -> "1904 Kids"
  *   anything else (wallet, staff, payroll, expenses, security, requisitions) -> "1904 Solutions"
@@ -27,7 +27,7 @@ function c1904_mn_expression( $subject, $message ) {
 
 	$rules = array(
 		'kids' => '/\b1904 kids\b|colou?ring/i',
-		'cafe' => '/caf[eé]\b|\bCF-\d{3,}|kitchen|pastr(?:y|ies)|chowdeck|gokada|\brider\b|barista|takeout|dine[- ]?in|\bmenu\b|counter order/i',
+		'cafe' => '/caf[eé]\b|\bmember(?:ship)?\b|\bCF-\d{3,}|kitchen|pastr(?:y|ies)|chowdeck|gokada|\brider\b|barista|takeout|dine[- ]?in|\bmenu\b|counter order/i',
 		'wash' => '/car wash|\bwash(?:es|ed|ing)?\b|\bplate\b|\bbooking\b|\bvehicle|detailing|\bcars?\b/i',
 	);
 	// The subject is the clearest signal. Fall back to the message only when the subject says nothing.

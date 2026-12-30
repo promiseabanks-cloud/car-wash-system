@@ -30,7 +30,7 @@ function c1904_email_img( $file ) {
 /**
  * Builds a full HTML email.
  *
- * @param array $a title, intro (HTML), body (HTML), cta [label, url], note (HTML), preheader, eyebrow, tone (cobalt|sun|mint|coral).
+ * @param array $a title, intro (HTML), body (HTML), cta [label, url], note (HTML), preheader, eyebrow, tone (cobalt|sun|mint|coral|cafe).
  */
 function c1904_email_html( array $a ) {
 	$a    = array_merge( array( 'title' => '', 'intro' => '', 'body' => '', 'cta' => null, 'note' => '', 'preheader' => '', 'eyebrow' => '1904 Solutions', 'tone' => 'cobalt' ), $a );
@@ -40,6 +40,7 @@ function c1904_email_html( array $a ) {
 		'sun'    => array( '#FFC531', '#FFD86B', '#14181F' ),
 		'mint'   => array( '#2FBF8F', '#5FD6AE', '#FFFFFF' ),
 		'coral'  => array( '#FF6B57', '#FF8C7C', '#FFFFFF' ),
+		'cafe'   => array( '#16302A', '#2F5D50', '#F6F3EC' ),
 	)[ $a['tone'] ] ?? array( '#1F4FD8', '#3D6BF0', '#FFFFFF' );
 	$head = "font-family:'Bricolage Grotesque',Arial,Helvetica,sans-serif";
 	$text = "font-family:'DM Sans',Arial,Helvetica,sans-serif";
@@ -171,11 +172,15 @@ function c1904_send_customer_welcome( $uid ) {
 	if ( ! $u ) {
 		return false;
 	}
+	$own = apply_filters( 'c1904_customer_welcome', null, $u ); // People who came for the cafe or a membership get their own tour (modules/membership-mail.php).
+	if ( is_array( $own ) ) {
+		return c1904_send_email( $u->user_email, $own['subject'], $own );
+	}
 	$first = c1904_first_name( $u );
 	$body  = c1904_email_rows(
 		array(
-			'Your customer ID' => c1904_customer_code( $uid ),
-			'Log in with'      => $u->user_email,
+			'Your 1904 ID' => c1904_customer_code( $uid ),
+			'Log in with'  => $u->user_email,
 		)
 	);
 	$body .= c1904_email_h2( 'Your 1904 app in 5 steps' );
@@ -185,7 +190,7 @@ function c1904_send_customer_welcome( $uid ) {
 			array( 'img' => 'app-2-garage.jpg', 'title' => 'Add your car', 'text' => 'Open <b>Garage</b> and add your car once: make, model, plate and colour. Sedan, SUV or truck sets your prices.' ),
 			array( 'img' => 'app-3-book.jpg', 'title' => 'Book a wash', 'text' => 'Tap <b>Book</b>, pick your car, choose your services and a time. You see the total before you confirm.' ),
 			array( 'img' => 'app-4-wallet.jpg', 'title' => 'Top up your wallet', 'text' => 'Add money in <b>Wallet</b> and pay for washes at the counter straight from your balance.' ),
-			array( 'img' => 'app-5-me.jpg', 'title' => 'Show your ID at the counter', 'text' => 'Your customer ID lives in <b>Me</b>. The attendant uses it to find you and charge your wallet.' ),
+			array( 'img' => 'app-5-me.jpg', 'title' => 'Show your ID at the counter', 'text' => 'Your 1904 ID lives in <b>Me</b>. The attendant uses it to find you and charge your wallet.' ),
 		)
 	);
 	return c1904_send_email(

@@ -46,6 +46,22 @@ $v = rawurlencode( C1904_VERSION );
 		</aside>
 	</section>
 
+	<section class="cd-pane cd-member" data-pane="member" hidden>
+		<div class="cd-member__ask">
+			<div>
+				<span>1904 Members</span>
+				<h1>Scan to check in</h1>
+				<p>Point your phone camera at the code. Signed in on the app? You are in at once. If not, type your 1904 ID.</p>
+			</div>
+			<svg viewBox="-3 -3 39 39" role="img" aria-label="Check-in code"><path data-member-qr d=""/></svg>
+		</div>
+		<div class="cd-member__hi" data-member-hi hidden>
+			<div class="cd-thanks__tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+			<h1 data-member-name></h1>
+			<p data-member-words></p>
+		</div>
+	</section>
+
 	<section class="cd-pane cd-thanks" data-pane="thanks" hidden>
 		<div class="cd-thanks__tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
 		<h1>Thank you!</h1>

@@ -536,7 +536,7 @@ function t14_wash( array $in, $actor, $at = '' ) {
 	if ( ! isset( $times[ $d['time_of_day'] ] ) ) {
 		return new WP_Error( 'c1904_field', 'Choose morning, afternoon or evening.' );
 	}
-	if ( ! isset( $methods[ $d['payment_method'] ] ) ) {
+	if ( ! isset( $methods[ $d['payment_method'] ] ) && ( 'MEMBER' !== $d['payment_method'] || empty( $in['member_wash'] ) ) ) {
 		return new WP_Error( 'c1904_field', 'Choose how the customer paid.' );
 	}
 	if ( $d['customer_id'] && ! get_userdata( $d['customer_id'] ) ) {
@@ -558,7 +558,19 @@ function t14_wash( array $in, $actor, $at = '' ) {
 		return $r;
 	}
 	list( $items, $total ) = $r;
- $total=t14_calc($items,true);
+	$free = function_exists( 'c1904_mb_free_wash' ) ? c1904_mb_free_wash( $in, $items, $d['vehicle_type'], $d['customer_id'], $at ) : null; // A member's free wash.
+	if ( is_wp_error( $free ) ) {
+		return $free;
+	}
+	if ( $free ) {
+		list( $items, $total ) = $free;
+		$d['payment_method']   = $total ? $d['payment_method'] : 'MEMBER';
+	}
+	$total = t14_calc( $items, true );
+	if ( 'MEMBER' === $d['payment_method'] && ( ! $free || $total ) ) {
+		return new WP_Error( 'c1904_field', 'Choose how the customer paid for the other services.' );
+	}
+
  if((string)$total!==($in['t14_due']??''))return new WP_Error('tax14','Please reload the wash form to confirm tax and total.');
 	$d['wash_type_id'] = $items[0]['id'];
 	$d['items']        = wp_json_encode( $items );
@@ -601,6 +613,9 @@ function t14_wash( array $in, $actor, $at = '' ) {
 		return new WP_Error( 'c1904_db', 'Could not save the wash.' );
 	}
 	$id = (int) $wpdb->insert_id;
+	if ( $free ) {
+		c1904_mb_keep_wash( $id, $d['customer_id'], $free[2] );
+	}
 
 	if ( $d['booking_id'] ) {
 		$wpdb->update( c1904_table( 'bookings' ), array( 'status' => 'COMPLETED' ), array( 'id' => $d['booking_id'] ) );

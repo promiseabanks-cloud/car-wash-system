@@ -146,7 +146,7 @@ function c1904_update_wash( $id, array $in, $actor ) {
 	if ( ! isset( $times[ $d['time_of_day'] ] ) ) {
 		return new WP_Error( 'c1904_field', 'Choose morning, afternoon or evening.' );
 	}
-	if ( ! isset( $methods[ $d['payment_method'] ] ) ) {
+	if ( ! isset( $methods[ $d['payment_method'] ] ) && ( 'MEMBER' !== $d['payment_method'] || empty( $in['member_wash'] ) ) ) {
 		return new WP_Error( 'c1904_field', 'Choose how the customer paid.' );
 	}
 	// Another log for the same car on the same day (not this one).
@@ -176,6 +176,17 @@ function c1904_update_wash( $id, array $in, $actor ) {
 		return $r;
 	}
 	list( $items, $total ) = $r;
+	$free = function_exists( 'c1904_mb_free_wash' ) ? c1904_mb_free_wash( $in, $items, $d['vehicle_type'], (int) $old->customer_id, $old->created_at, (int) $old->id ) : null; // A member's free wash.
+	if ( is_wp_error( $free ) ) {
+		return $free;
+	}
+	if ( $free ) {
+		list( $items, $total ) = $free;
+		$d['payment_method']   = $total ? $d['payment_method'] : 'MEMBER';
+	}
+	if ( 'MEMBER' === $d['payment_method'] && ( ! $free || $total ) ) {
+		return new WP_Error( 'c1904_field', 'Choose how the customer paid for the other services.' );
+	}
 	$d['wash_type_id'] = $items[0]['id'];
 	$d['items']        = wp_json_encode( $items );
 	$d['wash_name']    = c1904_items_label( $items );
@@ -267,6 +278,10 @@ function c1904_update_wash( $id, array $in, $actor ) {
 			c1904_wallet_apply( $customer_id, -$wallet_move, $wallet_move > 0 ? 'CHARGE' : 'REFUND', $ref . '-UNDO', 'Edit failed, wallet put back', $actor );
 		}
 		return new WP_Error( 'c1904_db', 'Could not save the changes.' );
+	}
+
+	if ( function_exists( 'c1904_mb_keep_wash' ) ) {
+		c1904_mb_keep_wash( (int) $old->id, $customer_id, $free ? $free[2] : null );
 	}
 
 	$by = get_userdata( $actor );

@@ -210,6 +210,11 @@ function c1904_staff_screen_log() {
 					<label><input type="radio" name="time_of_day" value="<?php echo esc_attr( $k ); ?>" <?php checked( $v['time_of_day'], $k ); ?> required><span><?php echo esc_html( $l ); ?></span></label>
 				<?php endforeach; ?>
 			</div>
+			<?php
+			if ( function_exists( 'c1904_mb_log_box' ) ) {
+				c1904_mb_log_box( $edit, $posted ); // A member's free wash (modules/membership-staff.php).
+			}
+			?>
 			<div class="ui-pay" role="radiogroup" aria-label="Payment">
 				<?php foreach ( array( 'CASH' => array( 'Cash', 'wallet' ), 'POS' => array( 'POS', 'tag' ), 'TRANSFER' => array( 'Transfer', 'phone' ), 'WALLET' => array( 'Wallet', 'user' ) ) as $k => $p ) : ?>
 					<label class="ui-paybtn"><input type="radio" name="payment_method" value="<?php echo esc_attr( $k ); ?>" <?php checked( $v['payment_method'], $k ); ?> required <?php echo 'WALLET' === $k && ! $customer ? 'disabled' : ''; ?>><span><?php echo c1904_icon( $p[1] ); // phpcs:ignore ?><?php echo esc_html( $p[0] ); ?></span></label>
@@ -261,7 +266,7 @@ function c1904_staff_wash_cards( $rows ) {
 			<summary>
 				<span class="ui-item__icon"><?php echo c1904_vehicle_icon( $w->vehicle_type ); // phpcs:ignore ?></span>
 				<span class="ui-item__body"><b><?php echo esc_html( $w->client_name ? $w->client_name : 'Walk-in' ); ?><?php echo $w->customer_id || ! $w->client_name ? '' : ' <em class="ui-tag">Walk-in</em>'; // phpcs:ignore ?></b><small class="ui-wash__car"><?php echo esc_html( implode( ' · ', array_filter( array( $w->plate, trim( "$w->make $w->model" ), $w->vehicle_type ) ) ) ); ?></small><small><?php echo esc_html( $w->wash_name ); ?></small></span>
-				<span class="ui-item__end"><b><?php echo esc_html( c1904_naira( $w->amount ) ); ?></b><small><?php echo esc_html( $void ? 'VOID' : c1904_label( array( 'POS' => 'POS', 'CASH' => 'Cash', 'TRANSFER' => 'Transfer', 'WALLET' => 'Wallet' ), $w->payment_method ) . ' · ' . mysql2date( 'g:i a', $w->created_at ) ); ?></small></span>
+				<span class="ui-item__end"><b><?php echo esc_html( c1904_naira( $w->amount ) ); ?></b><small><?php echo esc_html( $void ? 'VOID' : c1904_label( array( 'POS' => 'POS', 'CASH' => 'Cash', 'TRANSFER' => 'Transfer', 'WALLET' => 'Wallet', 'MEMBER' => 'Membership' ), $w->payment_method ) . ' · ' . mysql2date( 'g:i a', $w->created_at ) ); ?></small></span>
 			</summary>
 			<dl>
 				<dt>Client</dt><dd><?php echo esc_html( $w->client_name . ( $w->client_phone ? ' · ' . $w->client_phone : '' ) . ( $w->customer_id ? ' · ' . c1904_customer_code( $w->customer_id ) : '' ) ); ?></dd>

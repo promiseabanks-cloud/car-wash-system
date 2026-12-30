@@ -87,10 +87,11 @@ function fv_totals($a,$b,$units){
  foreach($units as $k=>$label){
  $cw=$k==='carwash';
  $t=c1904_table($cw?'washes':'cafe_orders');
- $src=$cw?"IF(booking_id>0,'Booking','Walk-in')":"CASE source WHEN 'CHOWDECK' THEN 'Chowdeck' WHEN 'ONLINE' THEN 'Online' ELSE 'Counter' END";
+ $src=$cw?"IF(booking_id>0,'Booking','Walk-in')":"CASE source WHEN 'CHOWDECK' THEN 'Chowdeck' WHEN 'ONLINE' THEN 'Online' WHEN 'MEMBER' THEN 'Membership' ELSE 'Counter' END";
  $share=$cw?'IF(washer_id>0,amount,0)':'0';
  $rows=$wpdb->get_results($wpdb->prepare("SELECT payment_method AS method,$src AS origin,COUNT(*) AS n,SUM(amount) AS total,SUM($share) AS base FROM $t WHERE status='OK' AND created_at>=%s AND created_at<%s GROUP BY method,origin",$a.' 00:00:00',gmdate('Y-m-d',strtotime($b.' +1 day')).' 00:00:00'));
  $unit=['sales'=>0,'count'=>0,'by'=>[]];
+ if($cw&&function_exists('c1904_mb_free_total'))$x['washer']+=c1904_mb_free_total($a,$b);
  foreach($rows as $r){
  $amt=(float)$r->total;$method=c1904_payment_labels()[$r->method]??($r->method?:'Other');
  $x['count']+=(int)$r->n;$unit['count']+=(int)$r->n;$x['sales']+=$amt;$unit['sales']+=$amt;

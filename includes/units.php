@@ -228,7 +228,7 @@ function c1904_unit_gate( $screen ) {
 		return $screen;
 	}
 	if ( c1904_finance_only() ) {
-		$ok = array( 'more', 'profile', 'report' );
+		$ok = array( 'more', 'profile', 'report', 'cafe_items' );
 		if ( current_user_can( 'c1904_expense_view' ) ) {
 			$ok[] = 'expenses';
 		}

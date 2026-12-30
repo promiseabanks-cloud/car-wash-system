@@ -86,6 +86,7 @@ $db->query( "UPDATE {$p}users SET user_login = CONCAT('user', ID), user_nicename
 $db->query( "DELETE FROM {$p}usermeta WHERE meta_key REGEXP 'session_tokens|novamira|avatar|community-events|email_confirm|application_passwords|google|2fa|totp|description|persisted_preferences' OR meta_key LIKE 'oc1904%'" );
 $db->query( "UPDATE {$p}usermeta SET meta_value = CONCAT('Person U', user_id) WHERE meta_key IN ('nickname', 'first_name')" );
 $db->query( "UPDATE {$p}usermeta SET meta_value = '' WHERE meta_key = 'last_name'" );
+$db->query( "DELETE FROM {$p}usermeta WHERE meta_key = 'c1904_short_id'" ); // 1904 IDs start with letters from the real name; the site makes a new one when it is next needed.
 $db->query( "UPDATE {$p}usermeta SET meta_value = CONCAT('0600', LPAD(user_id, 7, '0')) WHERE meta_key = 'c1904_phone' AND meta_value <> ''" );
 $pass = bin2hex( random_bytes( 6 ) );
 $hash = $db->real_escape_string( '$wp' . password_hash( base64_encode( hash_hmac( 'sha384', $pass, 'wp-sha384', true ) ), PASSWORD_BCRYPT ) );

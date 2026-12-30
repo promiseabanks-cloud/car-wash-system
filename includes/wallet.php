@@ -56,7 +56,9 @@ function c1904_wallet_apply( $user_id, $amount, $kind, $reference, $description,
 		if ( ! $ok ) {
 			return new WP_Error( 'c1904_db', 'Could not save the wallet transaction.' );
 		}
-		return (int) $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id;
+		do_action( 'c1904_wallet_moved', $user_id, $amount, $balance + $amount, $reference ); // Low balance email (modules/membership-mail.php).
+		return $id;
 	} finally {
 		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
 	}
@@ -89,7 +91,7 @@ function c1904_send_topup_receipt( $user_id, $amount, $ref ) {
 			'Amount added' => c1904_naira( $amount ),
 			'New balance'  => c1904_naira( c1904_wallet_balance( $user_id ) ),
 			'Reference'    => $ref,
-			'Customer ID'  => c1904_customer_code( $user_id ),
+			'1904 ID'  => c1904_customer_code( $user_id ),
 		),
 		'Hi ' . $u->display_name . ', your wallet top-up was successful.'
 	);

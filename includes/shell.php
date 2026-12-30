@@ -205,7 +205,9 @@ function c1904_shell() {
 			'cafe_pay'     => 'Cafe payments',
 			'cafe_item'    => 'Menu item',
 			'cafe_sales'   => 'Cafe sales',
+			'cafe_items'   => 'Items sold',
 			'cafe_orders'  => 'Orders today',
+			'cafe_members' => 'Members',
 			'cafe_chowdeck' => 'Chowdeck orders',
 			'cafe_screen'  => 'Customer screen',
 			'fin_today'    => 'Finance desk',
@@ -250,6 +252,9 @@ function c1904_shell() {
 				$screen = 'more';
 			}
 			$screen = c1904_unit_gate( $screen );
+			if ( 'cafe_items' === $screen && ! current_user_can( 'c1904_manage' ) && ! current_user_can( 'c1904_finance' ) ) {
+				$screen = 'cafe';
+			}
 			if ( in_array( $screen, array( 'cafe_menu', 'cafe_item', 'cafe_sales', 'cafe_pay' ), true ) && ! current_user_can( 'c1904_manage' ) ) {
 				$screen = 'cafe';
 			}
@@ -380,7 +385,8 @@ function c1904_shell() {
 		'addwash' => 'Add car wash',
 		'cafe'    => 'Cafe',
 		'menu'    => 'Menu',
-		'desk'    => 'Desks',
+		'member'  => 'Membership',
+		'checkin' => 'Check in',
 		'checkout' => 'Your basket',
 		'orders'  => 'My orders',
 		'track'   => 'Your order',
@@ -396,6 +402,9 @@ function c1904_shell() {
 		if ( 'checkout' === $screen ) {
 			$s['back'] = c1904_app_link( 'menu' );
 		}
+	} elseif ( ! is_user_logged_in() && 'checkin' === $screen ) {
+		$s['side'] = 'cafe'; // The code at the counter: a member who is not logged in types their 1904 ID.
+		$s['nav']  = c1904_guest_nav();
 	} elseif ( ! is_user_logged_in() ) {
 		$screen = 'register' === $path || 'register' === $screen ? 'register' : ( 'prices' === $screen ? 'prices' : 'login' );
 		if ( 'prices' === $screen ) {
@@ -406,7 +415,7 @@ function c1904_shell() {
 		$screen    = isset( $screens[ $screen ] ) ? $screen : c1904_side_home( c1904_app_side() );
 		$s['side'] = c1904_app_side_for( $screen );
 		$s['nav']  = 'pick' === $screen ? array() : c1904_app_nav( $s['side'] );
-		$parent = array( 'addresses' => 'me', 'addwash' => 'me', 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders' );
+		$parent = array( 'addresses' => 'me', 'addwash' => 'me', 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'orders', 'checkin' => 'member' );
 		if ( isset( $parent[ $screen ] ) ) {
 			$s['back'] = c1904_app_link( $parent[ $screen ] );
 		}
@@ -419,7 +428,7 @@ function c1904_shell() {
 	}
 	$s['title']  = array( 'login' => 'Log in', 'register' => 'Create account', 'forgot' => 'Forgot password', 'reset' => 'New password' )[ $screen ] ?? $screens[ $screen ];
 	$s['screen'] = $screen;
-	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'addresses' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe' )[ $screen ] ?? $screen;
+	$s['tab']    = array( 'car' => 'cars', 'history' => 'me', 'prices' => 'me', 'profile' => 'me', 'addresses' => 'me', 'checkout' => 'menu', 'orders' => 'cafe', 'track' => 'cafe', 'checkin' => 'member' )[ $screen ] ?? $screen;
 	$s['render'] = 'c1904_app_screen_' . $screen;
 	return $s;
 }

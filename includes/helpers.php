@@ -56,7 +56,7 @@ function c1904_pay_channel( $method ) {
 }
 
 function c1904_payment_labels() {
-	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Website order', 'CHOWDECK' => 'Chowdeck', 'WEBSITE' => 'Website order' );
+	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Website order', 'CHOWDECK' => 'Chowdeck', 'WEBSITE' => 'Website order', 'MEMBER' => 'Membership' );
 }
 
 function c1904_label( $map, $key ) {
@@ -79,8 +79,12 @@ function c1904_is_plateless( $plate ) {
 	return '' === $p || in_array( $p, array( 'NONE', 'NA', 'NIL', 'NO', 'NOPLATE', 'NOPLATES', 'NONUMBER', 'UNKNOWN' ), true );
 }
 
-/** Public customer number shown on cards and receipts, e.g. 1904-00012. */
+/** The 1904 ID shown on cards and receipts: short, e.g. "BE 45" (modules/membership.php). Older receipts carry 1904-00012, which still works. */
 function c1904_customer_code( $user_id ) {
+	$short = function_exists( 'c1904_mb_code' ) ? c1904_mb_code( $user_id ) : '';
+	if ( '' !== $short ) {
+		return $short;
+	}
 	return '1904-' . str_pad( (string) $user_id, 5, '0', STR_PAD_LEFT );
 }
 
@@ -88,7 +92,7 @@ function c1904_user_id_from_code( $code ) {
 	if ( preg_match( '/^1904-?0*(\d+)$/i', trim( $code ), $m ) ) {
 		return (int) $m[1];
 	}
-	return 0;
+	return function_exists( 'c1904_mb_user_from_id' ) ? c1904_mb_user_from_id( $code ) : 0;
 }
 
 function c1904_site_url_for( $domain, $path = '/' ) {

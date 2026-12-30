@@ -46,7 +46,7 @@ function c1904_record_wash( array $in, $actor, $at = '' ) {
 	if ( ! isset( $times[ $d['time_of_day'] ] ) ) {
 		return new WP_Error( 'c1904_field', 'Choose morning, afternoon or evening.' );
 	}
-	if ( ! isset( $methods[ $d['payment_method'] ] ) ) {
+	if ( ! isset( $methods[ $d['payment_method'] ] ) && ( 'MEMBER' !== $d['payment_method'] || empty( $in['member_wash'] ) ) ) {
 		return new WP_Error( 'c1904_field', 'Choose how the customer paid.' );
 	}
 	if ( $d['customer_id'] && ! get_userdata( $d['customer_id'] ) ) {
@@ -68,6 +68,17 @@ function c1904_record_wash( array $in, $actor, $at = '' ) {
 		return $r;
 	}
 	list( $items, $total ) = $r;
+	$free = function_exists( 'c1904_mb_free_wash' ) ? c1904_mb_free_wash( $in, $items, $d['vehicle_type'], $d['customer_id'], $at ) : null; // A member's free wash.
+	if ( is_wp_error( $free ) ) {
+		return $free;
+	}
+	if ( $free ) {
+		list( $items, $total ) = $free;
+		$d['payment_method']   = $total ? $d['payment_method'] : 'MEMBER';
+	}
+	if ( 'MEMBER' === $d['payment_method'] && ( ! $free || $total ) ) {
+		return new WP_Error( 'c1904_field', 'Choose how the customer paid for the other services.' );
+	}
 	$d['wash_type_id'] = $items[0]['id'];
 	$d['items']        = wp_json_encode( $items );
 	$d['wash_name']    = c1904_items_label( $items );
@@ -109,6 +120,9 @@ function c1904_record_wash( array $in, $actor, $at = '' ) {
 		return new WP_Error( 'c1904_db', 'Could not save the wash.' );
 	}
 	$id = (int) $wpdb->insert_id;
+	if ( $free ) {
+		c1904_mb_keep_wash( $id, $d['customer_id'], $free[2] );
+	}
 
 	if ( $d['booking_id'] ) {
 		$wpdb->update( c1904_table( 'bookings' ), array( 'status' => 'COMPLETED' ), array( 'id' => $d['booking_id'] ) );
@@ -167,10 +181,15 @@ function c1904_notify_wash( $id ) {
 		$rows['Remark'] = $w->remark;
 	}
 	if ( $w->customer_id ) {
-		$rows['Customer ID'] = c1904_customer_code( $w->customer_id );
+		$rows['1904 ID'] = c1904_customer_code( $w->customer_id );
 	}
 	if ( 'WALLET' === $w->payment_method ) {
 		$rows['Wallet balance left'] = c1904_naira( c1904_wallet_balance( $w->customer_id ) );
+	}
+	$free = $w->customer_id && function_exists( 'c1904_mb_wash_value' ) && null !== c1904_mb_wash_value( $w->id );
+	if ( $free ) {
+		$m                          = c1904_mb_state( (int) $w->customer_id );
+		$rows['Free washes left']   = $m['washes_left'] . ' of ' . $m['washes'] . ( $m['wash_from'] ? ' · next from ' . c1904_mb_date( $m['wash_from'], 'l j M' ) : '' );
 	}
 
 	// Per-wash email goes only to the staff member who logged it (0.9.4).
@@ -184,6 +203,9 @@ function c1904_notify_wash( $id ) {
 			$intro = 'WALLET' === $w->payment_method
 				? sprintf( 'Hi %s, %s was taken from your 1904 wallet for your car wash. Your remaining balance is %s.', $u->display_name, c1904_naira( $w->amount ), c1904_naira( c1904_wallet_balance( $u->ID ) ) )
 				: sprintf( 'Hi %s, thanks for washing with 1904. Here is your receipt.', $u->display_name );
+			if ( $free ) {
+				$intro .= ' Your membership covered the ' . strtolower( c1904_mb_set( 'wash' ) ) . '.';
+			}
 			c1904_mail( $u->user_email, 'Your 1904 car wash receipt', $rows, $intro );
 		}
 	}
