@@ -37,6 +37,14 @@ function c1904_test_not_sql( $col = 'customer_id' ) {
 
 /** Marks finished test activity as void. Cheap: three indexed updates, only when test accounts exist. */
 function c1904_ta_sweep() {
+	try {
+		c1904_ta_sweep_run();
+	} catch ( \Throwable $e ) { // Never let this break a page.
+		return;
+	}
+}
+
+function c1904_ta_sweep_run() {
 	global $wpdb;
 	$ids = c1904_test_ids();
 	if ( ! $ids ) {
