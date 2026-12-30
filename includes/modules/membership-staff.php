@@ -251,7 +251,7 @@ function c1904_staff_screen_cafe_members() {
 	echo '<div class="ui-stat"><span>Active members</span><b>' . count( $active ) . '</b></div>';
 	echo '<div class="ui-stat"><span>Ending in 7 days</span><b>' . count( $soon ) . '</b></div>';
 	if ( current_user_can( 'c1904_manage' ) ) {
-		$sum = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(amount),0) FROM ' . c1904_table( 'members' ) . " WHERE status = 'OK' AND created_at >= %s", substr( $today, 0, 7 ) . '-01 00:00:00' ) ); // phpcs:ignore
+		$sum = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(amount),0) FROM ' . c1904_table( 'members' ) . " WHERE status = 'OK'" . c1904_test_not_sql() . " AND created_at >= %s", substr( $today, 0, 7 ) . '-01 00:00:00' ) ); // phpcs:ignore
 		echo '<div class="ui-stat"><span>Sold this month</span><b data-count="' . (int) $sum . '">' . esc_html( c1904_naira( $sum ) ) . '</b></div>';
 	}
 	echo '</div>';

@@ -122,6 +122,9 @@ function c1904_hub_groups() {
 	if ( $sa && function_exists( 'xm_link' ) ) {
 		$dev[] = array( 'Christmas look', 'Snow, lights and Santa hats on every page', xm_link(), 'bolt', $chip( xm_on() ) );
 	}
+	if ( $sa && function_exists( 'c1904_ta_link' ) ) {
+		$dev[] = array( 'Test accounts', 'Accounts for trying the app. Nothing they do counts in figures', c1904_ta_link(), 'user', $chip( (bool) c1904_test_ids(), 'In use', 'None' ) );
+	}
 	if ( $sa && function_exists( 'chu_link' ) ) {
 		$dev[] = array( 'Chuchu assistant', 'Voice and text helper, Gemini key, on or off', chu_link(), 'bolt', $chip( chu_on() ) );
 	}
@@ -142,6 +145,11 @@ function c1904_hub_route() {
 	if ( 'christmas' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'xm_screen' ) ) { // phpcs:ignore
 		echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
 		xm_screen();
+		return true;
+	}
+	if ( 'tests' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'c1904_ta_screen' ) ) { // phpcs:ignore
+		echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
+		c1904_ta_screen();
 		return true;
 	}
 	if ( 'chuchu' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'chu_screen' ) ) { // phpcs:ignore

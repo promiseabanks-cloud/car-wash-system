@@ -15,7 +15,7 @@ function c1904_is_can_see() {
 function c1904_is_totals( $from, $to ) {
 	global $wpdb;
 	$t   = c1904_table( 'cafe_orders' );
-	$sql = "SELECT items, created_at FROM $t WHERE status = 'OK'";
+	$sql = "SELECT items, created_at FROM $t WHERE status = 'OK'" . c1904_test_not_sql();
 	$args = array();
 	if ( '' !== $from ) {
 		$sql   .= ' AND created_at >= %s';

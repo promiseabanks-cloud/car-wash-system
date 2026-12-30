@@ -17,7 +17,7 @@ function c1904_wo_totals( $from = '', $to = '' ) {
 		COALESCE(SUM(CASE WHEN payment_method = 'CARD' THEN amount ELSE 0 END),0) card,
 		COALESCE(SUM(CASE WHEN payment_method = 'WALLET' THEN amount ELSE 0 END),0) wallet,
 		COALESCE(SUM(CASE WHEN payment_method = 'WEBSITE' THEN amount ELSE 0 END),0) typed
-		FROM $t WHERE status = 'OK' AND ( source = 'ONLINE' OR payment_method = 'WEBSITE' )";
+		FROM $t WHERE status = 'OK' AND ( source = 'ONLINE' OR payment_method = 'WEBSITE' )" . c1904_test_not_sql();
 	$args = array();
 	if ( '' !== $from ) {
 		$sql   .= ' AND created_at >= %s';

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 1904 Core
  * Description: 1904 Solutions car wash system: wash types, customer accounts, wallet, bookings, clerk tracker, reports and email alerts. Shared across the whole network.
- * Version: 0.20.0
+ * Version: 0.21.1
  * Author: 1904 Solutions
  * Network: true
  * Requires PHP: 8.0
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'C1904_VERSION', '0.21.0' );
+define( 'C1904_VERSION', '0.21.1' );
 define( 'C1904_DB_VERSION', '11' );
 define( 'C1904_DIR', plugin_dir_path( __FILE__ ) );
 define( 'C1904_URL', plugin_dir_url( __FILE__ ) );
@@ -32,6 +32,7 @@ require_once C1904_DIR . 'includes/vehicles.php';
 require_once C1904_DIR . 'includes/ui.php';
 require_once C1904_DIR . 'includes/db.php';
 require_once C1904_DIR . 'includes/wallet.php';
+require_once C1904_DIR . 'includes/test-accounts.php';
 require_once C1904_DIR . 'includes/washes.php';
 require_once C1904_DIR . 'includes/washers.php';
 require_once C1904_DIR . 'includes/paystack.php';

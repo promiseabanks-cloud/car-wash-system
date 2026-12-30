@@ -627,7 +627,7 @@ function chu_tool_deliveries( array $a, array $s ) {
 	global $wpdb;
 	list( $f, $t, $label ) = chu_range( $a['period'] ?? 'today', $a['from'] ?? '', $a['to'] ?? '' );
 	$tb  = c1904_table( 'cafe_orders' );
-	$sql = $wpdb->prepare( "SELECT source, gk_ref, gk_state, delivery_fee, gk_cost, amount, status FROM $tb WHERE status <> 'PENDING' AND created_at >= %s AND created_at < %s", $f . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $t . ' +1 day' ) ) . ' 00:00:00' ); // phpcs:ignore
+	$sql = $wpdb->prepare( "SELECT source, gk_ref, gk_state, delivery_fee, gk_cost, amount, status FROM $tb WHERE status <> 'PENDING'" . c1904_test_not_sql() . " AND created_at >= %s AND created_at < %s", $f . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $t . ' +1 day' ) ) . ' 00:00:00' ); // phpcs:ignore
 	$rows = (array) $wpdb->get_results( $sql ); // phpcs:ignore
 	$gk   = array( 'rides' => 0 );
 	$st   = array();
