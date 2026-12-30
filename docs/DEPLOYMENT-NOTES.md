@@ -56,8 +56,9 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - Undo: put the old files back and delete the two new ones. The two extra columns can stay.
 - Backup: `/home/s1904/1904-backups/membership-inout-20261230/` (`old/`, `new/manifest.json`).
 
-## 2026-12-30 1904 Desktop: member code and slides on its own customer screen (NOT LIVE YET)
+## 2026-12-30 1904 Desktop: member code and slides on its own customer screen (LIVE 2026-12-30 21:23 Lagos, app 0.2.32)
 - The desktop app draws its own customer screen and the website could not reach it: Member QR said "No customer screen is on", and the slides only ran after the Counter page itself (`/?tab=cafe`) had been open. Its page also blocked photos from 1904solutions.com.
 - App (`desktop/`): `window.desktopScreen.member()` takes the code from the counter page and shows it on a second display only (never on the cashier's); greets people as they scan. The menu is read from the public customer screen feed every 10 minutes and kept in `screen.json`, so slides run on every page, from start-up and offline. The Counter counts at `/` too. Thank-you shows straight from the receipt page. The customer screen reopens if it was on last time. Fonts are bundled.
 - Site: `membership-staff.php` (`show` with `desk` returns the code to a signed-in cashier's app) and `membership-staff.js`. App versions before this one get "Update the 1904 app".
 - After each build: rewrite `uploads/1904-desktop/latest.json`.
+- Backup: `/home/s1904/1904-backups/desktop-qr-20261230/`.
