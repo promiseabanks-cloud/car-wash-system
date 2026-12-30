@@ -343,7 +343,7 @@ async function printInvoice(data) {
     (Number.isSafeInteger(data.fee) && data.fee > 0 && data.fee <= 100000 ? '<div><span>Takeout pack fee</span><span>' + money(data.fee) + '</span></div>' : '');
   const html = '<h2>1904 CAFE</h2><p>30A Iju Rd, Ifako-Ijaiye, Lagos</p><p><b>INVOICE</b><br>' + esc(text(data.ref, 30)) + '<br>' + fmtDate(Date.now()) +
     (data.name ? '<br>' + esc(text(data.name, 28)) : '') + '</p><hr>' + rows + '<hr><div><b>Total due</b><b>' + esc(text(data.total, 20)) +
-    '</b></div>' + (Array.isArray(data.bank) && data.bank.length ? '<hr><p><b>Account to pay to</b>' + data.bank.slice(0, 4).map(l => '<br>' + esc(text(l, 40))).join('') + '</p>' : '') + '<p>Payment not yet received.<br>This is not a receipt.</p>';
+    '</b></div><p>Payment not yet received.<br>This is not a receipt.</p>';
   await chooseAndPrint('Print invoice', [{ label: 'Invoice', html }]);
 }
 // An online page that loses the internet leaves every click waiting on the network, so the
