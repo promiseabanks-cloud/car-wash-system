@@ -1345,10 +1345,10 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 .ui-main>.ui-card+.ui-card,.ui-main>.ui-card+.ui-sec,.ui-main>.ui-sec+.ui-card,.ui-main>.ui-card+form.ui-card,.ui-main>.ui-card+.ui-list,.ui-main>.ui-list+.ui-card,.ui-sec>.ui-card+.ui-card,.ui-sec>.ui-card+.ui-sec{margin-top:14px}
 .ui-main>.ui-card+.ui-btn--block,.ui-main>.ui-btn--block+.ui-btn--block,.ui-main>.ui-card+.ui-btn,.ui-sec>.ui-card+.ui-btn--block{margin-top:16px}
 .ui-main>.ui-sec+.ui-btn--block,.ui-main>.ui-list+.ui-btn--block,.ui-main>.ui-form+.ui-btn--block,.ui-main>.ui-fine+.ui-btn--block{margin-top:16px}
-.ui-card:not(.ui-form)>*+p,.ui-card:not(.ui-form)>*+.ui-field,.ui-card:not(.ui-form)>*+.ui-fine,.ui-card:not(.ui-form)>*+.ui-note,.ui-card:not(.ui-form)>*+.ui-form,.ui-card:not(.ui-form)>*+.ui-btn,.ui-card:not(.ui-form)>*+button,.ui-card:not(.ui-form)>*+.ui-list,.ui-card:not(.ui-form)>*+.ui-seg{margin-top:12px}
-.ui-card:not(.ui-form)>.ui-btn--block,.ui-card:not(.ui-form)>.ui-btn+.ui-btn{margin-top:14px}
-.ui-card:not(.ui-form)>p:first-child{margin-top:0}
-.ui-card:not(.ui-form)>p+p{margin-top:8px}
+:where(.ui-card:not(.ui-form))>*+:where(p,.ui-field,.ui-fine,.ui-note,.ui-form,.ui-btn,button,.ui-list,.ui-seg){margin-top:12px}
+:where(.ui-card:not(.ui-form))>:where(.ui-btn--block,.ui-btn+.ui-btn){margin-top:14px}
+:where(.ui-card:not(.ui-form))>:where(p:first-child){margin-top:0}
+:where(.ui-card:not(.ui-form))>:where(p+p){margin-top:8px}
 .ui-field>input,.ui-field>select,.ui-field>textarea{margin-top:2px}
 .ui-sec>.ui-form+.ui-btn--block,.ui-sec>.ui-fine+.ui-btn--block,.ui-sec>.ui-list+.ui-btn--block,.ui-form>.ui-btn--block,.ui-form>.ui-btn{margin-top:4px}
 .ui-sec__head+.ui-card,.ui-sec__head+.ui-list,.ui-sec__head+.ui-form{margin-top:10px}
