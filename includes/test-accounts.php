@@ -139,7 +139,7 @@ function c1904_ta_screen() {
 	$n = wp_create_nonce( 'ta_save' );
 	$q = sanitize_text_field( wp_unslash( $_GET['ta_q'] ?? '' ) ); // phpcs:ignore
 	$m = c1904_test_map();
-	echo '<style>.ta-list{display:grid;gap:14px;margin:0 0 22px}.ta-card{margin:0!important;padding:16px 18px;display:grid;gap:12px}.ta-card p{margin:0}.ta-card small{display:block;margin-top:4px;opacity:.75}.ta-card .ui-btn{margin:0}.ta-find{display:grid;gap:12px;margin:0 0 22px;padding:16px 18px}.ta-find input{margin:0}.ta-tag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;font-size:12px;background:rgba(0,0,0,.07)}.ta-how{margin:0 0 22px}</style>';
+	echo '<style>.ta-list{display:grid;gap:14px;margin:0 0 22px}.ta-card{margin:0!important;padding:16px 18px;display:grid;gap:12px}.ta-card p{margin:0}.ta-card small{display:block;margin-top:4px;opacity:.75}.ta-card .ui-btn{margin:0}.ta-find{display:grid;gap:12px;margin:0 0 22px;padding:16px 18px}.ta-find input{margin:0;width:100%;box-sizing:border-box;padding:13px 16px;border-radius:14px;border:1px solid rgba(0,0,0,.18);font:inherit;font-size:16px;background:#fff;color:inherit}.ta-tag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;font-size:12px;background:rgba(0,0,0,.07)}.ta-how{margin:0 0 22px}</style>';
 	echo '<section class="sh-head"><h2>Test accounts</h2><p class="ta-how">A test account works like any account, wallet and orders included, but what it does from the moment you add it stays out of sales, finance, items sold, washer pay and the daily emails. Those washes and orders show as "Void by admin · test order". The wallet balance still moves. Anything the account did before you added it stays real and still counts. Do not pay by card from a test account: card payments are live and would charge for real.</p></section>';
 	if ( $m ) {
 		echo '<h3>Test accounts now</h3><div class="ta-list">';
@@ -149,29 +149,21 @@ function c1904_ta_screen() {
 		}
 		echo '</div>';
 	}
-	echo '<h3>Find an account</h3><form method="get" class="ui-card ta-find">';
-	foreach ( (array) $_GET as $k => $v ) { // phpcs:ignore
-		if ( 'ta_q' !== $k && is_string( $v ) ) {
-			echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( wp_unslash( $v ) ) . '">';
+	echo '<h3>Add a test account</h3><div class="ui-card ta-find"><input type="search" id="ta-q" value="' . esc_attr( $q ) . '" placeholder="Type a name or email" aria-label="Search accounts" autocomplete="off"></div>';
+	echo '<div class="ta-list" id="ta-results" aria-live="polite">';
+	if ( '' === $q ) {
+		echo '<p class="ui-fine">Type a name or email and the matching accounts show here.</p>';
+	} else {
+		$users = get_users( array( 'blog_id' => 0, 'number' => 15, 'orderby' => 'display_name', 'order' => 'ASC', 'exclude' => array_keys( $m ), 'search' => '*' . $q . '*', 'search_columns' => array( 'user_login', 'user_email', 'display_name' ) ) );
+		if ( ! $users ) {
+			echo '<p class="ui-fine">No account matches "' . esc_html( $q ) . '".</p>';
+		}
+		foreach ( $users as $u ) {
+			$staff = array_diff( (array) $u->roles, array( 'subscriber', 'customer', 'c1904_customer' ) );
+			echo '<form method="post" class="ui-card ta-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><input type="hidden" name="ta_id" value="' . (int) $u->ID . '"><input type="hidden" name="ta_q" value="' . esc_attr( $q ) . '"><p><b>' . esc_html( $u->display_name ) . '</b>' . ( $staff ? '<span class="ta-tag">Staff</span>' : '' ) . '<small>' . esc_html( $u->user_email ) . ' · wallet ' . esc_html( c1904_naira( c1904_wallet_balance( $u->ID ) ) ) . '</small></p><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="add">Make it a test account</button></form>';
 		}
 	}
-	echo '<input type="search" name="ta_q" value="' . esc_attr( $q ) . '" placeholder="Name or email" aria-label="Search accounts"><button class="ui-btn ui-btn--block" type="submit">Search</button></form>';
-	$args = array( 'blog_id' => 0, 'number' => 30, 'orderby' => 'registered', 'order' => 'DESC', 'exclude' => array_keys( $m ) );
-	if ( '' !== $q ) {
-		$args['search']         = '*' . $q . '*';
-		$args['search_columns'] = array( 'user_login', 'user_email', 'display_name' );
-		$args['orderby']        = 'display_name';
-		$args['order']          = 'ASC';
-	}
-	$users = get_users( $args );
-	echo '<div class="ta-list">';
-	if ( ! $users ) {
-		echo '<p class="ui-fine">No account found.</p>';
-	}
-	foreach ( $users as $u ) {
-		$staff = array_diff( (array) $u->roles, array( 'subscriber', 'customer', 'c1904_customer' ) );
-		echo '<form method="post" class="ui-card ta-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><input type="hidden" name="ta_id" value="' . (int) $u->ID . '"><input type="hidden" name="ta_q" value="' . esc_attr( $q ) . '"><p><b>' . esc_html( $u->display_name ) . '</b>' . ( $staff ? '<span class="ta-tag">Staff</span>' : '' ) . '<small>' . esc_html( $u->user_email ) . ' · wallet ' . esc_html( c1904_naira( c1904_wallet_balance( $u->ID ) ) ) . '</small></p><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="add">Make it a test account</button></form>';
-	}
 	echo '</div>';
-	echo '<p class="ui-fine">' . ( '' === $q ? 'Showing the 30 newest accounts. Search to find others.' : '' ) . ' <a href="' . esc_url( c1904_hub_url() ) . '">Back to Settings</a></p>';
+	echo '<script>(function(){var i=document.getElementById("ta-q"),t,n=0;if(!i)return;i.addEventListener("input",function(){clearTimeout(t);t=setTimeout(function(){var q=i.value.trim(),k=++n,u=new URL(location.href);if(q.length<2){q=""}u.searchParams.set("ta_q",q);fetch(u,{credentials:"same-origin"}).then(function(r){return r.text()}).then(function(h){if(k!==n)return;var d=new DOMParser().parseFromString(h,"text/html").getElementById("ta-results"),c=document.getElementById("ta-results");if(d&&c)c.innerHTML=d.innerHTML})},300)})})();</script>';
+	echo '<p class="ui-fine"><a href="' . esc_url( c1904_hub_url() ) . '">Back to Settings</a></p>';
 }
