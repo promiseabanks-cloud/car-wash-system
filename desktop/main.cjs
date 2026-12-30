@@ -1,9 +1,10 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, net, shell, screen } = require('electron');
 const customer = require('./screen.cjs');
+const members = require('./members.cjs');
 const path = require('node:path');
 const { readFileSync, writeFileSync, appendFileSync, createWriteStream, unlinkSync } = require('node:fs');
 const { spawn } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const os = require('node:os');
@@ -78,7 +79,7 @@ async function capture(event, data) {
   cache = catalog;
   ledger.saveCatalog(catalog);
   authorization = { uid: data.uid, nonce: data.nonce, expires: data.end };
-  void sync();
+  void refreshMembers(true).then(sync);
   if (!photoJob) {
     photoJob = hydratePhotos(catalog, photoUrls).finally(() => { photoJob = null; });
   }
@@ -107,10 +108,50 @@ async function sync() {
   const a = authorization;
   syncJob = reconcile(ledger, a.uid, packet => authorization === a ? request('save', a.nonce, packet) : { status: 403 })
     .then(async summary => {
-      await reconcileQueue(ledger, a.uid, (kind, packet) => authorization === a ? request(kind, a.nonce, packet, 'oc19q') : { status: 403 });
+      const sent = await reconcileQueue(ledger, a.uid, (kind, packet) => authorization === a ? request(kind, a.nonce, packet, 'oc19q') : { status: 403 });
+      if (sent.includes('visit')) void refreshMembers(true);
       return summary;
     });
   try { return await syncJob; } finally { syncJob = null; }
+}
+
+// The member list and the pass for the code, kept for when the internet goes off. Asked for only right after someone
+// used the website (a page opened, a member scanned), never on a timer: a timer would keep an empty counter signed in.
+let memberJob = null, membersAt = 0;
+function refreshMembers(now) {
+  const a = authorization;
+  if (!a || a.expires <= Date.now() || !now && Date.now() - membersAt < 60000) return Promise.resolve();
+  membersAt = Date.now();
+  if (!screenSaved.desk) saveScreen({ desk: members.newDesk(randomBytes(6)) });
+  return memberJob ??= request('members', a.nonce, { desk: screenSaved.desk }, 'oc19q').then(r => {
+    const pack = r.status === 200 && authorization === a ? members.cleanPack(r, screenSaved.desk) : null;
+    if (pack) ledger.saveMembers(a.uid, pack);
+  }).catch(() => { /* offline, or an older website: keep what is saved */ }).finally(() => { memberJob = null; });
+}
+function memberPack() {
+  const c = catalogForOffline(), pack = ledger.members(c.uid);
+  if (!pack) throw Error('Open the online Counter once to set up member check-in on this computer.');
+  return { uid: c.uid, pack, events: ledger.queueList(c.uid, 'visit', 2000), now: Math.floor(Date.now() / 1000) + pack.skew };
+}
+// The code made on this computer, for when the website cannot make one.
+function showOfflineMember(left = 120) {
+  const { pack, now } = memberPack();
+  return showMember({ qr: members.qrPath(pack.url + members.offlineKey(pack.desk, pack.secret, now * 1000)), left,
+    note: 'Point your phone camera at the code. No internet on your phone? Tell the cashier your 1904 ID.' });
+}
+function memberLeft() { return screenMember && screenMember.until > Date.now() ? Math.ceil((screenMember.until - Date.now()) / 1000) : 0; }
+function checkMember(id) {
+  const { uid, pack, events, now } = memberPack();
+  const { add, ...who } = members.check(pack, id, events, now);
+  if (add) ledger.queueAdd(uid, 'visit', add);
+  try {
+    // Greet them on the customer screen, if it is on.
+    if (screenWin && !screenWin.isDestroyed() && otherDisplay()) {
+      if (!memberLeft() && !screenClean.lines.length) showOfflineMember(9);
+      showMember({ hi: { ...who, n: String(now) + who.uid } });
+    }
+  } catch { /* the check-in is saved whatever the screen does */ }
+  return who;
 }
 
 function esc(value) {
@@ -461,7 +502,7 @@ function showMember(raw) {
   } else if (screenMember) {
     const hi = customer.cleanHi(raw?.hi);
     if (Number.isFinite(raw?.left)) screenMember.until = now + Math.min(Math.max(0, raw.left), 600) * 1000;
-    if (hi && hi.n !== screenMember.hi?.n) { screenMember.hi = hi; screenMember.hiUntil = now + 9000; }
+    if (hi && hi.n !== screenMember.hi?.n) { screenMember.hi = hi; screenMember.hiUntil = now + 9000; void refreshMembers(true); }
   }
   const tidy = () => {
     pushScreen();
@@ -527,7 +568,20 @@ app.whenReady().then(() => {
   ipcMain.handle('screen:toggle', event => { if (event.sender !== window?.webContents || !event.senderFrame.url.startsWith(origin + '/') && !onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
   ipcMain.handle('screen:member', (event, raw) => {
     if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(origin + '/')) throw Error('This action is restricted to the Counter.');
+    if (raw === 'offline') return showOfflineMember();
+    if (raw === 'left') return memberLeft();
     return showMember(raw ?? null);
+  });
+  // Members on the offline Counter.
+  ipcMain.handle('counter:member-screen', (event, on) => { owner(event, localUrl); return on ? showOfflineMember() : showMember(null); });
+  ipcMain.handle('counter:member-check', (event, id) => { owner(event, localUrl); return checkMember(String(id).slice(0, 20)); });
+  ipcMain.handle('counter:members', event => {
+    owner(event, localUrl);
+    const c = catalogForOffline();
+    if (!ledger.members(c.uid)) return null;
+    const { pack, events, now } = memberPack();
+    return { left: memberLeft(), today: members.todayList(pack, events, now), active: pack.list.filter(m => m.end >= members.dayOf(now)).length,
+      review: events.filter(e => e.status === 'review').map(e => ({ at: e.data.at, want: e.data.want, first: pack.list.find(m => m.uid === e.data.uid)?.first ?? 'Member', message: e.message })) };
   });
   screen.on('display-added', () => { if (screenWanted) placeScreen(); });
   screen.on('display-removed', () => { if (!otherDisplay()) showMember(null); if (screenWanted) placeScreen(); });
@@ -632,6 +686,8 @@ app.whenReady().then(() => {
     if (isMainFrame && code !== -3 && url.startsWith(origin + '/')) void window.loadFile(local);
   });
   window.webContents.on('did-navigate', (_e, url) => {
+    // Back on the website: send what was saved without internet right away, then bring the member list up to date.
+    if (url.startsWith(origin + '/')) { void sync(); setTimeout(() => { void refreshMembers(); }, 4000); }
     if (/\/wp-login\.php/.test(url)) { authorization = null; cache = null; ledger.clearCatalog(); }
   });
   const printerMenu = { label: 'Receipt printer', submenu: [{ label: 'Auto · Xprinter', click() { savePrinter(''); } }] };

@@ -134,7 +134,9 @@ const online = 'https://admin.1904solutions.com/?tab=cafe';
 const isCounter = location.href === online || location.href === new URL(online).origin + '/';
 if (location.origin === new URL(online).origin) {
   // The member code goes to the app's own customer screen. Answers 'second' (showing), 'none' (no second display) or 'off'.
-  contextBridge.exposeInMainWorld('desktopScreen', { member: view => ipcRenderer.invoke('screen:member', view) });
+  // offline() shows a code made on this computer, for when the website cannot be reached. left() is how long a code stays up.
+  contextBridge.exposeInMainWorld('desktopScreen', { member: view => ipcRenderer.invoke('screen:member', view),
+    offline: () => ipcRenderer.invoke('screen:member', 'offline'), left: () => ipcRenderer.invoke('screen:member', 'left') });
   if (location.search.startsWith('?tab=cafe_receipt&')) window.addEventListener('DOMContentLoaded', thankFromReceipt, { once: true });
 }
 if (location.origin === new URL(online).origin) {
@@ -234,6 +236,9 @@ if (isCounter) {
     setKitchen: (key, state) => ipcRenderer.invoke('counter:kitchen-set', key, state),
     orders: () => ipcRenderer.invoke('counter:orders'),
     stats: () => ipcRenderer.invoke('counter:stats'),
+    members: () => ipcRenderer.invoke('counter:members'),
+    memberScreen: on => ipcRenderer.invoke('counter:member-screen', !!on),
+    memberCheck: id => ipcRenderer.invoke('counter:member-check', id),
     secondScreen: () => ipcRenderer.invoke('screen:toggle'),
     onConnection: fn => ipcRenderer.on('counter:connection', (_e, up) => fn(!!up)),
   });

@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; font-src 'self'; connect-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>1904 Counter</title>
-<link rel="stylesheet" href="generated/app.css"><link rel="stylesheet" href="generated/cafe-app.css"><link rel="stylesheet" href="generated/cafe.css"><link rel="stylesheet" href="offline.css"><link rel="stylesheet" href="desktop.css">
+<link rel="stylesheet" href="generated/fonts.css"><link rel="stylesheet" href="generated/app.css"><link rel="stylesheet" href="generated/cafe-app.css"><link rel="stylesheet" href="generated/cafe.css"><link rel="stylesheet" href="generated/membership-staff.css"><link rel="stylesheet" href="offline.css"><link rel="stylesheet" href="desktop.css">
 </head><body class="ui ui--staff ui--cafe">
 <div class="oc-shell">
 <nav class="oc-rail" aria-label="Offline menu">
   <div class="oc-brand">1904<small>Café</small></div>
   <button type="button" data-view="counter" class="is-on">Counter</button>
   <button type="button" data-view="orders">Orders</button>
+  <button type="button" data-view="members" hidden>Members</button>
   <button type="button" data-view="kitchen">Kitchen</button>
   <button type="button" data-view="expenses">Expenses</button>
   <button type="button" data-view="stock">Stock</button>
@@ -21,9 +22,10 @@
   <button type="button" id="online">Open online Counter</button>
 </nav>
 <div class="oc-body">
-<header class="desktop-status" aria-label="Offline Counter status"><strong>OFFLINE</strong><span id="state" role="status">Opening offline Counter…</span></header>
+<header class="desktop-status" aria-label="Offline Counter status"><strong>OFFLINE</strong><span id="state" role="status">Opening offline Counter…</span><button type="button" class="mq-btn" data-member-qr hidden aria-pressed="false"><svg class="ui-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><path d="M8 8h3v3H8zM13.5 8.2h2.5M13.5 11H16M8 13.8h2.5M8 16h3M13.5 13.5H16V16h-2.5z"/></svg><span>Member QR</span></button></header>
 <div id="toast" role="alert" hidden></div>
 <section id="view-orders" class="oc-view" hidden></section>
+<section id="view-members" class="oc-view cafe-app" hidden></section>
 <section id="view-kitchen" class="oc-view" hidden></section>
 <section id="view-expenses" class="oc-view" hidden></section>
 <section id="view-stock" class="oc-view" hidden></section>
@@ -32,4 +34,5 @@
 <main class="ui-main" id="counter"></main>
 </div></div>
 <script src="offline.js"></script>
+<script src="members.js"></script>
 </body></html>

@@ -39,7 +39,7 @@ function cleanMember(raw, now = Date.now()) {
   if (!raw || typeof raw !== 'object' || typeof raw.qr !== 'string' || raw.qr.length > 40000 || !QR.test(raw.qr)) return null;
   const left = Math.min(int(raw.left), 600);
   if (!left) return null;
-  return { qr: raw.qr, at: now, until: now + left * 1000, hi: null, hiUntil: 0 };
+  return { qr: raw.qr, at: now, until: now + left * 1000, hi: null, hiUntil: 0, note: str(raw.note, 160) };
 }
 function cleanHi(h) {
   if (!h || typeof h !== 'object' || !['in', 'back', 'out', 'ended', 'none'].includes(h.status)) return null;
@@ -52,7 +52,7 @@ function viewOf(clean, thanks, now = Date.now(), member = null) {
   const base = { menu: clean.menu, promos: clean.promos ?? [], design: { seconds: 7 } };
   const sale = member && ((thanks && now < thanks.until && thanks.at > member.at) || (clean.lines.length && clean.at > member.at));
   if (member && !sale && (now < member.until || now < member.hiUntil)) {
-    return { ...base, state: 'member', member: { qr: member.qr, hi: now < member.hiUntil ? member.hi : null } };
+    return { ...base, state: 'member', member: { qr: member.qr, note: member.note ?? '', hi: now < member.hiUntil ? member.hi : null } };
   }
   if (thanks && now < thanks.until) return { ...base, state: 'thanks', thanks: thanks.data };
   if (clean.lines.length) {

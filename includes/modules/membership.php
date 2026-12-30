@@ -565,6 +565,9 @@ function c1904_mb_hide( $screen ) {
 /** The screen a scanned key belongs to, or false when the key is unknown or too old. */
 function c1904_mb_key_ok( $key ) {
 	$key = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $key ) );
+	if ( 24 === strlen( $key ) && function_exists( 'c1904_mbo_key_ok' ) ) {
+		return c1904_mbo_key_ok( $key ); // Made by a counter without internet (membership-offline.php).
+	}
 	$v   = strlen( $key ) === 8 ? get_site_transient( 'c1904_mb_k_' . $key ) : false;
 	return is_array( $v ) && time() - (int) $v['at'] < C1904_MB_KEY + C1904_MB_SHOW ? $v['screen'] : false;
 }

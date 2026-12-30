@@ -4,7 +4,7 @@ const { mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { Ledger, orderFromCatalog, totals, reconcile } = require('./ledger.cjs');
+const { Ledger, orderFromCatalog, totals, reconcile, reconcileQueue } = require('./ledger.cjs');
 
 const codec = {
   seal: value => Buffer.from(JSON.stringify(value)),
@@ -78,4 +78,21 @@ test('takeout adds one flat pack fee per order, not per item', () => {
   assert.equal(all.money.total, 4700);
   assert.equal(all.packet.total, 4700);
   assert.equal(orderFromCatalog({ ...cat, fee: 0 }, { 1: 1 }, '', now, 'CASH', { 1: 1 }).money.total, 1000);
+});
+
+test('member check-ins queue, sync once and keep a refusal; the member list belongs to one person', async t => {
+  const db = new Ledger(fixture(t), codec); t.after(() => db.close());
+  db.saveMembers(17, { desk: 'ABCDEF' });
+  assert.deepEqual(db.members(17), { desk: 'ABCDEF' });
+  assert.equal(db.members(18), null);
+  const a = db.queueAdd(17, 'visit', { uid: 5, want: 'in', at: 100 }), b = db.queueAdd(17, 'visit', { uid: 6, want: 'in', at: 101 });
+  assert.deepEqual(await reconcileQueue(db, 17, async () => { throw Error('offline'); }), []);
+  assert.equal(db.queuePending(17).length, 2);
+  const seen = [];
+  assert.deepEqual(await reconcileQueue(db, 17, async (kind, p) => { seen.push([kind, p.key, p.want, p.at]); return p.uid === 5 ? { status: 200, id: 9 } : { status: 409, error: 'No running membership.' }; }), ['visit']);
+  assert.deepEqual(seen, [['visit', a, 'in', 100], ['visit', b, 'in', 101]]);
+  assert.deepEqual(db.queueList(17, 'visit').map(e => [e.data.uid, e.status]).sort(), [[5, 'synced'], [6, 'review']]);
+  assert.equal(db.queuePending(17).length, 0);
+  db.clearCatalog();
+  assert.equal(db.members(17), null);
 });

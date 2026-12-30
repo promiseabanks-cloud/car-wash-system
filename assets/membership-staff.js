@@ -67,14 +67,20 @@
     return id;
   }
   function keep(left) { try { if (left) sessionStorage.setItem(LEFT, Date.now() + left * 1000); else sessionStorage.removeItem(LEFT); } catch (e) {} }
+  /* No internet: newer versions of the app make the code themselves, and move to their offline counter a moment later. */
+  function quick(p) { return !APP.offline ? p : Promise.race([p, wait(6000).then(function () { throw TypeError('No internet.'); })]); }
   function showApp(again) {
-    return api('show', { desk: desk(again) }).then(function (r) {
+    return quick(api('show', { desk: desk(again) })).then(function (r) {
       if (!on) return;
       return APP.member({ qr: r.qr, left: r.left }).then(function (where) {
         if (where !== 'second') { mark(false); api('hide', { screen: r.screen }).catch(function () {}); second(); return; }
         keep(r.left); live(r);
       });
-    }, function (e) { if (!again) return showApp(true); throw e; });
+    }, function (e) {
+      if (e instanceof TypeError && APP.offline) return APP.offline().then(function (where) { if (where !== 'second') { mark(false); second(); return; } said('The code is on the customer screen', 'No internet. Check-ins are saved and sent later.'); timer = setTimeout(function () { mark(false); }, 120000); }, function () { throw e; });
+      if (!again) return showApp(true);
+      throw e;
+    });
   }
   function second() {
     open('<h2>Connect the customer screen</h2><p>The member code only shows to customers, on the second display. This computer has only one right now.</p><p>Plug the customer screen in, press <b>Windows + P</b> and choose <b>Extend</b>. Then try again.</p><button type="button" class="ui-btn ui-btn--block" data-again>Try again</button>', 'Connect the customer screen');
@@ -162,11 +168,16 @@
   function live(r) {
     screen = r.screen; (r.seen || []).forEach(function (n) { seen[n] = 1; }); feed();
     /* Say where it went, so nobody waits in front of the wrong screen. */
-    var d = document.createElement('div'); d.className = 'mq-on'; d.setAttribute('role', 'status');
-    d.innerHTML = '<span>The code is on the customer screen<small>' + esc(r.name) + '</small></span><button type="button">Use another</button>';
-    if (APP) $('button', d).remove(); else $('button', d).addEventListener('click', function () { d.remove(); hide(); setup(true); });
-    var old = $('.mq-on'); if (old) old.remove();
+    var d = said('The code is on the customer screen', r.name);
+    if (!APP) $('button', d).addEventListener('click', function () { d.remove(); hide(); setup(true); });
+  }
+  function said(t, s) {
+    var d = document.createElement('div'), old = $('.mq-on'); d.className = 'mq-on'; d.setAttribute('role', 'status');
+    d.innerHTML = '<span>' + esc(t) + '<small>' + esc(s) + '</small></span><button type="button">Use another</button>';
+    if (APP) $('button', d).remove();
+    if (old) old.remove();
     document.body.appendChild(d); setTimeout(function () { d.remove(); }, 7000);
+    return d;
   }
   function show() {
     if (OLD) { update(); return; }
@@ -184,6 +195,8 @@
   /* The app keeps the code up while the cashier moves between pages: carry on listening. */
   if (APP && btns.length) {
     var end = 0; try { end = +sessionStorage.getItem(LEFT) || 0; } catch (e) {}
+    /* Back from the counter without internet with its code still up: put a normal one in its place. */
+    if (end <= Date.now() && APP.left) APP.left().then(function (n) { if (n > 20 && !on) show(); });
     if (end > Date.now()) { screen = desk(); mark(true); api('feed', { screen: screen }).then(function (r) { (r.in || []).forEach(function (p) { if (Date.now() / 1000 - p.t > 8) seen[p.n] = 1; }); feed(); }, feed); }
   }
   function say(t) { pop({ status: 'no', first: 'Not done', code: '', words: t, uid: 0 }); var a = stack && $('.mq-pop:last-child .ui-btn', stack); if (a) a.remove(); }

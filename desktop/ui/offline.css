@@ -2,9 +2,9 @@ body{margin:0;background:var(--bg,#f6f5ef);color:var(--ink,#152d24);font:15px sy
 .desktop-status{display:flex;align-items:center;gap:.6rem;padding:6px 16px;background:#000;color:#fff;font-size:12px}
 .desktop-status strong{color:#fff}
 .desktop-status .ui-btn{min-height:0;padding:3px 10px;font-size:12px}
-.desktop-status span{min-width:120px;color:#f5c26b;font-weight:600}
-.desktop-status span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#e08a00;margin-right:6px}
-.desktop-status span{flex:1;min-width:220px}
+.desktop-status #state{min-width:120px;color:#f5c26b;font-weight:600}
+.desktop-status #state::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#e08a00;margin-right:6px}
+.desktop-status #state{flex:1;min-width:220px}
 #counter{padding:16px 24px;width:100%;margin-inline:0}
 #counter [hidden]:not([data-cafe-sheet]){display:none!important}
 #statspanel{margin:8px 16px;padding:12px;border:1px solid #ccc;border-radius:8px;max-height:30vh;overflow:auto;font-size:14px}
@@ -34,3 +34,15 @@ body{margin:0;background:var(--bg,#f6f5ef);color:var(--ink,#152d24);font:15px sy
 .oc-qty{width:110px;padding:6px}
 .oc-parked{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 24px;background:#f3efe3;border-bottom:1px solid #e3e3dc;font-size:13px}
 .oc-parked[hidden]{display:none}.oc-cur{font-weight:700}
+/* Members (generated/membership-staff.css is the online counter's own style) */
+.oc-rail button[hidden],.desktop-status [hidden]{display:none}
+.oc-memberbar{gap:22px;padding:14px 14px 14px 22px}
+.oc-memberbar .ui-field>span{display:none}
+.oc-memberbar .mq-id{align-items:center}
+.oc-memberbar .mq-id input{width:130px;min-height:46px;margin:0;background:#fff;color:#14181F}
+.oc-memberbar .mq-id .ui-btn{min-height:46px;background:#E9B872;color:#16302A!important}
+body:has(#view-members:not([hidden])) .oc-memberbar .mq-id{display:none}
+body:has(#view-members:not([hidden])) .oc-memberbar{padding-right:22px}
+#view-members{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E4EEE9;--deep:#16302A}
+#view-members h2{font:800 1.7rem/1.1 var(--head)}
+#view-members .oc-wait{color:#A8461F;font-weight:700}
