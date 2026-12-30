@@ -31,6 +31,8 @@
   if (ok) {
     try { localStorage.setItem('c1904-id', ok.getAttribute('data-mb-ok')); } catch (e) {}
     if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+    /* Typed an ID: a refresh must not send it again and check them back out. */
+    try { if (/[?&]k=/.test(location.search)) history.replaceState(null, '', MB.link); } catch (e) {}
   }
 
   /* Camera. The built-in reader where the phone has one, a small script (jsQR) where it does not (iPhone). */
@@ -45,7 +47,7 @@
   }
   function found(text) {
     var m = /[?&]k=([A-Z0-9]{8})(?:&|$)/i.exec(text || '');
-    if (!m || text.indexOf('tab=checkin') < 0) { say('That is not the member code. Point at the code on the counter screen.'); return false; }
+    if (!m || text.indexOf('tab=checkin') < 0) { say('That is not the member code. Point at the code on the customer screen.'); return false; }
     stop(); btn.disabled = true; btn.classList.add('is-busy');
     location.href = MB.link + '&k=' + m[1].toUpperCase();
     return true;

@@ -3,8 +3,9 @@
  * 1904 membership in the customer app (app.1904solutions.com).
  *
  * - Member tab (?tab=member): join from the wallet, or see days left, free washes left, days used and past check-ins.
- * - Check in (?tab=checkin&k=KEY): where the code on the counter screen leads. Logged-in members are checked in at once;
- *   everyone else types their 1904 ID. Opened without a key it is a scanner.
+ * - Check in (?tab=checkin&k=KEY): where the code on the counter screen leads. The first scan of the day checks a logged-in
+ *   member in, the next one checks them out; everyone else types their 1904 ID. Opened without a key it is a scanner.
+ *   The scan is done before the page is drawn and the key leaves the address, so refreshing never scans twice.
  * - A one-line strip on the cafe home, car wash home and wallet.
  *
  * Rules and money: membership.php. Look: assets/membership.css and .js. Prefix: c1904_mb_.
@@ -39,7 +40,7 @@ add_action(
 	'init',
 	function () {
 		$action = 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ? sanitize_key( $_POST['c1904_customer_action'] ?? '' ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! in_array( $action, array( 'member_join', 'member_id' ), true ) || ! c1904_mb_is_app() ) {
+		if ( ! in_array( $action, array( 'member_join', 'member_id', 'member_stay' ), true ) || ! c1904_mb_is_app() ) {
 			return;
 		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_c1904'] ?? '' ) ), 'c1904_' . $action ) ) {
@@ -62,11 +63,40 @@ add_action(
 			c1904_set_side_cookie( 'cafe' );
 			c1904_redirect_with( c1904_app_link( 'member' ), ( $r['renewed'] ? 'Renewed. Your membership now runs to ' : 'Welcome, member. You are in until ' ) . c1904_mb_date( $r['end'], 'j F Y' ) . '.' );
 		}
+		if ( 'member_stay' === $action && is_user_logged_in() ) { // Checked out by mistake: only just after, so nobody checks in from home.
+			$v = c1904_mb_today_visit( get_current_user_id() );
+			if ( $v && $v->out_at && strtotime( c1904_now() ) - strtotime( $v->out_at ) < C1904_MB_KEY ) {
+				c1904_mb_checkin( get_current_user_id(), 'APP', 0, 'in' );
+			}
+			wp_safe_redirect( c1904_app_link( 'checkin', array( 'now' => 1 ) ) );
+			exit;
+		}
 		if ( 'member_id' === $action ) {
 			$GLOBALS['c1904_mb_result'] = c1904_mb_by_id( (string) ( $post['id'] ?? '' ), (string) ( $post['k'] ?? '' ) );
 		}
 	},
 	12
+);
+
+/** A signed-in member's scan: switch them in or out, then show where they stand on an address without the key. */
+add_action(
+	'template_redirect',
+	function () {
+		$key = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_GET['k'] ?? '' ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $key || 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! c1904_mb_is_app() || ! is_user_logged_in() || 'checkin' !== c1904_shell()['screen'] ) {
+			return;
+		}
+		$screen = c1904_mb_key_ok( $key );
+		if ( ! $screen ) {
+			return; // The page says the code has timed out.
+		}
+		$r = c1904_mb_checkin( get_current_user_id(), 'APP' );
+		c1904_mb_tell_screen( $screen, $r );
+		nocache_headers();
+		wp_safe_redirect( c1904_app_link( 'checkin', array( 'now' => 1 ) ) );
+		exit;
+	},
+	5
 );
 
 /** Someone at the counter typed their ID. The key from the screen must be a live one, so nobody can try IDs from home. */
@@ -201,8 +231,9 @@ function c1904_mb_dashboard( $uid, array $s ) {
 	$u      = get_userdata( $uid );
 	$all    = $s['left'] > 30 ? 90 : 30;
 	$part   = max( 0.02, min( 1, $s['left'] / $all ) );
-	$visits = $wpdb->get_results( $wpdb->prepare( 'SELECT visit_date, created_at FROM ' . c1904_table( 'member_visits' ) . ' WHERE customer_id = %d ORDER BY visit_date DESC LIMIT 6', $uid ) ); // phpcs:ignore
-	$here   = $visits && c1904_today() === $visits[0]->visit_date;
+	$visits = $wpdb->get_results( $wpdb->prepare( 'SELECT visit_date, created_at, out_at, moved_at FROM ' . c1904_table( 'member_visits' ) . ' WHERE customer_id = %d ORDER BY visit_date DESC LIMIT 6', $uid ) ); // phpcs:ignore
+	$day    = $visits && c1904_today() === $visits[0]->visit_date ? $visits[0] : null;
+	$here   = $day && ! $day->out_at;
 	$soon   = $s['left'] <= 5;
 	?>
 	<div class="mb-two">
@@ -224,7 +255,7 @@ function c1904_mb_dashboard( $uid, array $s ) {
 		<div class="mb-side">
 			<a class="mb-scan<?php echo $here ? ' is-in' : ''; ?>" href="<?php echo esc_url( c1904_app_link( 'checkin' ) ); ?>">
 				<span class="mb-scan__i"><?php echo c1904_icon( $here ? 'check' : 'scan' ); // phpcs:ignore ?></span>
-				<span><b><?php echo $here ? 'You are checked in' : 'Scan to check in'; ?></b><small><?php echo $here ? 'Since ' . esc_html( mysql2date( 'g:i a', $visits[0]->created_at ) ) . ' today' : 'Point it at the code on the counter screen'; ?></small></span>
+				<span><b><?php echo $here ? 'You are checked in' : 'Scan to check in'; ?></b><small><?php echo $here ? 'Since ' . esc_html( mysql2date( 'g:i a', $day->moved_at ? $day->moved_at : $day->created_at ) ) . '. Scan again when you leave' : ( $day ? 'You left at ' . esc_html( mysql2date( 'g:i a', $day->out_at ) ) . '. Scan to come back in' : 'Point it at the code on the customer screen' ); ?></small></span>
 				<?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?>
 			</a>
 			<section class="mb-box">
@@ -272,8 +303,8 @@ function c1904_mb_dashboard( $uid, array $s ) {
 			<h3>Your benefits</h3>
 			<?php c1904_mb_perk_list(); ?>
 			<?php if ( $visits ) : ?>
-				<h3>Last check-ins</h3>
-				<ul class="mb-visits"><?php foreach ( $visits as $v ) : ?><li><b><?php echo esc_html( c1904_today() === $v->visit_date ? 'Today' : c1904_mb_date( $v->visit_date, 'l j F' ) ); ?></b><span><?php echo esc_html( mysql2date( 'g:i a', $v->created_at ) ); ?></span></li><?php endforeach; ?></ul>
+				<h3>Your last visits</h3>
+				<ul class="mb-visits"><?php foreach ( $visits as $v ) : ?><li><b><?php echo esc_html( c1904_today() === $v->visit_date ? 'Today' : c1904_mb_date( $v->visit_date, 'l j F' ) ); ?></b><span><?php echo esc_html( mysql2date( 'g:i a', $v->created_at ) . ( $v->out_at ? ' to ' . mysql2date( 'g:i a', $v->out_at ) : '' ) ); ?></span></li><?php endforeach; ?></ul>
 			<?php endif; ?>
 		</section>
 	</div>
@@ -286,16 +317,10 @@ function c1904_mb_app_checkin() {
 	$raw = sanitize_text_field( wp_unslash( $_POST['k'] ?? ( $_GET['k'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	$key = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', $raw ) );
 	$r   = $GLOBALS['c1904_mb_result'] ?? null;
-	if ( is_user_logged_in() && null === $r && $key ) {
-		$screen = c1904_mb_key_ok( $key );
-		if ( $screen ) {
-			$r = c1904_mb_checkin( get_current_user_id(), 'APP' );
-			c1904_mb_tell_screen( $screen, $r );
-		} else {
-			$r = new WP_Error( 'c1904_mb_key', 'That code has timed out. Ask the cashier to show it again, then scan.' );
-		}
+	if ( is_user_logged_in() && null === $r && isset( $_GET['now'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$r = c1904_mb_checkin( get_current_user_id(), 'APP', 0, 'look' );
 	}
-	if ( is_array( $r ) ) {
+	if ( is_array( $r ) && $r['status'] ) {
 		c1904_mb_result( $r );
 		return;
 	}
@@ -306,38 +331,40 @@ function c1904_mb_app_checkin() {
 		<?php if ( $live && ! is_user_logged_in() ) : ?>
 			<span class="mb-in__i"><?php echo c1904_icon( 'idcard' ); // phpcs:ignore ?></span>
 			<h2>Welcome in</h2>
-			<p>Type your 1904 ID to check in.</p>
+			<p>Type your 1904 ID to check in or out.</p>
 			<form method="post" action="<?php echo esc_url( c1904_app_link( 'checkin', array( 'k' => $key ) ) ); ?>" class="mb-idform" data-busy data-mb-idform>
 				<?php echo c1904_nonce( 'member_id' ); // phpcs:ignore ?>
 				<input type="hidden" name="k" value="<?php echo esc_attr( $key ); ?>">
 				<label><span class="screen-reader-text">Your 1904 ID</span><input name="id" required maxlength="7" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="BE 45" data-mb-id value="<?php echo esc_attr( strtoupper( sanitize_text_field( wp_unslash( $_POST['id'] ?? '' ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification ?>" <?php echo $err ? 'aria-invalid="true" aria-describedby="mb-err"' : ''; ?>></label>
 				<?php if ( $err ) : ?><p class="mb-err" id="mb-err" role="alert"><?php echo esc_html( $err ); ?></p><?php endif; ?>
-				<button class="ui-btn ui-btn--block">Check in</button>
+				<button class="ui-btn ui-btn--block">Continue</button>
 			</form>
 			<p class="ui-fine">Your ID is in your welcome email and on your receipts. <a href="<?php echo esc_url( add_query_arg( 'redirect', rawurlencode( c1904_app_link( 'checkin', array( 'k' => $key ) ) ), home_url( '/login/' ) ) ); ?>">Log in</a> once on this phone and you will never need to type it.</p>
 		<?php else : ?>
 			<span class="mb-in__i"><?php echo c1904_icon( 'scan' ); // phpcs:ignore ?></span>
-			<h2>Scan to check in</h2>
-			<p><?php echo $err ? esc_html( $err ) : 'Ask the cashier to show the member code, then point your camera at the counter screen.'; ?></p>
+			<h2>Scan to check in or out</h2>
+			<p><?php echo $err ? esc_html( $err ) : 'Ask the cashier to show the member code, then point your camera at the customer screen. Scan once when you arrive and once when you leave.'; ?></p>
 			<div class="mb-cam" data-mb-cam hidden><video playsinline muted></video><i aria-hidden="true"></i><button type="button" class="ui-iconbtn" data-mb-stop aria-label="Close the camera"><?php echo c1904_icon( 'close' ); // phpcs:ignore ?></button></div>
 			<p class="mb-err" role="alert" data-mb-camerr hidden></p>
 			<button type="button" class="ui-btn ui-btn--block" data-mb-scan><?php echo c1904_icon( 'camera' ); // phpcs:ignore ?>Open the camera</button>
-			<p class="ui-fine">No camera? Give the cashier your 1904 ID<?php echo is_user_logged_in() ? ', <b>' . esc_html( c1904_mb_code( get_current_user_id() ) ) . '</b>,' : ''; ?> and they will check you in.</p>
+			<p class="ui-fine">No camera? Give the cashier your 1904 ID<?php echo is_user_logged_in() ? ', <b>' . esc_html( c1904_mb_code( get_current_user_id() ) ) . '</b>,' : ''; ?> and they will do it for you.</p>
 		<?php endif; ?>
 	</section>
 	<?php
 }
 
-/** After a check-in: a clear yes with what is left, or what to do when there is no running membership. */
+/** After a scan: in or out, with what is left, or what to do when there is no running membership. */
 function c1904_mb_result( array $r ) {
 	$s   = $r['state'];
 	$own = is_user_logged_in() && get_current_user_id() === $r['uid'];
-	if ( in_array( $r['status'], array( 'in', 'again' ), true ) ) :
+	if ( in_array( $r['status'], array( 'in', 'back', 'out' ), true ) ) :
+		$left = 'out' === $r['status'];
+		$at   = mysql2date( 'g:i a', $r['at'] );
 		?>
-		<section class="mb-in is-yes" data-mb-ok="<?php echo esc_attr( $r['code'] ); ?>">
+		<section class="mb-in is-yes<?php echo $left ? ' is-out' : ''; ?>" data-mb-ok="<?php echo esc_attr( $r['code'] ); ?>">
 			<svg class="mb-tick" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44"/><path d="m29 49.5 13 13 25-27"/></svg>
-			<h2><?php echo 'in' === $r['status'] ? 'You are in, ' : 'Welcome back, '; ?><?php echo esc_html( $r['first'] ); ?></h2>
-			<p><?php echo 'in' === $r['status'] ? 'Checked in at ' : 'You checked in at '; ?><?php echo esc_html( mysql2date( 'g:i a', $r['at'] ) ); ?>. Pick any free spot.</p>
+			<h2><?php echo esc_html( array( 'in' => 'You are in, ', 'back' => 'Welcome back, ', 'out' => 'See you soon, ' )[ $r['status'] ] . $r['first'] ); ?></h2>
+			<p><?php echo esc_html( $left ? 'Checked out at ' . $at . '.' : 'Checked in at ' . $at . '. Pick any free spot, and scan again when you leave.' ); ?></p>
 			<div class="mb-nums">
 				<span><b><?php echo (int) $s['left']; ?></b><small><?php echo 1 === $s['left'] ? 'day left' : 'days left'; ?></small></span>
 				<span><b><?php echo (int) $s['washes_left']; ?></b><small><?php echo 1 === $s['washes_left'] ? 'free wash left' : 'free washes left'; ?></small></span>
@@ -345,7 +372,11 @@ function c1904_mb_result( array $r ) {
 			<?php if ( $s['left'] <= 5 ) : ?>
 				<p class="mb-warn">Your membership ends <?php echo esc_html( $s['left'] ? 'on ' . c1904_mb_date( $s['end'], 'l j F' ) : 'today' ); ?>. <a href="<?php echo esc_url( c1904_app_link( 'member' ) ); ?>">Renew now</a></p>
 			<?php endif; ?>
-			<a class="ui-btn ui-btn--block" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?>Order something</a>
+			<?php if ( ! $left ) : ?>
+				<a class="ui-btn ui-btn--block" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?>Order something</a>
+			<?php elseif ( $own && strtotime( c1904_now() ) - strtotime( $r['at'] ) < C1904_MB_KEY ) : ?>
+				<form method="post" action="<?php echo esc_url( c1904_app_link( 'checkin' ) ); ?>" class="mb-stay" data-busy><?php echo c1904_nonce( 'member_stay' ); // phpcs:ignore ?><button class="ui-btn ui-btn--block">I am still here</button></form>
+			<?php endif; ?>
 			<?php if ( $own ) : ?>
 				<a class="ui-btn ui-btn--ghost ui-btn--block" href="<?php echo esc_url( c1904_app_link( 'member' ) ); ?>">My membership</a>
 			<?php endif; ?>

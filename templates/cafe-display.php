@@ -17,7 +17,7 @@ $v = rawurlencode( C1904_VERSION );
 <title>1904 Cafe</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap">
-<link rel="stylesheet" href="<?php echo esc_url( C1904_URL . 'assets/cafe-display.css?ver=' . $v ); ?>">
+<link rel="stylesheet" href="<?php echo esc_url( C1904_URL . 'assets/cafe-display.css?ver=' . rawurlencode( c1904_asset_ver( 'assets/cafe-display.css' ) ) ); ?>">
 </head>
 <body class="cd" data-state="boot">
 <main class="cd-stage" data-stage>
@@ -50,10 +50,10 @@ $v = rawurlencode( C1904_VERSION );
 		<div class="cd-member__ask">
 			<div>
 				<span>1904 Members</span>
-				<h1>Scan to check in</h1>
-				<p>Point your phone camera at the code. Signed in on the app? You are in at once. If not, type your 1904 ID.</p>
+				<h1>Scan in, scan out</h1>
+				<p>Point your phone camera at the code when you arrive, and again when you leave.</p>
 			</div>
-			<svg viewBox="-3 -3 39 39" role="img" aria-label="Check-in code"><path data-member-qr d=""/></svg>
+			<svg viewBox="-3 -3 39 39" role="img" aria-label="Member code"><path data-member-qr d=""/></svg>
 		</div>
 		<div class="cd-member__hi" data-member-hi hidden>
 			<div class="cd-thanks__tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>

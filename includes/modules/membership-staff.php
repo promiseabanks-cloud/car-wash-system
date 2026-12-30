@@ -2,9 +2,10 @@
 /**
  * 1904 membership for staff: one tap to show the check-in code, who is in today, and selling or renewing.
  *
- * - "Member QR" button at the top of every cafe screen (templates/cafe-shell.php). One tap puts the code on the linked
- *   customer screen for two minutes; with no screen linked, or one that is not answering, it opens on this device instead.
- *   While it shows, everyone who checks in pops up on the counter with their days and free washes left.
+ * - "Member QR" button at the top of every cafe screen (templates/cafe-shell.php). One tap puts the code on the customer
+ *   screen for two minutes. It never shows on the cashier's own screen: with no customer screen on, the button helps the
+ *   cashier open one, and the code appears there as soon as it is on.
+ *   While it shows, everyone who checks in or out pops up on the counter with their days and free washes left.
  * - Members screen (?tab=cafe_members): today's check-ins, check in by ID, sell or renew, the full list, settings (CEO).
  * - Wash log: a member's free wash (c1904_mb_log_box, used by staff-screens.php).
  * - Customer screen: adds the "member" state to the screen's own feed (templates/cafe-display.php shows it).
@@ -32,7 +33,7 @@ add_action(
 		}
 		wp_enqueue_style( 'c1904-member-staff', C1904_URL . 'assets/membership-staff.css', array( 'c1904-app' ), c1904_asset_ver( 'assets/membership-staff.css' ) );
 		wp_enqueue_script( 'c1904-member-staff', C1904_URL . 'assets/membership-staff.js', array( 'c1904-app' ), c1904_asset_ver( 'assets/membership-staff.js' ), true );
-		wp_localize_script( 'c1904-member-staff', 'C1904MB', array( 'members' => c1904_staff_link( 'cafe_members' ), 'wash' => c1904_mb_set( 'wash' ), 'vehicles' => array_values( (array) c1904_mb_set( 'vehicles' ) ) ) );
+		wp_localize_script( 'c1904-member-staff', 'C1904MB', array( 'display' => home_url( '/?cafe_display=1' ), 'members' => c1904_staff_link( 'cafe_members' ), 'wash' => c1904_mb_set( 'wash' ), 'vehicles' => array_values( (array) c1904_mb_set( 'vehicles' ) ) ) );
 	},
 	103
 );
@@ -46,15 +47,45 @@ function c1904_mb_top_button() {
 
 /* ---------- Talking to the counter and the customer screen ---------- */
 
-/** The screen this counter shows on: the linked one if it is awake, else the staff member's own device. */
-function c1904_mb_screen_for( $code ) {
-	$code = function_exists( 'c1904_cafe_clean_code' ) ? c1904_cafe_clean_code( $code ) : '';
-	$v    = $code ? c1904_cafe_screen_get( $code ) : null;
-	$seen = $v ? (int) get_site_transient( 'cxds_seen_' . $code ) : 0; // screen.php notes this each time the screen asks for news.
-	if ( $v && ! empty( $v['paired'] ) && time() - $seen < 40 ) {
-		return array( $code, true, false );
+/** Customer screens that are linked and switched on right now: code => name, the freshest first. Each screen asks for news every 2 seconds. */
+function c1904_mb_screens_on() {
+	$on = array();
+	foreach ( (array) get_site_transient( 'c1904_mb_screens' ) as $code => $at ) {
+		$v = time() - (int) $at < 40 ? c1904_cafe_screen_get( (string) $code ) : null;
+		if ( $v && ! empty( $v['paired'] ) ) {
+			$on[ $code ] = (int) $at;
+		}
 	}
-	return array( 'U' . get_current_user_id(), false, (bool) $code );
+	arsort( $on );
+	foreach ( $on as $code => $at ) {
+		$meta        = get_site_transient( 'cxds_meta_' . $code ); // The name a manager gave it (screen.php).
+		$on[ $code ] = ! empty( $meta['name'] ) ? $meta['name'] : 'Screen ' . $code;
+	}
+	return $on;
+}
+
+/** Notes that a linked screen is on. */
+function c1904_mb_screen_note( $code ) {
+	$all = array_filter( (array) get_site_transient( 'c1904_mb_screens' ), fn( $at ) => time() - (int) $at < 300 );
+	if ( time() - (int) ( $all[ $code ] ?? 0 ) >= 8 ) {
+		$all[ $code ] = time();
+		set_site_transient( 'c1904_mb_screens', $all, HOUR_IN_SECONDS );
+	}
+}
+
+/**
+ * Where the member code goes. Always a customer screen, never the cashier's own: the one this counter is linked to, or
+ * the only one that is on. '' when none is on, or when there are several and the counter has not picked one.
+ */
+function c1904_mb_screen_for( array $wanted, $only = false ) {
+	$on = c1904_mb_screens_on();
+	foreach ( $wanted as $code ) {
+		$code = c1904_cafe_clean_code( $code );
+		if ( isset( $on[ $code ] ) ) {
+			return array( $code, $on ); // The counter's own choice.
+		}
+	}
+	return array( ! $only && 1 === count( $on ) ? (string) array_key_first( $on ) : '', $only ? array() : $on );
 }
 
 add_action(
@@ -64,13 +95,16 @@ add_action(
 			nocache_headers();
 			switch ( $r['op'] ) {
 				case 'show':
-					list( $screen, $linked, $asleep ) = c1904_mb_screen_for( (string) $r['code'] );
+					list( $screen, $on ) = c1904_mb_screen_for( array( (string) $r['screen'], (string) $r['code'] ), ! empty( $r['only'] ) );
+					if ( '' === $screen ) {
+						return array( 'screen' => '', 'on' => array_map( fn( $c, $n ) => array( 'code' => (string) $c, 'name' => $n ), array_keys( $on ), $on ) );
+					}
 					$v = c1904_mb_show( $screen );
-					return array( 'screen' => $screen, 'linked' => $linked, 'asleep' => $asleep, 'left' => $v['until'] - time(), 'qr' => $linked ? '' : c1904_mb_qr_path( c1904_mb_key_url( $v['key'] ) ), 'seen' => array_column( $v['in'], 'n' ) );
+					return array( 'screen' => $screen, 'name' => $on[ $screen ] ?? 'Screen ' . $screen, 'left' => $v['until'] - time(), 'seen' => array_column( $v['in'], 'n' ) );
 				case 'hide':
 				case 'feed':
 					$screen = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $r['screen'] ) );
-					if ( 'U' . get_current_user_id() !== $screen && ! ( function_exists( 'c1904_cafe_code_ok' ) && c1904_cafe_code_ok( $screen ) ) ) {
+					if ( ! c1904_cafe_code_ok( $screen ) ) {
 						return new WP_Error( 'c1904_mb', 'Unknown screen.', array( 'status' => 400 ) );
 					}
 					if ( 'hide' === $r['op'] ) {
@@ -86,7 +120,7 @@ add_action(
 					}
 					$c = c1904_mb_checkin( $uid, 'STAFF', get_current_user_id() );
 					$s = $c['state'];
-					return array( 'uid' => $uid, 'status' => $c['status'], 'first' => $c['first'], 'code' => $c['code'], 'words' => $s['active'] ? c1904_mb_left_words( $s['left'] ) : ( $s['ever'] ? 'Ended ' . c1904_mb_date( $s['last_end'] ) : 'Not a member yet' ), 'washes' => $s['washes_left'] );
+					return array( 'uid' => $uid, 'status' => $c['status'], 'repeat' => $c['repeat'], 'first' => $c['first'], 'code' => $c['code'], 'words' => $s['active'] ? c1904_mb_left_words( $s['left'] ) : ( $s['ever'] ? 'Ended ' . c1904_mb_date( $s['last_end'] ) : 'Not a member yet' ), 'washes' => $s['washes_left'] );
 			}
 		};
 		register_rest_route(
@@ -109,6 +143,7 @@ add_filter(
 			return $res;
 		}
 		$code = c1904_cafe_clean_code( (string) $r['code'] );
+		c1904_mb_screen_note( $code );
 		$m    = get_site_transient( 'c1904_mb_s_' . $code );
 		if ( ! is_array( $m ) ) {
 			return $res;
@@ -203,7 +238,8 @@ function c1904_staff_screen_cafe_members() {
 	$one    = (int) ( $_GET['c'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
 	$show   = sanitize_key( $_GET['show'] ?? 'active' ); // phpcs:ignore WordPress.Security.NonceVerification
 
-	echo '<div class="ui-stats is-tiles"><div class="ui-stat ui-stat--hero"><span>In today</span><b data-mq-today>' . count( $visits ) . '</b><small>' . ( 1 === count( $visits ) ? 'member checked in' : 'members checked in' ) . '</small></div>';
+	$here = count( array_filter( $visits, fn( $v ) => ! $v->out_at ) );
+	echo '<div class="ui-stats is-tiles"><div class="ui-stat ui-stat--hero"><span>Here now</span><b data-mq-here>' . (int) $here . '</b><small><i data-mq-today>' . count( $visits ) . '</i> came in today</small></div>';
 	echo '<div class="ui-stat"><span>Active members</span><b>' . count( $active ) . '</b></div>';
 	echo '<div class="ui-stat"><span>Ending in 7 days</span><b>' . count( $soon ) . '</b></div>';
 	if ( current_user_can( 'c1904_manage' ) ) {
@@ -218,7 +254,7 @@ function c1904_staff_screen_cafe_members() {
 				<button type="button" class="ui-btn ui-btn--block mq-big" data-member-qr aria-pressed="false"><?php echo c1904_icon( 'scan' ); // phpcs:ignore ?><span>Show member QR</span></button>
 				<form class="mq-id" data-mq-id>
 					<label class="ui-field"><span>Or type their 1904 ID</span><input type="text" name="id" required maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BE 45"></label>
-					<button class="ui-btn ui-btn--ghost">Check in</button>
+					<button class="ui-btn ui-btn--ghost">Check in or out</button>
 				</form>
 			</section>
 			<section class="ui-sec">
@@ -226,11 +262,11 @@ function c1904_staff_screen_cafe_members() {
 				<div class="ui-list" data-mq-list>
 					<?php
 					if ( ! $visits ) {
-						echo c1904_empty( 'idcard', 'No one has checked in yet', 'Members show up here as they scan.' ); // phpcs:ignore
+						echo c1904_empty( 'idcard', 'No one has checked in yet', 'Members show up here as they scan in and out.' ); // phpcs:ignore
 					}
 					foreach ( $visits as $v ) {
 						$s = c1904_mb_state( (int) $v->customer_id );
-						echo '<a class="ui-item" href="' . esc_url( c1904_staff_link( 'cafe_members', array( 'c' => $v->customer_id ) ) ) . '">' . c1904_avatar( (int) $v->customer_id ) . '<span class="ui-item__body"><b>' . esc_html( $v->display_name ) . '</b><small>' . esc_html( c1904_mb_code( $v->customer_id ) . ' · ' . ( $s['active'] ? c1904_mb_left_words( $s['left'] ) : 'Ended' ) ) . '</small></span><span class="ui-item__end"><b>' . esc_html( mysql2date( 'g:i a', $v->created_at ) ) . '</b><small>' . esc_html( array( 'APP' => 'Scanned', 'ID' => 'Typed ID', 'STAFF' => 'By staff' )[ $v->via ] ?? '' ) . '</small></span></a>'; // phpcs:ignore
+						echo '<a class="ui-item' . ( $v->out_at ? ' mq-gone' : '' ) . '" data-mq-row="' . (int) $v->customer_id . '" href="' . esc_url( c1904_staff_link( 'cafe_members', array( 'c' => $v->customer_id ) ) ) . '">' . c1904_avatar( (int) $v->customer_id ) . '<span class="ui-item__body"><b>' . esc_html( $v->display_name ) . '</b><small>' . esc_html( c1904_mb_code( $v->customer_id ) . ' · ' . ( $s['active'] ? c1904_mb_left_words( $s['left'] ) : 'Ended' ) ) . '</small></span><span class="ui-item__end"><b>' . esc_html( mysql2date( 'g:i a', $v->created_at ) ) . '</b><small>' . esc_html( $v->out_at ? 'Left ' . mysql2date( 'g:i a', $v->out_at ) : 'Here now' ) . '</small></span></a>'; // phpcs:ignore
 					}
 					?>
 				</div>
@@ -290,7 +326,8 @@ function c1904_mb_sell_card( $uid ) {
 			<?php if ( $s['active'] ) : ?>
 				<div class="mq-facts"><span><b><?php echo (int) $s['left']; ?></b><small><?php echo 1 === $s['left'] ? 'day left' : 'days left'; ?></small></span><span><b><?php echo (int) $s['washes_left']; ?></b><small>free <?php echo 1 === $s['washes_left'] ? 'wash' : 'washes'; ?> left</small></span><span><b><?php echo (int) $s['visits']; ?></b><small><?php echo 1 === $s['visits'] ? 'visit' : 'visits'; ?> this month</small></span></div>
 				<p class="ui-fine">Runs to the end of <?php echo esc_html( c1904_mb_date( $s['end'], 'l j F Y' ) ); ?>.</p>
-				<button type="button" class="ui-btn ui-btn--ghost ui-btn--block" data-mq-in="<?php echo esc_attr( $c['code'] ); ?>"><?php echo c1904_icon( 'check' ); // phpcs:ignore ?>Check in today</button>
+				<?php $v = c1904_mb_today_visit( $uid ); ?>
+				<button type="button" class="ui-btn ui-btn--ghost ui-btn--block" data-mq-in="<?php echo esc_attr( $c['code'] ); ?>"><?php echo c1904_icon( 'check' ); // phpcs:ignore ?><span><?php echo $v && ! $v->out_at ? 'Check out' : 'Check in'; ?></span></button>
 			<?php elseif ( $s['ever'] ) : ?>
 				<p class="mq-ended">Ended on <?php echo esc_html( c1904_mb_date( $s['last_end'], 'j F Y' ) ); ?></p>
 			<?php else : ?>
