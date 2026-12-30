@@ -66,7 +66,7 @@ function c1904_home_screen() {
 
 /** Screens a Cafe-only person may open besides the cafe ones. */
 function c1904_cafe_only_extra() {
-	return array( 'profile' );
+	return current_user_can( 'c1904_manage' ) ? array( 'profile', 'customers' ) : array( 'profile' ); // Customers and wallets are shared by every side.
 }
 
 /** Saves a unit for a staff member. Returns a message or WP_Error. */

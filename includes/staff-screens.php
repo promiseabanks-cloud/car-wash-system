@@ -529,7 +529,7 @@ function c1904_staff_screen_more() {
 	if ( c1904_in_unit( 'cafe' ) ) {
 		echo '<a href="' . esc_url( home_url( '/?app=cafe' ) ) . '">' . c1904_icon( 'cup' ) . '<span>1904 Cafe app <small>' . ( c1904_on_floor( 'cafe' ) ? 'Counter, orders' : 'Orders' ) . ( current_user_can( 'c1904_manage' ) ? ', menu, sales' : '' ) . '</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
-	if ( current_user_can( 'c1904_manage' ) && c1904_in_unit( 'carwash' ) ) {
+	if ( current_user_can( 'c1904_manage' ) ) {
 		echo '<a href="' . esc_url( c1904_staff_link( 'customers' ) ) . '">' . c1904_icon( 'users' ) . '<span>Customers and wallets <small>Balances, top-ups, history</small></span>' . c1904_icon( 'chevron' ) . '</a>'; // phpcs:ignore
 	}
 	if ( current_user_can( 'c1904_manage' ) ) {
