@@ -81,7 +81,7 @@ test('takeout adds one flat pack fee per order, not per item', () => {
 });
 
 test('member check-ins queue, sync once and keep a refusal; the member list belongs to one person', async t => {
-  const db = new Ledger(fixture(t), codec); t.after(() => db.close());
+  const db = new Ledger(fixture(t), codec);
   db.saveMembers(17, { desk: 'ABCDEF' });
   assert.deepEqual(db.members(17), { desk: 'ABCDEF' });
   assert.equal(db.members(18), null);
@@ -95,4 +95,5 @@ test('member check-ins queue, sync once and keep a refusal; the member list belo
   assert.equal(db.queuePending(17).length, 0);
   db.clearCatalog();
   assert.equal(db.members(17), null);
+  db.close();
 });
