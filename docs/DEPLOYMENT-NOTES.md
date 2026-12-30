@@ -34,7 +34,8 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - No table or setting changes. Data: transients `ow19_<md5>` (30 days).
 - Backup: `/home/s1904/1904-backups/offline-wash-20261227/`. Undo: delete the module, copy the old files back, then delete the two new assets and `assets/fonts/`. Washes still waiting on a device then stay there until the feature returns, so check for waiting washes first.
 
-## 2026-12-30 1904 Membership and QR check-in (NOT live yet)
+## 2026-12-30 1904 Membership and QR check-in (LIVE 2026-12-30 19:53 Lagos)
+- Backup of the 41 plugin and theme files it replaced, plus `cafe-desks.php`: `/home/s1904/1904-backups/membership-20261230/old/` (`plugin/`, `theme/`). `new/manifest.json` there lists the md5 of every file before and after. The new files were put on the test copy too, but its pages were not opened: Promise chose to go live without that check.
 - Replaces the co-working desk plans (day pass, Regular, Resident), which were built but never switched on. `includes/cafe-desks.php` is gone. Its empty tables and options (`c1904_cafe_plans`) stay in the database untouched.
 - New modules `membership.php` (rules and money), `membership-app.php` (Member tab, check-in), `membership-staff.php` (Member QR button, Members screen, free wash on the wash log), `membership-mail.php` (emails). Assets `membership*.css/js`, `jsqr.min.js` (reads the code with the phone camera, Apache 2.0), `assets/email/member-*.jpg`.
 - Tables `1904_members`, `1904_member_visits`, `1904_member_washes` are created on the first request. They hold account ids and dates, no names or phones.
