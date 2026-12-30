@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'C1904_VERSION', '0.21.0' );
+define( 'C1904_VERSION', '0.21.1' );
 define( 'C1904_DB_VERSION', '11' );
 define( 'C1904_DIR', plugin_dir_path( __FILE__ ) );
 define( 'C1904_URL', plugin_dir_url( __FILE__ ) );
