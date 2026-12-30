@@ -279,7 +279,7 @@ $body = ob_get_clean();
 			} elseif ( 'cafe' === $side ) {
 				$facts = array(
 					array( c1904_naira( c1904_wallet_balance( get_current_user_id() ) ), 'in your wallet' ),
-					array( c1904_customer_code( get_current_user_id() ), 'your customer ID' ),
+					array( c1904_customer_code( get_current_user_id() ), 'your 1904 ID' ),
 				);
 				$line  = 'Order. Sit. <em>Sip.</em>';
 			} else {

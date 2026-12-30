@@ -80,3 +80,23 @@ h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;
 	.cd-card{grid-template-columns:1fr;text-align:center;justify-items:center}
 	.cd-thumb{width:16vmin;height:16vmin}
 }
+
+/* Members checking in */
+.cd-member{background:var(--cream);color:var(--ink)}
+.cd-member__ask{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6vmin;padding:6vmin 8vmin}
+.cd-member__ask span{font-weight:700;font-size:3vmin;color:var(--g)}
+.cd-member__ask h1{font-size:12vmin;letter-spacing:-.04em;margin:2vmin 0 3vmin;max-width:8ch}
+.cd-member__ask p{font-size:3.2vmin;line-height:1.4;color:var(--muted);margin:0;max-width:26ch}
+.cd-member__ask svg{width:min(78vmin,52vw);height:auto;border-radius:4vmin;background:#fff}
+.cd-member__ask path{fill:#14181F}
+.cd-member__hi{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:2.4vmin;padding:6vmin;background:var(--g);color:var(--cream);animation:cd-fade .4s ease both}
+.cd-member__hi[hidden]{display:none}
+.cd-member__hi h1{font-size:12vmin;letter-spacing:-.04em;overflow-wrap:anywhere}
+.cd-member__hi p{font-size:4vmin;margin:0;opacity:.9}
+.cd-member__hi.is-no{background:#7A4B12}
+.cd-member__hi.is-no .cd-thanks__tick{display:none}
+@media (orientation:portrait){
+  .cd-member__ask{grid-template-columns:1fr;justify-items:center;text-align:center;align-content:center;gap:5vmin}
+  .cd-member__ask h1,.cd-member__ask p{margin-inline:auto}
+  .cd-member__ask svg{width:80vw}
+}

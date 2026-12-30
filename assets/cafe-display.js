@@ -16,7 +16,7 @@
   function note(msg){banner.textContent=msg;banner.hidden=!msg;}
   function safeImage(url){return /^https:\/\/([a-z0-9-]+\.)*1904solutions\.com\//i.test(url||'')?url.replace(/["<>]/g,''):'';}
   var panes = {};
-  ['pair', 'idle', 'order', 'thanks'].forEach(function (k) { panes[k] = $('[data-pane=' + k + ']'); });
+  ['pair', 'idle', 'order', 'thanks', 'member'].forEach(function (k) { panes[k] = $('[data-pane=' + k + ']'); });
 
   function store(v) { try { if (v == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch (e) {} }
   function saved() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
@@ -196,6 +196,19 @@
     $('[data-thanks-receipt]').innerHTML = '<div><span>Receipt</span><span>' + esc(t.no) + '</span></div>' + t.lines.map(function (l) { return '<div><span>' + l.qty + ' × ' + esc(l.name) + '</span><span>' + naira(l.line) + '</span></div>'; }).join('') + '<div class="t"><span>TOTAL</span><span>' + naira(t.total) + '</span></div>';
   }
 
+  /* Members checking in: the code, then a short hello to each person who scans it. */
+  function renderMember(m) {
+    var q = $('[data-member-qr]'), hi = $('[data-member-hi]'), h = m.hi, ok = h && (h.status === 'in' || h.status === 'again');
+    if (q.getAttribute('d') !== m.qr) q.setAttribute('d', m.qr);
+    if (!h) { hi.hidden = true; last.hi = ''; return; }
+    if (last.hi === h.n) return;
+    last.hi = h.n;
+    hi.classList.toggle('is-no', !ok);
+    $('[data-member-name]').textContent = (ok ? (h.status === 'in' ? 'Welcome, ' : 'Welcome back, ') : 'Hello, ') + h.first + '!';
+    $('[data-member-words]').textContent = ok ? h.words + ' · ' + h.washes + (h.washes === 1 ? ' free car wash' : ' free car washes') : 'Please ask at the counter about your membership.';
+    hi.hidden = true; void hi.offsetWidth; hi.hidden = false;
+  }
+
   /* ---- Talking to the server ---- */
   function register() {
     return post('cafe-screen/register', { code: code }).then(function (r) { if (r && r.code) { code = r.code; store(code); $('[data-code]').textContent = code; } });
@@ -207,7 +220,7 @@
       if(!r.ok)note('Use the code below to link manually');
     }).catch(function(){note('Use the code below to link manually');});
   }
-  setInterval(function(){if(Date.now()-lastOK>20000){note('Connection lost · retrying'); if(shown==='thanks'||shown==='order')show('idle');}},4000);
+  setInterval(function(){if(Date.now()-lastOK>20000){note('Connection lost · retrying'); if(shown==='thanks'||shown==='order'||shown==='member')show('idle');}},4000);
   function tick() {
     if (!code) return register().then(schedule, schedule);
     fetch(API + 'cafe-screen/state?display=1&code=' + encodeURIComponent(code) + '&mv=' + encodeURIComponent(mv), { cache: 'no-store' })
@@ -235,6 +248,7 @@
         if (s.menu) { missingPhotos.clear();menu = s.menu; promos = s.promos || []; mv = s.mv; if (shown === 'idle') startSlides(); } else { mv = s.mv; }
         $('[data-code]').textContent = code;
         if (!s.paired) {if(banner.textContent==='Renewing screen code')note('');show('pair');}
+        else if (s.state === 'member' && s.member) { renderMember(s.member); show('member'); }
         else if(s.state==='welcome' && s.welcome){welcomePane.querySelector('h1').textContent='Welcome, '+s.welcome+'!';show('welcome');}
         else if (s.state === 'order' && s.order) { renderOrder(s.order); show('order'); }
         else if (s.state === 'thanks' && s.thanks) { renderThanks(s.thanks); show('thanks'); }

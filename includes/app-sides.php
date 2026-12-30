@@ -16,12 +16,12 @@ const C1904_SIDE_COOKIE = 'c1904_side';
 function c1904_side_screens() {
 	return array(
 		'carwash' => array( 'home', 'book', 'cars', 'car', 'history', 'prices' ),
-		'cafe'    => array( 'cafe', 'menu', 'desk', 'checkout', 'orders', 'track' ),
+		'cafe'    => array( 'cafe', 'menu', 'member', 'checkin', 'checkout', 'orders', 'track' ),
 	);
 }
 
 /**
- * Which services an account has: 'cafe' (cafe and co-working only) or 'both' (car wash, with the cafe included).
+ * Which services an account has: 'cafe' (cafe and membership only) or 'both' (car wash, with the cafe included).
  * Accounts made before this choice existed have both.
  */
 function c1904_services( $uid = 0 ) {
@@ -74,7 +74,7 @@ function c1904_side_home( $side ) {
 
 /** Maps the requested tab to a screen: an empty tab opens the side you were on, or the picker. */
 function c1904_app_route( $screen ) {
-	$alias = array( 'member' => 'desk', 'desks' => 'desk', 'order' => 'menu', 'carwash' => 'home' );
+	$alias = array( 'desk' => 'member', 'desks' => 'member', 'membership' => 'member', 'order' => 'menu', 'carwash' => 'home' );
 	$screen = $alias[ $screen ] ?? $screen;
 	if ( is_user_logged_in() && ! c1904_has_carwash() ) {
 		// Cafe-only account: no picker, and the car wash screens offer to add the car wash instead.
@@ -108,7 +108,7 @@ function c1904_app_nav( $side ) {
 		return array(
 			'cafe'   => array( 'Cafe', 'cup' ),
 			'menu'   => array( 'Menu', 'list' ),
-			'desk'   => array( 'Desks', 'monitor' ),
+			'member' => array( 'Member', 'idcard' ),
 			'wallet' => array( 'Wallet', 'wallet' ),
 			'me'     => array( 'Me', 'user' ),
 		);
@@ -210,25 +210,6 @@ function c1904_cafe_hours() {
 	return $h ? preg_replace( '/\s*\n\s*/', ', ', $h ) : 'Monday to Sunday, 9 am to 8 pm';
 }
 
-/** Co-working plans with prices from the cafe settings. */
-function c1904_desk_plans() {
-	$plans = array(
-		'day'      => array( 'Day pass', '/ day', 'For the odd day out of the office.', array( 'A desk from opening to closing', 'Wi-Fi and power all day', 'Your first drink on us' ) ),
-		'regular'  => array( 'Regular', '/ month', 'For a few days every week.', array( '12 desk days a month', 'Member prices on drinks', 'Skip the queue when ordering opens' ) ),
-		'resident' => array( 'Resident', '/ month', 'For the ones who basically live here.', array( 'A desk every day we are open', 'Member prices on everything', 'Your usual order, saved' ) ),
-	);
-	$saved = get_site_option( 'c1904_cafe_plans', array() );
-	$out   = array();
-	foreach ( $plans as $k => $p ) {
-		if ( is_array( $saved ) && isset( $saved[ $k ]['active'] ) && ! $saved[ $k ]['active'] ) {
-			continue;
-		}
-		$price   = is_array( $saved ) && ! empty( $saved[ $k ]['price'] ) ? (int) $saved[ $k ]['price'] : 0;
-		$out[ $k ] = array( 'name' => $p[0], 'per' => $p[1], 'for' => $p[2], 'perks' => $p[3], 'price' => $price, 'featured' => 'regular' === $k );
-	}
-	return $out;
-}
-
 function c1904_cafe_phone_link() {
 	$p = c1904_business()['phone'];
 	return 'tel:' . preg_replace( '/[^0-9+]/', '', $p );
@@ -252,7 +233,7 @@ function c1904_app_screen_addwash() {
 	<section class="sd-addwash">
 		<span class="sd-addwash__art" aria-hidden="true"><?php echo c1904_side_art( 'carwash' ); // phpcs:ignore ?></span>
 		<h2>Add the car wash</h2>
-		<p>Your account has the cafe and co-working. Add the car wash to book washes, keep your cars on file and see every receipt. Your wallet, orders and desks stay exactly as they are.</p>
+		<p>Your account has the cafe and membership. Add the car wash to book washes, keep your cars on file and see every receipt. Your wallet, orders and membership stay exactly as they are.</p>
 		<form method="post" data-busy>
 			<?php echo c1904_nonce( 'add_carwash' ); // phpcs:ignore ?>
 			<button class="ui-btn ui-btn--block"><?php echo c1904_icon( 'car' ); // phpcs:ignore ?>Add car wash to my account</button>
@@ -305,7 +286,7 @@ function c1904_app_screen_pick() {
 				<span class="sd-door__body">
 					<?php if ( 'cafe' === $last ) : ?><em class="sd-door__last">Last time</em><?php endif; ?>
 					<b>1904 Cafe</b>
-					<small>See the menu, book a desk and pay with your wallet.</small>
+					<small>See the menu, become a member and pay with your wallet.</small>
 					<span class="sd-door__go">Go to Cafe <?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></span>
 				</span>
 			</a>
@@ -375,12 +356,11 @@ function c1904_price_sticker( $it ) {
 	return '<span class="sd-sticker' . ( $it->sold_out ? ' is-out' : '' ) . '">' . esc_html( $it->sold_out ? 'Sold out' : c1904_naira( $it->price ) ) . '</span>';
 }
 
-/** Cafe home: a happy hello, the wallet, menu sections, favourites, desks and how to find us. */
+/** Cafe home: a happy hello, the wallet, menu sections, favourites, membership and how to find us. */
 function c1904_app_screen_cafe() {
 	$uid   = get_current_user_id();
 	$u     = wp_get_current_user();
 	$menu  = c1904_cafe_menu();
-	$plans = c1904_desk_plans();
 	$favs  = array();
 	foreach ( $menu as $ci => $m ) {
 		$st = c1904_cat_style( $m['cat']->name, $ci );
@@ -408,7 +388,7 @@ function c1904_app_screen_cafe() {
 		<p class="sd-hey__sub">Wings, burgers, golden stacks, loaded fries and warm pastries.</p>
 		<div class="sd-hey__ctas">
 			<a class="sd-cta sd-cta--main" href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>">See the menu <?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>
-			<a class="sd-cta" href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>"><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>Book a desk</a>
+			<a class="sd-cta" href="<?php echo esc_url( c1904_app_link( 'member' ) ); ?>"><?php echo c1904_icon( 'idcard' ); // phpcs:ignore ?>Membership</a>
 		</div>
 	</section>
 
@@ -452,27 +432,22 @@ function c1904_app_screen_cafe() {
 	<div class="ui-wallet sd-wallet">
 		<div class="ui-wallet__top"><span>Wallet balance</span><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="34" height="34"></div>
 		<b class="ui-wallet__bal" data-count="<?php echo (int) c1904_wallet_balance( $uid ); ?>"><?php echo esc_html( c1904_naira( c1904_wallet_balance( $uid ) ) ); ?></b>
-		<div class="ui-wallet__id"><span>Customer ID</span><b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></div>
+		<div class="ui-wallet__id"><span>Your 1904 ID</span><b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></div>
 		<div class="ui-wallet__actions">
 			<a href="<?php echo esc_url( c1904_app_link( 'wallet' ) ); ?>"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Top up</a>
 			<a href="<?php echo esc_url( c1904_app_link( 'menu' ) ); ?>"><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?>Menu</a>
-			<a href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>"><?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>Desks</a>
+			<a href="<?php echo esc_url( c1904_app_link( 'member' ) ); ?>"><?php echo c1904_icon( 'idcard' ); // phpcs:ignore ?>Membership</a>
 		</div>
 	</div>
 	<?php endif; ?>
 
 	<?php c1904_co_home_banner(); ?>
 
-	<?php if ( $plans ) : ?>
-		<section class="ui-sec">
-			<div class="ui-sec__head"><h3>Work from the cafe</h3><a href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>">Desks</a></div>
-			<a class="sd-deskcta sd-pop" href="<?php echo esc_url( c1904_app_link( 'desk' ) ); ?>">
-				<?php echo c1904_icon( 'monitor' ); // phpcs:ignore ?>
-				<span><b>Fast Wi-Fi, power and good food</b><small><?php echo esc_html( count( $plans ) . ' ways to work here' . ( ! empty( $plans['day']['price'] ) ? ', from ' . c1904_naira( $plans['day']['price'] ) . ' a day' : '' ) ); ?></small></span>
-				<?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?>
-			</a>
-		</section>
-	<?php endif; ?>
+	<?php
+	if ( function_exists( 'c1904_mb_strip' ) ) {
+		c1904_mb_strip( 'cafe' );
+	}
+	?>
 
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Come say hi</h3></div>
@@ -524,41 +499,22 @@ function c1904_app_screen_menu() {
 		c1904_co_dock();
 		echo '<p class="sd-menufoot">Order ahead and pay from your wallet or by card, then collect at the cafe. You can also order at the counter.</p>';
 	} else {
-		echo '<p class="sd-menufoot">Order at the counter and pay from your wallet with your customer ID. Ordering ahead from the app opens soon.</p>';
+		echo '<p class="sd-menufoot">Order at the counter and pay from your wallet with your 1904 ID. Ordering ahead from the app opens soon.</p>';
 	}
 }
 
-/** Co-working: plans, what is included and how to start. */
-function c1904_app_screen_desk() {
-	if ( function_exists( 'c1904_desk_app' ) ) {
-		c1904_desk_app(); // Booking and membership (cafe-desks.php).
-		return;
+/** Membership: join, or see the days and free washes left (modules/membership-app.php). */
+function c1904_app_screen_member() {
+	if ( function_exists( 'c1904_mb_app' ) ) {
+		c1904_mb_app();
 	}
-	$plans = c1904_desk_plans();
-	$name  = c1904_first_name( wp_get_current_user() );
-	?>
-	<header class="sd-deskhead">
-		<p class="sd-kicker">Co-working at 1904 Cafe</p>
-		<h2>A desk, fast Wi-Fi and coffee within reach.</h2>
-		<p>Open <?php echo esc_html( c1904_cafe_hours() ); ?>. Come for a day or make it your office.</p>
-	</header>
-	<div class="sd-plans">
-		<?php foreach ( $plans as $k => $p ) : ?>
-			<article class="sd-plan <?php echo $p['featured'] ? 'is-featured' : ''; ?>">
-				<?php if ( $p['featured'] ) : ?><em class="sd-plan__tag">Most popular</em><?php endif; ?>
-				<h3><?php echo esc_html( $p['name'] ); ?></h3>
-				<p class="sd-plan__for"><?php echo esc_html( $p['for'] ); ?></p>
-				<p class="sd-plan__price"><?php echo $p['price'] ? '<b>' . esc_html( c1904_naira( $p['price'] ) ) . '</b><span>' . esc_html( $p['per'] ) . '</span>' : '<b class="is-ask">Ask at the counter</b>'; // phpcs:ignore ?></p>
-				<ul><?php foreach ( $p['perks'] as $perk ) : ?><li><?php echo c1904_icon( 'check' ); // phpcs:ignore ?><?php echo esc_html( $perk ); ?></li><?php endforeach; ?></ul>
-				<a class="ui-btn ui-btn--block <?php echo $p['featured'] ? '' : 'ui-btn--ghost'; ?>" href="<?php echo esc_url( c1904_cafe_whatsapp_link( 'Hello 1904 Cafe, this is ' . $name . ' (' . c1904_customer_code( get_current_user_id() ) . '). I would like the ' . $p['name'] . ' desk plan.' ) ); ?>" target="_blank" rel="noopener">Ask about <?php echo esc_html( $p['name'] ); ?></a>
-			</article>
-		<?php endforeach; ?>
-	</div>
-	<div class="sd-order sd-order--soft">
-		<span class="sd-order__icon"><?php echo c1904_icon( 'wallet' ); // phpcs:ignore ?></span>
-		<div><b>Pay with your 1904 wallet</b><p>Desk days and drinks can come off the same balance you use at the car wash. Booking desks from the app is coming soon.</p></div>
-	</div>
-	<?php
+}
+
+/** Where the code at the counter leads. */
+function c1904_app_screen_checkin() {
+	if ( function_exists( 'c1904_mb_app_checkin' ) ) {
+		c1904_mb_app_checkin();
+	}
 }
 
 /** Is the cafe open right now, read from the hours text ("9 am to 8 pm")? null when the text cannot be read. */

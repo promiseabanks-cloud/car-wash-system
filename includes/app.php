@@ -11,21 +11,22 @@ function c1904_app_auth_screen( $mode ) {
 	$v    = fn( $k ) => esc_attr( sanitize_text_field( wp_unslash( $_POST[ $k ] ?? '' ) ) );
 	$next = isset( $_GET['redirect'] ) ? esc_url_raw( wp_unslash( $_GET['redirect'] ) ) : ( isset( $_GET['vehicle'] ) || isset( $_GET['services'] ) ? c1904_app_link( 'book', array_filter( array( 'vehicle' => sanitize_text_field( wp_unslash( $_GET['vehicle'] ?? '' ) ), 'services' => sanitize_text_field( wp_unslash( $_GET['services'] ?? '' ) ) ) ) ) : '' );
 	$want = sanitize_key( $_GET['tab'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
-	if ( ! $next && in_array( $want, array( 'book', 'cafe', 'menu', 'desk', 'member', 'order' ), true ) ) {
+	if ( ! $next && in_array( $want, array( 'book', 'cafe', 'menu', 'desk', 'member', 'checkin', 'order' ), true ) ) {
 		$next = c1904_app_link( $want ); // Straight back to what they came for (e.g. the cafe page's order button).
 	}
 	$keep = $next ? array( 'redirect' => rawurlencode( $next ) ) : array();
+	$join = false !== strpos( $next, 'tab=member' ); // Came from the membership page.
 	?>
 	<section class="ui-welcome sd-welcome">
 		<div class="ui-welcome__hero">
 			<a class="ui-welcome__site" href="<?php echo esc_url( c1904_main_url() ); ?>"><?php echo c1904_icon( 'back' ); // phpcs:ignore ?>1904solutions.com</a>
 			<img src="<?php echo esc_url( C1904_URL . 'assets/icon-512.png' ); ?>" alt="1904" width="76" height="76">
 			<p class="sd-kicker sd-kicker--light">1904 Solutions · Ifako-Ijaiye</p>
-			<h1><?php echo 'register' === $mode ? 'One house. One account.' : 'One house. Welcome in.'; ?></h1>
-			<p>Wash your car, grab a bite at the cafe, take a desk. One 1904 wallet for all of it.</p>
+			<h1><?php echo $join && 'register' === $mode ? 'Become a 1904 member.' : ( 'register' === $mode ? 'One house. One account.' : 'One house. Welcome in.' ); ?></h1>
+			<p><?php echo $join && 'register' === $mode ? 'Make your account first. It comes with a wallet, and your membership is paid from it.' : 'Wash your car, grab a bite at the cafe, become a member. One 1904 wallet for all of it.'; ?></p>
 			<nav class="sd-xp" aria-label="In the app">
 				<span class="sd-xp__i sd-xp--wash"><b><?php echo c1904_icon( 'car' ); // phpcs:ignore ?></b>Car Wash<em>Book, garage, receipts</em></span>
-				<span class="sd-xp__i sd-xp--cafe"><b><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></b>Cafe<em>Menu, order, desks</em></span>
+				<span class="sd-xp__i sd-xp--cafe"><b><?php echo c1904_icon( 'cup' ); // phpcs:ignore ?></b>Cafe<em>Menu, order, membership</em></span>
 			</nav>
 		</div>
 		<div class="ui-welcome__card">
@@ -39,12 +40,15 @@ function c1904_app_auth_screen( $mode ) {
 				<?php if ( 'register' === $mode ) : ?>
 					<label class="ui-field"><span>Full name</span><input type="text" name="name" required autocomplete="name" value="<?php echo $v( 'name' ); // phpcs:ignore ?>"></label>
 					<label class="ui-field"><span>Phone</span><input type="tel" name="phone" required autocomplete="tel" inputmode="tel" value="<?php echo $v( 'phone' ); // phpcs:ignore ?>" placeholder="0803 000 0000"></label>
+					<?php if ( $join ) : // A membership covers the cafe and the car wash. ?>
+					<input type="hidden" name="service" value="both">
+					<?php else : ?>
 					<fieldset class="sd-svc">
 						<legend>What do you need?</legend>
 						<?php
 						$sv  = sanitize_key( wp_unslash( $_POST['service'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
 						$svs = array(
-							'cafe'    => array( 'cup', 'Cafe and co-working', 'Menu, ordering ahead, desks' ),
+							'cafe'    => array( 'cup', 'Cafe and membership', 'Menu, ordering ahead, the member space' ),
 							'carwash' => array( 'car', 'Car wash', 'Cafe is included while you wait' ),
 							'both'    => array( 'home', 'Both', 'The whole house' ),
 						);
@@ -53,6 +57,7 @@ function c1904_app_auth_screen( $mode ) {
 							<label class="sd-svc__opt"><input type="radio" name="service" value="<?php echo esc_attr( $k ); ?>" required <?php checked( $sv, $k ); ?>><span class="sd-svc__body"><?php echo c1904_icon( $o[0] ); // phpcs:ignore ?><span><b><?php echo esc_html( $o[1] ); ?></b><small><?php echo esc_html( $o[2] ); ?></small></span></span></label>
 						<?php endforeach; ?>
 					</fieldset>
+					<?php endif; ?>
 				<?php endif; ?>
 				<label class="ui-field"><span>Email</span><input type="email" name="email" required autocomplete="email" inputmode="email" value="<?php echo $v( 'email' ); // phpcs:ignore ?>"></label>
 				<label class="ui-field"><span>Password <?php echo 'register' === $mode ? '<small>8 characters or more</small>' : ''; ?></span>
@@ -60,7 +65,7 @@ function c1904_app_auth_screen( $mode ) {
 				</label>
 				<button class="ui-btn ui-btn--block" type="submit"><?php echo 'register' === $mode ? 'Create my account' : 'Log in'; ?></button>
 			</form>
-			<p class="sd-after"><?php echo 'register' === $mode ? 'Cafe only? You can add the car wash any time from your account.' : 'After you log in, choose Car Wash or Cafe.'; ?></p>
+			<p class="sd-after"><?php echo $join ? 'Next: add money to your wallet and choose 1 or 3 months.' : ( 'register' === $mode ? 'Cafe only? You can add the car wash any time from your account.' : 'After you log in, choose Car Wash or Cafe.' ); ?></p>
 			<p class="ui-fine">
 				<?php if ( 'login' === $mode ) : ?>
 					<a href="<?php echo esc_url( wp_lostpassword_url( home_url( '/login/' ) ) ); ?>">Forgot your password?</a> ·
@@ -81,14 +86,14 @@ function c1904_app_screen_register() {
 	c1904_app_auth_screen( 'register' );
 }
 
-/** Wallet card with balance and the customer ID shown at the counter. */
+/** Wallet card with balance and the 1904 ID shown at the counter. */
 function c1904_wallet_card( $uid, $actions = true ) {
 	$bal = c1904_wallet_balance( $uid );
 	?>
 	<div class="ui-wallet">
 		<div class="ui-wallet__top"><span>Wallet balance</span><img src="<?php echo esc_url( C1904_URL . 'assets/icon-192.png' ); ?>" alt="" width="34" height="34"></div>
 		<b class="ui-wallet__bal" data-count="<?php echo (int) $bal; ?>"><?php echo esc_html( c1904_naira( $bal ) ); ?></b>
-		<div class="ui-wallet__id"><span>Customer ID</span><b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></div>
+		<div class="ui-wallet__id"><span>Your 1904 ID</span><b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></div>
 		<?php if ( $actions ) : ?>
 			<div class="ui-wallet__actions">
 				<a href="<?php echo esc_url( c1904_app_link( 'wallet' ) ); ?>"><?php echo c1904_icon( 'plus' ); // phpcs:ignore ?>Top up</a>
@@ -151,6 +156,11 @@ function c1904_app_screen_home() {
 	<?php c1904_side_switch( 'carwash' ); ?>
 	<?php c1904_verify_banner(); ?>
 	<?php c1904_wallet_card( $uid ); ?>
+	<?php
+	if ( function_exists( 'c1904_mb_strip' ) ) {
+		c1904_mb_strip( 'carwash' );
+	}
+	?>
 
 	<?php if ( ! $cars ) : ?>
 		<a class="ui-cta" href="<?php echo esc_url( c1904_app_link( 'car' ) ); ?>">
@@ -359,6 +369,9 @@ function c1904_app_screen_car() {
 function c1904_app_screen_wallet() {
 	$uid = get_current_user_id();
 	c1904_wallet_card( $uid, false );
+	if ( function_exists( 'c1904_mb_strip' ) ) {
+		c1904_mb_strip( 'wallet' );
+	}
 	?>
 	<section class="ui-sec">
 		<div class="ui-sec__head"><h3>Top up</h3></div>
@@ -370,14 +383,14 @@ function c1904_app_screen_wallet() {
 						<button type="button" class="ui-chip" data-amount="<?php echo (int) $a; ?>"><?php echo esc_html( c1904_naira( $a ) ); ?></button>
 					<?php endforeach; ?>
 				</div>
-				<label class="ui-field"><span>Amount (₦)</span><input type="number" name="amount" inputmode="numeric" min="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" step="100" required data-amount-input></label>
+				<label class="ui-field"><span>Amount (₦)</span><input type="number" name="amount" inputmode="numeric" min="<?php echo (int) get_site_option( 'c1904_min_topup', 1000 ); ?>" step="100" required data-amount-input value="<?php echo ! empty( $_GET['amount'] ) ? (int) $_GET['amount'] : ''; // phpcs:ignore WordPress.Security.NonceVerification -- what is missing for a membership. ?>"></label>
 				<button class="ui-btn ui-btn--block">Pay with <?php echo esc_html( c1904_card_label() ); ?></button>
 				<p class="ui-fine">Card, bank transfer or USSD. Your balance updates as soon as payment is confirmed.</p>
 			</form>
 		<?php else : ?>
 			<div class="ui-card ui-howto">
 				<p><b>Top up at the counter</b>Pay by cash, POS or transfer and the attendant adds it to your wallet straight away. Online top-up is coming soon.</p>
-				<ol><li>Show your customer ID <b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></li><li>Tell them how much to add</li><li>You get an email with your new balance</li></ol>
+				<ol><li>Show your 1904 ID <b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b></li><li>Tell them how much to add</li><li>You get an email with your new balance</li></ol>
 			</div>
 		<?php endif; ?>
 	</section>
@@ -448,9 +461,9 @@ function c1904_app_screen_me() {
 	?>
 	<?php c1904_profile_head( $u, implode( ' · ', array_filter( array( $u->user_email, (string) get_user_meta( $uid, 'c1904_phone', true ) ) ) ) ); ?>
 	<div class="ui-idcard">
-		<span>Show this at the counter</span>
+		<span>Your 1904 ID</span>
 		<b><?php echo esc_html( c1904_customer_code( $uid ) ); ?></b>
-		<small>The attendant uses it to find you and charge your wallet.</small>
+		<small>Show it at the counter to pay from your wallet or use a free wash.</small>
 	</div>
 	<nav class="ui-menu">
 		<a href="<?php echo esc_url( c1904_app_link( 'profile' ) ); ?>"><?php echo c1904_icon( 'user' ); // phpcs:ignore ?><span>Edit profile, photo, phone and email</span><?php echo c1904_icon( 'chevron' ); // phpcs:ignore ?></a>

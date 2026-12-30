@@ -33,3 +33,17 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - Speed: the two app fonts are served from `assets/fonts/` instead of Google; Reports shows the newest 40 washes with "Show all"; car wash only staff no longer load the cafe order and rider files.
 - No table or setting changes. Data: transients `ow19_<md5>` (30 days).
 - Backup: `/home/s1904/1904-backups/offline-wash-20261227/`. Undo: delete the module, copy the old files back, then delete the two new assets and `assets/fonts/`. Washes still waiting on a device then stay there until the feature returns, so check for waiting washes first.
+
+## 2026-12-30 1904 Membership and QR check-in (NOT live yet)
+- Replaces the co-working desk plans (day pass, Regular, Resident), which were built but never switched on. `includes/cafe-desks.php` is gone. Its empty tables and options (`c1904_cafe_plans`) stay in the database untouched.
+- New modules `membership.php` (rules and money), `membership-app.php` (Member tab, check-in), `membership-staff.php` (Member QR button, Members screen, free wash on the wash log), `membership-mail.php` (emails). Assets `membership*.css/js`, `jsqr.min.js` (reads the code with the phone camera, Apache 2.0), `assets/email/member-*.jpg`.
+- Tables `1904_members`, `1904_member_visits`, `1904_member_washes` are created on the first request. They hold account ids and dates, no names or phones.
+- Rules: site option `c1904_member` (on, price 32000, washes 4, gap 7 days, wash "Normal wash", vehicles, low wallet 5000). The CEO and super admins change them on Cafe > Members > Price and rules.
+- A membership is 30 days after the day it is bought, per month: bought on 30 December, the last day is 29 January. Renewing early adds the days on the end.
+- A membership sale is one `1904_cafe_orders` row with source MEMBER, so sales, finance and tax screens count it once. It never goes to the kitchen. Voiding it on the Sales screen ends the membership and puts wallet money back.
+- A free wash is saved at 0 naira with payment `MEMBER`; the washer's 40% is worked out on the wash's normal price.
+- Every account gets a short 1904 ID in user meta `c1904_short_id` the first time it is shown. The long 1904-00012 number still finds the customer.
+- New hooks: `c1904_wallet_moved` (wallet.php), `c1904_cafe_order_voided` (cafe.php), `c1904_customer_welcome` (emails.php), `c1904_mb_started`.
+- Daily job `c1904_mb_daily`, 9 am Lagos, on the staff site.
+- Undo: put the old files back and delete the four modules. The tables can stay. Members who already paid would then need to be looked after by hand, so check `1904_members` first.
+- Goes with the website change that adds the /membership/ page.

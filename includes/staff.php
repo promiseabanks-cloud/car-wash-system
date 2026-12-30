@@ -333,7 +333,7 @@ function c1904_export_csv( $from, $to ) {
 	header( 'Content-Disposition: attachment; filename="1904-washes-' . $from . '-to-' . $to . '.csv"' );
 	$f = fopen( 'php://output', 'w' );
 	fwrite( $f, "\xEF\xBB\xBF" );
-	fputcsv( $f, array( 'Date', 'Time of day', 'Client', 'Phone', 'Customer ID', 'Make', 'Model', 'Year', 'Colour', 'Plate', 'Vehicle type', 'Services', 'Amount (NGN)', 'Paid by', 'Washer', 'Remark', 'Logged by', 'Status', 'Void reason' ) );
+	fputcsv( $f, array( 'Date', 'Time of day', 'Client', 'Phone', '1904 ID', 'Make', 'Model', 'Year', 'Colour', 'Plate', 'Vehicle type', 'Services', 'Amount (NGN)', 'Paid by', 'Washer', 'Remark', 'Logged by', 'Status', 'Void reason' ) );
 	foreach ( $rows as $w ) {
 		$by = get_userdata( $w->recorded_by );
 		fputcsv( $f, c1904_csv_safe( array( $w->created_at, c1904_label( c1904_times_of_day(), $w->time_of_day ), $w->client_name, $w->client_phone, $w->customer_id ? c1904_customer_code( $w->customer_id ) : '', $w->make, $w->model, $w->year, $w->color, $w->plate, $w->vehicle_type, $w->wash_name, $w->amount, c1904_label( c1904_payment_labels(), $w->payment_method ), $w->washer_name, $w->remark ?? '', $by ? $by->display_name : '', $w->status, $w->void_reason ) ) );
