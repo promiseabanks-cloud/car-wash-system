@@ -276,9 +276,10 @@ async function renderStock(box) {
 async function showView(name) {
   for (const b of document.querySelectorAll('.oc-rail [data-view]')) b.classList.toggle('is-on', b.dataset.view === name);
   document.getElementById('counter').hidden = name !== 'counter';
-  for (const v of ['orders', 'kitchen', 'expenses', 'stock', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
+  for (const v of ['orders', 'members', 'kitchen', 'expenses', 'stock', 'stats']) document.getElementById('view-' + v).hidden = name !== v;
   if (name === 'counter') return;
   try {
+    if (name === 'members') return await window.renderMembers(document.getElementById('view-members'));
     if (name === 'kitchen') return await renderKitchen(document.getElementById('view-kitchen'));
     if (name === 'expenses') return await renderExpenses(document.getElementById('view-expenses'));
     if (name === 'stock') return await renderStock(document.getElementById('view-stock'));
@@ -315,7 +316,7 @@ new MutationObserver(() => { const box = document.querySelector('[data-cafe-line
 let internetBack = false;
 const cartEmpty = () => !document.querySelector('.cafe-line');
 function resumeIfIdle() {
-  if (internetBack && cartEmpty()) { state.textContent = 'Internet is back. Syncing…'; window.CounterLocal.online(); }
+  if (internetBack && cartEmpty() && !document.querySelector('.mq-id input:focus:not(:placeholder-shown)')) { state.textContent = 'Internet is back. Syncing…'; window.CounterLocal.online(); }
 }
 setInterval(resumeIfIdle, 3000);
 window.CounterLocal.onConnection(up => {

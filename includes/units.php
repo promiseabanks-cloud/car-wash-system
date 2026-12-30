@@ -66,7 +66,7 @@ function c1904_home_screen() {
 
 /** Screens a Cafe-only person may open besides the cafe ones. */
 function c1904_cafe_only_extra() {
-	return array( 'profile' );
+	return current_user_can( 'c1904_manage' ) ? array( 'profile', 'customers' ) : array( 'profile' ); // Customers and wallets are shared by every side.
 }
 
 /** Saves a unit for a staff member. Returns a message or WP_Error. */
@@ -178,6 +178,9 @@ function c1904_staff_screen_cafe_dash() {
 	echo c1904_stat_tile( 'This week', $f['week'][1], $ord( $f['week'][0] ), c1904_delta( $f['week'][1], $f['lweek'][1], 'last week' ) ); // phpcs:ignore
 	echo c1904_stat_tile( 'This month', $f['month'][1], $ord( $f['month'][0] ) ); // phpcs:ignore
 	echo '</div>';
+	if ( function_exists( 'c1904_wo_panel' ) ) {
+		c1904_wo_panel();
+	}
 	c1904_cafe_glance(); // Menu counters and shortcuts (cafe-admin.php).
 
 	$cols = array();

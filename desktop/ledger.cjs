@@ -58,6 +58,7 @@ class Ledger {
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS catalog (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY CHECK(id=1), uid INTEGER NOT NULL, payload BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS queue (key TEXT PRIMARY KEY, uid INTEGER NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, payload BLOB NOT NULL, remote_id INTEGER, review TEXT);
       CREATE TABLE IF NOT EXISTS kitchen (sale_key TEXT PRIMARY KEY, state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sales (
@@ -74,7 +75,15 @@ class Ledger {
     return row ? this.codec.open(row.payload) : null;
   }
   clearCatalog() {
-    this.db.exec('DELETE FROM catalog');
+    this.db.exec('DELETE FROM catalog; DELETE FROM members');
+  }
+  // The member list and the pass for the code, for the person who is signed in (members.cjs).
+  saveMembers(uid, pack) {
+    this.db.prepare('INSERT INTO members VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET uid=excluded.uid, payload=excluded.payload').run(uid, this.codec.seal(pack));
+  }
+  members(uid) {
+    const row = this.db.prepare('SELECT payload FROM members WHERE id=1 AND uid=?').get(uid);
+    return row ? this.codec.open(row.payload) : null;
   }
   saveSale(intent, uid, order, quoted) {
     if (!/^[a-f\d-]{36}$/i.test(intent)) throw Error('Invalid payment attempt.');
@@ -142,8 +151,8 @@ class Ledger {
   }
   queueDone(key, id) { this.db.prepare('UPDATE queue SET remote_id=?, review=NULL WHERE key=?').run(id, key); }
   queueReview(key, message) { this.db.prepare('UPDATE queue SET review=? WHERE key=? AND remote_id IS NULL').run(String(message).slice(0, 300), key); }
-  queueList(uid, kind) {
-    return this.db.prepare('SELECT key,at,payload,remote_id,review FROM queue WHERE uid=? AND kind=? ORDER BY at DESC,rowid DESC LIMIT 60').all(uid, kind)
+  queueList(uid, kind, limit = 60) {
+    return this.db.prepare('SELECT key,at,payload,remote_id,review FROM queue WHERE uid=? AND kind=? ORDER BY at DESC,rowid DESC LIMIT ?').all(uid, kind, limit)
       .map(r => { const p = this.codec.open(r.payload); delete p.file;
         return { key: r.key, at: r.at, data: p, status: r.review ? 'review' : r.remote_id ? 'synced' : 'unsynced', message: r.review || '' }; });
   }
@@ -157,14 +166,18 @@ class Ledger {
   close() { this.db.close(); }
 }
 
+// Answers with the kinds that were sent.
 async function reconcileQueue(ledger, uid, submit) {
+  const sent = [];
   for (const { kind, packet } of ledger.queuePending(uid)) {
     let response;
     try { response = await submit(kind, packet); } catch { break; }
     if (response.status === 409 || response.status === 400) { ledger.queueReview(packet.key, response.error || 'The server rejected this entry.'); continue; }
     if (response.status !== 200 || !Number.isSafeInteger(response.id) || response.id < 1) break;
     ledger.queueDone(packet.key, response.id);
+    sent.push(kind);
   }
+  return sent;
 }
 
 async function reconcile(ledger, uid, submit) {

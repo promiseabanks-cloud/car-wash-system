@@ -94,6 +94,7 @@ h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;
 .cd-member__hi h1{font-size:12vmin;letter-spacing:-.04em;overflow-wrap:anywhere}
 .cd-member__hi p{font-size:4vmin;margin:0;opacity:.9}
 .cd-member__hi.is-no{background:#7A4B12}
+.cd-member__hi.is-out{background:#14181F}
 .cd-member__hi.is-no .cd-thanks__tick{display:none}
 @media (orientation:portrait){
   .cd-member__ask{grid-template-columns:1fr;justify-items:center;text-align:center;align-content:center;gap:5vmin}

@@ -131,7 +131,7 @@ function c1904_fin_money( $from, $to ) {
 			continue;
 		}
 		$a = (int) $o->amount;
-		$m = (string) $o->payment_method;
+		$m = c1904_pay_channel( $o->payment_method );
 		$out['cafe']['total']    += $a;
 		$out['cafe']['count']    += 1;
 		$out['cafe']['by'][ $m ]  = ( $out['cafe']['by'][ $m ] ?? 0 ) + $a;

@@ -431,7 +431,7 @@
   var countEl = $('[data-cafe-count]', form), totalEl = $('[data-cafe-total]', form), total2 = $('[data-cafe-total2]', form);
   var openBtn = $('[data-cafe-open]', form), sheet = $('[data-cafe-sheet]', form), linesEl = $('[data-cafe-lines]', form);
   var charge = $('[data-cafe-charge]', form);
-  var walletBox = $('[data-cafe-wallet]', form), cashBox = $('[data-cafe-cash-box]', form);
+  var webBox = $('[data-cafe-web]', form), walletBox = $('[data-cafe-wallet]', form), cashBox = $('[data-cafe-cash-box]', form);
   var lookup = $('[data-cafe-lookup]', form), chosen = $('[data-cafe-chosen]', form), custId = $('[data-cafe-customer-id]', form);
   var walletHint = $('[data-cafe-wallet-hint]', form);
   var given = $('[data-cafe-given]', form), change = $('[data-cafe-change]', form);
@@ -583,16 +583,19 @@
     var s = sum(), m = method(), ok = s.n > 0;
     cashBox.hidden = m !== 'CASH';
     walletBox.hidden = m !== 'WALLET';
+    if (webBox) webBox.hidden = m !== 'WEBSITE';
     if (m === 'WALLET') {
       if (!custId.value || custId.value === '0') { ok = false; walletHint.textContent = 'Search for the customer to charge their wallet.'; walletHint.classList.remove('is-bad'); }
       else if (balance !== null && s.t > balance) { ok = false; walletHint.textContent = 'Wallet has ' + naira(balance) + ', not enough for ' + naira(s.t) + '. Top up first or pick another way to pay.'; walletHint.classList.add('is-bad'); }
       else { walletHint.textContent = 'Wallet balance: ' + naira(balance); walletHint.classList.remove('is-bad'); }
     }
+    if (m === 'WEBSITE') { var wr = $('[data-cafe-webref]', form); if (!wr || !wr.value.trim()) ok = false; }
     charge.disabled = !ok;
     charge.textContent = s.t ? 'Take ' + naira(s.t) : 'Take payment';
   }
   $$('input[name=payment_method]', form).forEach(function (r) { r.addEventListener('change', function () { gate(); cashChange(); syncName();queuePush(); }); });
   given.addEventListener('input', cashChange);
+  var webRef = $('[data-cafe-webref]', form); if (webRef) webRef.addEventListener('input', gate);
 
   function pickCustomer(it) {
     custId.value = it.id; balance = it.balance;
@@ -622,8 +625,8 @@
     if (okToSend) { clearTimeout(pushT);store.clear();return; }
     e.preventDefault();
     var s = sum(); if (!s.n) return;
-    var m = method(), label = { CASH: 'cash', POS: 'POS', TRANSFER: 'bank transfer', WALLET: 'wallet' }[m] || m;
-    C1904UI.dialog({ title: 'Take payment', text: 'Receive ' + naira(s.t) + ' by ' + label + '?', ok: 'Yes, ' + naira(s.t) + ' received', tone: 'money', busy: true }).then(function (ok) {
+    var m = method(), label = { CASH: 'cash', POS: 'POS', TRANSFER: 'bank transfer', WALLET: 'wallet', WEBSITE: 'website order (already paid online)' }[m] || m;
+    C1904UI.dialog({ title: m === 'WEBSITE' ? 'Website order' : 'Take payment', text: (m === 'WEBSITE' ? 'Record ' : 'Receive ') + naira(s.t) + ' by ' + label + '?', ok: m === 'WEBSITE' ? 'Yes, send to kitchen' : 'Yes, ' + naira(s.t) + ' received', tone: 'money', busy: true }).then(function (ok) {
       if (!ok) return;
       syncName();
       if(method()!=='WALLET')custId.value='0';

@@ -1,10 +1,11 @@
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '..');
 const ui = new URL('./ui/generated/', import.meta.url);
 await mkdir(ui, { recursive: true });
-for (const name of ['app.css','cafe.css','cafe-app.css','cafe-display.css']) {
+for (const name of await readdir(resolve(root, 'assets/fonts'))) await copyFile(resolve(root, 'assets/fonts', name), new URL(name, ui));
+for (const name of ['app.css','cafe.css','cafe-app.css','cafe-display.css','membership-staff.css']) {
   await copyFile(resolve(root, 'assets', name), new URL(name, ui));
 }
 let original = await readFile(resolve(root, 'assets/cafe.js'), 'utf8');
@@ -39,13 +40,16 @@ const endMark = '/* ---- Small things ---- */';
 const a = display.indexOf(startMark), b = display.indexOf(endMark);
 if (a < 0 || b < a || display.split(startMark).length !== 2 || display.split(endMark).length !== 2) throw Error('Customer screen source changed. Review the adapter.');
 display = display.slice(0, a) + `/* ---- Desktop feed (replaces the server polling) ---- */
+  var ask = $('.cd-member__ask p'); ask.dataset.text = ask.textContent;
   function apply(v) {
     design = v.design || {};
     if (v.menu) {
       var sig = JSON.stringify(v.menu);
       if (sig !== last.menu) { last.menu = sig; missingPhotos.clear(); menu = v.menu; if (shown === 'idle') startSlides(); }
     }
-    if (v.state === 'welcome' && v.welcome) { welcomePane.querySelector('h1').textContent = 'Welcome, ' + v.welcome + '!'; show('welcome'); }
+    promos = v.promos || [];
+    if (v.state === 'member' && v.member) { ask.textContent = v.member.note || ask.dataset.text; renderMember(v.member); show('member'); }
+    else if (v.state === 'welcome' && v.welcome) { welcomePane.querySelector('h1').textContent = 'Welcome, ' + v.welcome + '!'; show('welcome'); }
     else if (v.state === 'order' && v.order) { renderOrder(v.order); show('order'); }
     else if (v.state === 'thanks' && v.thanks) { renderThanks(v.thanks); show('thanks'); }
     else show('idle');

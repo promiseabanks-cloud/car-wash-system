@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: https://*.1904solutions.com; font-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: https://1904solutions.com https://*.1904solutions.com; font-src 'self' data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>1904 Cafe</title>
+<link rel="stylesheet" href="generated/fonts.css">
 <link rel="stylesheet" href="generated/cafe-display.css">
 </head>
 <body class="cd" data-state="boot">
@@ -17,6 +18,21 @@
   <section class="cd-pane cd-order" data-pane="order" hidden>
     <div class="cd-order__list"><h2>Your order</h2><div data-lines></div></div>
     <aside class="cd-order__total"><span>Total</span><b data-total>₦0</b><small data-count></small></aside>
+  </section>
+  <section class="cd-pane cd-member" data-pane="member" hidden>
+    <div class="cd-member__ask">
+      <div>
+        <span>1904 Members</span>
+        <h1>Scan in, scan out</h1>
+        <p>Point your phone camera at the code when you arrive, and again when you leave.</p>
+      </div>
+      <svg viewBox="-3 -3 39 39" role="img" aria-label="Member code"><path data-member-qr d=""/></svg>
+    </div>
+    <div class="cd-member__hi" data-member-hi hidden>
+      <div class="cd-thanks__tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+      <h1 data-member-name></h1>
+      <p data-member-words></p>
+    </div>
   </section>
   <section class="cd-pane cd-thanks" data-pane="thanks" hidden>
     <div class="cd-thanks__tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>

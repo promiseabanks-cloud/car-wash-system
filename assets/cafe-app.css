@@ -7,6 +7,13 @@ body.cafe-app{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E4EEE9;--deep:#163
 .cafe-app .ui-stat--hero{background:var(--deep);border-color:transparent;background-image:none}
 .cafe-app .ui-bar i{background:var(--accent)}
 .cafe-app .ui-chip.is-on{background:var(--ink);border-color:var(--ink)}
+[data-theme=dark] .cafe-app .ui-chip.is-on{background:#E9B872;border-color:#E9B872;color:#16302A!important}
+/* Dark: the cafe's own link green instead of the car wash blue, and dark text wherever the colour behind it is light. */
+[data-theme=dark] .ui:where(.cafe-app) a{color:var(--accent)}
+[data-theme=dark] .cafe-app .ui-avatar:not(.ui-avatar--soft):not(.ui-avatar--img),[data-theme=dark] .cafe-app .is-top .is-rank,[data-theme=dark] .cafe-app .ui-paybtn input:checked+span{color:#0A120F!important}
+[data-theme=dark] .cafe-app .ui-paybtn input:checked+span .ui-i{color:#16302A}
+[data-theme=dark] .cafe-app .ui-btn--danger{color:#2A0B06!important}
+[data-theme=dark] .cafe-app .cafe-fchip.is-on,[data-theme=dark] .cafe-app .cafe-fchip.is-on span,[data-theme=dark] .cafe-app .cafe-fchip.is-on b{color:#0B1220!important}
 .cafe-app .ui-item__icon,.cafe-app .ui-menu .ui-i:first-child{color:var(--accent)}
 
 /* Top bar */

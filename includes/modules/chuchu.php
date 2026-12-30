@@ -272,7 +272,8 @@ function chu_tool_cafe( array $a, array $s ) {
 			}
 			$o['orders']++;
 			$o['sales']                    += (int) $r->amount;
-			$o['pay'][ $r->payment_method ] = ( $o['pay'][ $r->payment_method ] ?? 0 ) + (int) $r->amount;
+			$ch                = c1904_pay_channel( $r->payment_method );
+			$o['pay'][ $ch ] = ( $o['pay'][ $ch ] ?? 0 ) + (int) $r->amount;
 			$h                              = (int) substr( (string) $r->created_at, 11, 2 );
 			$o['hour'][ $h ]                = ( $o['hour'][ $h ] ?? 0 ) + 1;
 			$src                            = isset( $r->source ) && '' !== $r->source ? (string) $r->source : 'counter';

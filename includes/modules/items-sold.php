@@ -82,11 +82,8 @@ function c1904_staff_screen_cafe_items() {
 		echo '<a class="ui-chip ' . ( $r[0] === $from && $r[1] === $to ? 'is-on' : '' ) . '" href="' . esc_url( c1904_staff_link( 'cafe_items', $args ) ) . '">' . esc_html( $l ) . '</a>';
 	}
 	echo '</div>';
-	echo '<style>.is-pick{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin:4px 0 10px}.is-pick .ui-btn{height:48px}.is-more{margin:0 0 14px}.is-more summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--accent);padding:6px 0}.is-more .ui-daterange{margin:8px 0 0}.is-more .ui-daterange .ui-btn{grid-column:span 2}.is-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.is-tiles .ui-stat--hero{grid-column:span 2}.is-rank{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--soft);font-size:11.5px;font-weight:800}.is-top .is-rank{background:var(--accent);color:#fff}.is-bar b small{font-weight:600;color:var(--muted);margin-left:6px}.is-zero{opacity:.55}</style>';
-	$mval = $from && $to && substr( $from, 0, 7 ) === substr( $to, 0, 7 ) && '01' === substr( $from, 8 ) ? substr( $from, 0, 7 ) : '';
-	echo '<form method="get" class="is-pick"><input type="hidden" name="tab" value="cafe_items"><label class="ui-field"><span>Pick a month</span><input type="month" name="month" value="' . esc_attr( $mval ) . '" max="' . esc_attr( substr( $today, 0, 7 ) ) . '"></label><button class="ui-btn">Show</button></form>';
-	echo '<details class="is-more"' . ( $from && ! $mval && ! in_array( array( $from, $to ), array_values( $ranges ), true ) ? ' open' : '' ) . '><summary>Or choose exact dates</summary><form method="get" class="ui-daterange"><input type="hidden" name="tab" value="cafe_items">';
-	echo '<label class="ui-field"><span>From</span><input type="date" name="from" value="' . esc_attr( $from ) . '"></label><label class="ui-field"><span>To</span><input type="date" name="to" value="' . esc_attr( $to ) . '"></label><button class="ui-btn ui-btn--sm">Show</button></form></details>';
+	echo '<style>.is-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.is-tiles .ui-stat--hero{grid-column:span 2}.is-rank{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--soft);font-size:11.5px;font-weight:800}.is-top .is-rank{background:var(--accent);color:#fff}.is-bar b small{font-weight:600;color:var(--muted);margin-left:6px}.is-zero{opacity:.55}</style>';
+	echo c1904_is_calendar( $from, $to, $today ); // phpcs:ignore
 
 	$sold = c1904_is_totals( $from, $to );
 	$rows = array();
@@ -130,4 +127,68 @@ function c1904_staff_screen_cafe_items() {
 		echo '</div>';
 	}
 	echo '<p class="ui-note"><small>Counts every paid cafe order: counter, website and Chowdeck. Voided and unpaid orders are left out.</small></p></section>';
+}
+
+/** Units sold per day for one month (Y-m), for the calendar. */
+function c1904_is_per_day( $ym ) {
+	global $wpdb;
+	$from = $ym . '-01';
+	$to   = gmdate( 'Y-m-t', strtotime( $from ) );
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT items, created_at FROM ' . c1904_table( 'cafe_orders' ) . " WHERE status = 'OK' AND created_at >= %s AND created_at < %s", $from . ' 00:00:00', gmdate( 'Y-m-d', strtotime( $to . ' +1 day' ) ) . ' 00:00:00' ) ); // phpcs:ignore
+	$out  = array();
+	foreach ( (array) $rows as $r ) {
+		$d = substr( $r->created_at, 0, 10 );
+		foreach ( (array) json_decode( (string) $r->items, true ) as $l ) {
+			$out[ $d ] = ( $out[ $d ] ?? 0 ) + (int) ( $l['qty'] ?? 0 );
+		}
+	}
+	return $out;
+}
+
+/** 1904's own calendar: tap a day, or tap two days for a range. No browser date picker. */
+function c1904_is_calendar( $from, $to, $today ) {
+	$vm = sanitize_text_field( wp_unslash( $_GET['vm'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! preg_match( '/^\d{4}-\d{2}$/', $vm ) ) {
+		$vm = substr( $to ?: $today, 0, 7 );
+	}
+	if ( $vm > substr( $today, 0, 7 ) ) {
+		$vm = substr( $today, 0, 7 );
+	}
+	$first = $vm . '-01';
+	$days  = (int) gmdate( 't', strtotime( $first ) );
+	$lead  = (int) gmdate( 'N', strtotime( $first ) ) - 1; // Monday first.
+	$prev  = gmdate( 'Y-m', strtotime( $first . ' -1 month' ) );
+	$next  = gmdate( 'Y-m', strtotime( $first . ' +1 month' ) );
+	$per   = c1904_is_per_day( $vm );
+	$keep  = array( 'from' => $from, 'to' => $to );
+	$nav   = function ( $m ) use ( $keep ) { return esc_url( c1904_staff_link( 'cafe_items', array_filter( $keep ) + array( 'vm' => $m ) ) ); };
+	$max   = max( 1, $per ? max( $per ) : 1 );
+	$h  = '<style>.isc{background:var(--card,#fff);border:1px solid var(--line,#e6e2d8);border-radius:20px;padding:14px;margin:6px 0 14px}.isc__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.isc__head b{font-size:16px}.isc__nav{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--soft,#eee);color:var(--ink,#111);font-weight:800;text-decoration:none}.isc__nav.is-off{opacity:.3;pointer-events:none}.isc__grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.isc__dow{font-size:11px;font-weight:700;text-align:center;color:var(--muted,#777);padding:2px 0}.isc__d{position:relative;display:grid;place-items:center;min-height:46px;border-radius:12px;border:0;background:var(--soft,#f1eee6);color:var(--ink,#111);font:700 13.5px inherit;text-decoration:none;cursor:pointer;padding:4px 0}.isc__d small{display:block;font-size:10px;font-weight:600;color:var(--muted,#777);line-height:1}.isc__d.is-none{opacity:.45}.isc__d.is-future{opacity:.25;pointer-events:none}.isc__d.is-in{background:color-mix(in srgb,var(--accent,#1f4fd8) 18%,transparent)}.isc__d.is-end{background:var(--ink,#14181f);color:var(--bg,#fff)}.isc__d.is-end small{color:inherit;opacity:.8}.isc__d.is-start{outline:2px solid var(--accent,#1f4fd8)}.isc__blank{min-height:46px}.isc__foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.isc__hint{flex:1 1 100%;font-size:12.5px;color:var(--muted,#777);margin:0 0 2px}.isc__chip{padding:8px 14px;border-radius:999px;background:var(--soft,#eee);color:var(--ink,#111);font-weight:700;font-size:13px;text-decoration:none}.isc__d.is-none{opacity:.6}[data-theme=dark] .isc .isc__head b{color:#EAF2EE}[data-theme=dark] .isc .isc__dow,[data-theme=dark] .isc .isc__hint{color:#A9BFB6}[data-theme=dark] .isc .isc__nav,[data-theme=dark] .isc .isc__chip{background:#25382F;color:#EAF2EE}[data-theme=dark] .isc .isc__nav.is-off{opacity:.45}[data-theme=dark] .isc .isc__d{background:#1A2B25;color:#EAF2EE}[data-theme=dark] .isc .isc__d small{color:#A9BFB6}[data-theme=dark] .isc .isc__d.is-none,[data-theme=dark] .isc .isc__d.is-none small,[data-theme=dark] .isc .isc__d.is-future,[data-theme=dark] .isc .isc__d.is-future small{opacity:1;color:#8FA79D}[data-theme=dark] .isc .isc__d.is-in{background:rgba(233,184,114,.22);color:#EAF2EE}[data-theme=dark] .isc .isc__d.is-end{background:#E9B872;color:#16302A}[data-theme=dark] .isc .isc__d.is-end small{color:#16302A}</style>';
+	$h .= '<div class="isc" data-base="' . esc_url( c1904_staff_link( 'cafe_items' ) ) . '"><div class="isc__head"><a class="isc__nav" href="' . $nav( $prev ) . '" aria-label="Previous month">&lsaquo;</a><b>' . esc_html( mysql2date( 'F Y', $first . ' 12:00:00' ) ) . '</b><a class="isc__nav' . ( $vm >= substr( $today, 0, 7 ) ? ' is-off' : '' ) . '" href="' . $nav( $next ) . '" aria-label="Next month">&rsaquo;</a></div><div class="isc__grid">';
+	foreach ( array( 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ) as $w ) {
+		$h .= '<span class="isc__dow">' . $w . '</span>';
+	}
+	for ( $i = 0; $i < $lead; $i++ ) {
+		$h .= '<span class="isc__blank"></span>';
+	}
+	for ( $d = 1; $d <= $days; $d++ ) {
+		$ymd = $vm . '-' . str_pad( (string) $d, 2, '0', STR_PAD_LEFT );
+		$n   = $per[ $ymd ] ?? 0;
+		$cls = 'isc__d';
+		if ( $ymd > $today ) {
+			$cls .= ' is-future';
+		}
+		if ( ! $n ) {
+			$cls .= ' is-none';
+		}
+		if ( $from && $to && $ymd >= $from && $ymd <= $to ) {
+			$cls .= ' is-in' . ( $ymd === $from || $ymd === $to ? ' is-end' : '' );
+		}
+		$h .= '<a class="' . $cls . '" data-day="' . $ymd . '" href="' . esc_url( c1904_staff_link( 'cafe_items', array( 'from' => $ymd, 'to' => $ymd, 'vm' => $vm ) ) ) . '"><span>' . $d . '<small>' . ( $n ? (int) $n : '&nbsp;' ) . '</small></span></a>';
+	}
+	$h .= '</div><div class="isc__foot"><p class="isc__hint" data-hint>Tap a day. To see a range, tap the first day, then the last day. The small number is items sold that day.</p>';
+	$h .= '<a class="isc__chip" href="' . esc_url( c1904_staff_link( 'cafe_items', array( 'from' => $first, 'to' => min( $today, gmdate( 'Y-m-t', strtotime( $first ) ) ), 'vm' => $vm ) ) ) . '">Whole month</a>';
+	$h .= '<a class="isc__chip" href="' . esc_url( c1904_staff_link( 'cafe_items' ) ) . '">All time</a></div></div>';
+	$h .= '<script>(function(){var c=document.currentScript.previousElementSibling;if(!c)return;var first=null,hint=c.querySelector("[data-hint]");c.addEventListener("click",function(e){var a=e.target.closest("[data-day]");if(!a)return;e.preventDefault();var d=a.getAttribute("data-day");if(!first){first=d;a.classList.add("is-start");hint.textContent="Now tap the last day of the range, or tap the same day again for just that day.";return;}var f=first<d?first:d,t=first<d?d:first;location.href=c.getAttribute("data-base")+(c.getAttribute("data-base").indexOf("?")>-1?"&":"?")+"from="+f+"&to="+t+"&vm="+f.slice(0,7);});})();</script>';
+	return $h;
 }

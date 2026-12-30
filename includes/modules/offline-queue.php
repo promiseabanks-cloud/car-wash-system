@@ -1,7 +1,7 @@
 <?php
 /**
  * Offline queue for the Windows desktop app: expenses and stock counts entered without internet, sent later.
- * Owns: the ?oc19q= endpoint on the staff site (load / expense / stock). Reuses c1904_record_expense() and c1904_inv_record(),
+ * Owns: the ?oc19q= endpoint on the staff site (load / expense / stock, and members / visit for membership-offline.php). Reuses c1904_record_expense() and c1904_inv_record(),
  * so every rule, role check and alert email is the same as entering the item online. No core file is patched.
  * Idempotent: each queued item has a client key; a repeat returns the first result (option oc19q_<md5 key>).
  *
@@ -115,10 +115,17 @@ add_action(
 			wp_send_json( oc19q_load() );
 		}
 		$s = json_decode( file_get_contents( 'php://input' ), true );
-		if ( ! is_array( $s ) || ! is_string( $s['key'] ?? null ) || ! preg_match( '/^[A-Za-z0-9-]{20,64}$/', $s['key'] ) || ! in_array( $mode, array( 'expense', 'stock' ), true ) ) {
+		if ( 'members' === $mode ) {
+			$pack = function_exists( 'c1904_mbo_pack' ) ? c1904_mbo_pack( strtoupper( (string) ( is_array( $s ) ? $s['desk'] ?? '' : '' ) ) ) : null;
+			wp_send_json( $pack ? $pack : false, $pack ? 200 : 403 );
+		}
+		if ( ! is_array( $s ) || ! is_string( $s['key'] ?? null ) || ! preg_match( '/^[A-Za-z0-9-]{20,64}$/', $s['key'] ) || ! in_array( $mode, array( 'expense', 'stock', 'visit' ), true ) ) {
 			wp_send_json( array( 'error' => 'Bad request.' ), 400 );
 		}
 		$id = oc19q_once( $s['key'], hash( 'sha256', wp_json_encode( $s ) ), function () use ( $mode, $s ) {
+			if ( 'visit' === $mode ) {
+				return function_exists( 'c1904_mbo_visit' ) && c1904_mb_counter_ok() ? c1904_mbo_visit( (int) ( $s['uid'] ?? 0 ), (int) ( $s['at'] ?? 0 ), (string) ( $s['want'] ?? '' ), get_current_user_id() ) : new WP_Error( 'oc19q', 'This account cannot check members in.' );
+			}
 			return 'expense' === $mode ? oc19q_expense( $s ) : oc19q_stock( $s );
 		} );
 		if ( is_wp_error( $id ) ) {

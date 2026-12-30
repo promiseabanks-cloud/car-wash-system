@@ -141,7 +141,7 @@ add_action('init',function(){
 function t14_counter( array $in, $actor ) {
 	global $wpdb;
 	$t       = c1904_table( 'cafe_orders' );
-	$methods = c1904_payment_methods();
+	$methods = function_exists( 'c1904_cafe_methods' ) ? c1904_cafe_methods() : c1904_payment_methods();
 	$cart    = json_decode( (string) ( $in['cart'] ?? '' ), true );
 	if ( ! is_array( $cart ) || ! $cart ) {
 		return new WP_Error( 'c1904_cafe', 'Tap some items to start the order first.' );
@@ -208,6 +208,14 @@ function t14_counter( array $in, $actor ) {
 		'status'         => 'OK',
 		'created_at'     => c1904_now(),
 	);
+
+	if ( 'WEBSITE' === $method ) {
+		$web = c1904_cafe_web_ref( $in['web_ref'] ?? '' );
+		if ( is_wp_error( $web ) ) {
+			return $web;
+		}
+		$order['pay_ref'] = $web;
+	}
 
 	if ( 'WALLET' === $method ) {
 		$tx = c1904_wallet_apply( $cust->ID, -$total, 'CHARGE', 'CAFE-' . strtoupper( wp_generate_password( 10, false ) ), '1904 Cafe · ' . $count . ( 1 === $count ? ' item' : ' items' ), $actor );
