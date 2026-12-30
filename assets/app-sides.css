@@ -4,7 +4,7 @@
 body.ui-side-cafe{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E3EEE9;--cafe-gold:#E9B872}
 :root[data-theme=dark] body.ui-side-cafe{--accent:#6DB79A;--accent-d:#5AA386;--accent-s:rgba(109,183,154,.18)}
 :root[data-theme=dark] .ui-side-cafe .ui a{color:#8FD0B5}
-.ui-side-cafe .ui-wallet.sd-wallet{background:radial-gradient(120% 120% at 100% 0,#4D8A76 0,#2F5D50 45%,#1B3A31 100%);box-shadow:0 20px 40px -20px rgba(31,70,58,.9)}
+.ui-side-cafe .ui-wallet.sd-wallet{background:radial-gradient(120% 120% at 100% 0,#4D8A76 0,#2F5D50 45%,#1B3A31 100%);box-shadow:0 10px 22px -16px rgba(31,70,58,.35)}
 @media (min-width:1200px){
   .ui-side-cafe .ui-scene{background:linear-gradient(180deg,#16302A 0,#0F231E 100%)}
   .ui-side-cafe .ui-scene--app .ui-scene__glow--a{background:radial-gradient(circle,rgba(233,184,114,.22),transparent 65%)}
