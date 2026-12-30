@@ -23,7 +23,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => window?.focus());
 
 function owner(event, expected) {
-  if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== expected) throw Error('This action is restricted to the Counter.');
+  const url = event.senderFrame.url;
+  if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !(expected === counter ? customer.isCounterUrl(url, origin) : url === expected)) throw Error('This action is restricted to the Counter.');
 }
 function money(n) { return '₦' + n.toLocaleString('en-NG', { maximumFractionDigits: 2 }); }
 
@@ -369,10 +370,51 @@ async function watchConnection() {
 }
 
 // ---- Customer screen (second display) ----
-let screenWin = null, screenClean = { menu: [], lines: [], total: 0, name: '' }, screenThanks = null, thanksTimer = null, screenWanted = false;
+let screenWin = null, screenClean = { menu: [], lines: [], total: 0, name: '', at: 0 }, screenThanks = null, thanksTimer = null, screenWanted = false;
+let screenMember = null, memberTimer = null;
 function pushScreen() {
   if (!screenWin || screenWin.isDestroyed()) return;
-  screenWin.webContents.send('screen:view', customer.viewOf(screenClean, screenThanks));
+  screenWin.webContents.send('screen:view', customer.viewOf(screenClean, screenThanks, Date.now(), screenMember));
+}
+// The menu slides are remembered, so they run from the moment the app opens, on every page and without internet.
+const screenFile = () => path.join(app.getPath('userData'), 'screen.json');
+let screenSaved = { menu: [], promos: [], code: '', wanted: false }, saveTimer = null;
+function loadScreen() {
+  try { screenSaved = { ...screenSaved, ...JSON.parse(readFileSync(screenFile(), 'utf8')) }; } catch { /* first run */ }
+  screenWanted = !!screenSaved.wanted;
+  useMenu(screenSaved.menu, screenSaved.promos);
+}
+function saveScreen(change) {
+  Object.assign(screenSaved, change);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { writeFileSync(screenFile(), JSON.stringify(screenSaved)); } catch { /* slides then wait for the Counter */ } }, 500);
+}
+function useMenu(menu, promos) {
+  // The feed names items without their number. The Counter's saved menu knows it, and with it the photo kept on this PC.
+  const ids = new Map(Object.entries(cache?.menu ?? {}).map(([id, i]) => [i?.[0], id]));
+  let n = 9000000;
+  const list = (Array.isArray(menu) ? menu : []).map(g => ({ cat: g?.cat, items: (Array.isArray(g?.items) ? g.items : []).map(i => ({ ...i, id: ids.get(i?.name) ?? String(n++) })) }));
+  const clean = customer.cleanState({ menu: list }, cache?.photos ?? {}).menu;
+  if (clean.length) screenClean.menu = clean;
+  screenClean.promos = customer.promosOf(promos);
+}
+// The public customer screen feed: the current menu, sold-out items and messages. No customer or sales data is in it.
+async function refreshMenu() {
+  try {
+    const api = origin + '/wp-json/c1904/v1/cafe-screen/';
+    const ask = async (url, opt) => { const r = await net.fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(12000), ...opt }); if (!r.ok) throw Error('HTTP ' + r.status); return r.json(); };
+    for (let go = 0; go < 2; go++) {
+      if (!screenSaved.code) {
+        const r = await ask(api + 'register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        if (!/^[A-Z0-9]{4,10}$/.test(String(r.code))) return;
+        saveScreen({ code: r.code });
+      }
+      const s = await ask(api + 'state?code=' + screenSaved.code);
+      if (!s.known) { saveScreen({ code: '' }); continue; }
+      if (Array.isArray(s.menu) && s.menu.length) { saveScreen({ menu: s.menu, promos: s.promos ?? [] }); useMenu(s.menu, s.promos); pushScreen(); }
+      return;
+    }
+  } catch { /* offline: the saved slides keep running */ }
 }
 function otherDisplay() {
   if (!window || window.isDestroyed()) return null;
@@ -387,10 +429,10 @@ function placeScreen() {
 }
 function toggleScreen(force) {
   if (screenWin && !screenWin.isDestroyed()) {
-    if (force === true) { screenWin.focus(); return 'open'; }
-    screenWanted = false; screenWin.close(); return 'closed';
+    if (force === true) return 'open';
+    screenWanted = false; saveScreen({ wanted: false }); screenWin.close(); return 'closed';
   }
-  screenWanted = true;
+  screenWanted = true; saveScreen({ wanted: true });
   const other = otherDisplay();
   screenWin = new BrowserWindow({ width: 960, height: 540, title: '1904 Cafe', backgroundColor: '#073e35', autoHideMenuBar: true,
     show: false, frame: !other, ...(other ? { x: other.bounds.x, y: other.bounds.y } : {}),
@@ -403,15 +445,42 @@ function toggleScreen(force) {
   void screenWin.loadFile(path.join(__dirname, 'ui', 'customer.html'));
   return other ? 'second' : 'single';
 }
+// The member code, or null to take it away. It only ever goes on a second display, never on the cashier's own.
+function showMember(raw) {
+  clearTimeout(memberTimer);
+  if (raw === null) { screenMember = null; pushScreen(); return 'off'; }
+  if (!otherDisplay()) { screenMember = null; pushScreen(); return 'none'; }
+  const now = Date.now();
+  if (raw?.qr) {
+    const next = customer.cleanMember(raw, now);
+    if (!next) throw Error('The member code could not be shown.');
+    if (screenMember && screenMember.hiUntil > now) { next.hi = screenMember.hi; next.hiUntil = screenMember.hiUntil; }
+    screenMember = next;
+    toggleScreen(true);
+    if (screen.getDisplayMatching(screenWin.getBounds()).id === screen.getDisplayMatching(window.getBounds()).id) placeScreen();
+  } else if (screenMember) {
+    const hi = customer.cleanHi(raw?.hi);
+    if (Number.isFinite(raw?.left)) screenMember.until = now + Math.min(Math.max(0, raw.left), 600) * 1000;
+    if (hi && hi.n !== screenMember.hi?.n) { screenMember.hi = hi; screenMember.hiUntil = now + 9000; }
+  }
+  const tidy = () => {
+    pushScreen();
+    if (!screenMember) return;
+    const next = [screenMember.hiUntil, screenMember.until].filter(t => t > Date.now());
+    if (next.length) memberTimer = setTimeout(tidy, Math.min(...next) - Date.now() + 50); else screenMember = null;
+  };
+  tidy();
+  return 'second';
+}
 function sendThanks(lines, total, name, method, no) {
   clearTimeout(thanksTimer);
-  screenThanks = { data: customer.thanksOf(lines, total, name, method, no), until: Date.now() + 9000 };
+  screenThanks = { data: customer.thanksOf(lines, total, name, method, no), at: Date.now(), until: Date.now() + 9000 };
   pushScreen();
   thanksTimer = setTimeout(() => { screenThanks = null; pushScreen(); }, 9100);
 }
 function onCounterPage(event) {
   const f = event.senderFrame;
-  return event.sender === window?.webContents && f === event.sender.mainFrame && (f.url === counter || f.url === localUrl);
+  return event.sender === window?.webContents && f === event.sender.mainFrame && (customer.isCounterUrl(f.url, origin) || f.url === localUrl);
 }
 function catalogForOffline() {
   const c = cache;
@@ -426,6 +495,7 @@ app.whenReady().then(() => {
   });
   cache = ledger.catalog();
   loadPrinter();
+  loadScreen();
   ipcMain.handle('counter:capture', capture);
   ipcMain.handle('counter:refresh-needed', (event, uid, nonce) => {
     owner(event, counter);
@@ -439,19 +509,28 @@ app.whenReady().then(() => {
   });
   ipcMain.on('screen:state', (event, raw) => {
     if (!onCounterPage(event)) return;
-    screenClean = customer.cleanState(raw, cache?.photos ?? {});
+    const before = screenClean;
+    screenClean = { ...customer.cleanState(raw, cache?.photos ?? {}), promos: before.promos, at: before.at };
+    if (JSON.stringify(screenClean.lines) !== JSON.stringify(before.lines)) screenClean.at = Date.now();
+    if (!screenClean.menu.length) screenClean.menu = before.menu;
     if (screenThanks && screenClean.lines.length) { screenThanks = null; clearTimeout(thanksTimer); }
     pushScreen();
   });
   ipcMain.on('screen:thanks', (event, raw) => {
-    if (!onCounterPage(event) || !raw || typeof raw !== 'object') return;
+    const receipt = event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame && event.senderFrame.url.startsWith(origin + '/?tab=cafe_receipt&');
+    if (!onCounterPage(event) && !receipt || !raw || typeof raw !== 'object') return;
+    if (receipt) screenClean = { ...screenClean, lines: [], total: 0, name: '' }; // The sale is done: no order to go back to.
     const c = customer.cleanState({ menu: [], lines: raw.lines, total: raw.total, name: raw.name });
     if (c.lines.length) sendThanks(c.lines, c.total, c.name, raw.method, raw.no);
   });
   ipcMain.on('screen:ready', event => { if (event.sender === screenWin?.webContents) pushScreen(); });
   ipcMain.handle('screen:toggle', event => { if (event.sender !== window?.webContents || !event.senderFrame.url.startsWith(origin + '/') && !onCounterPage(event)) throw Error('This action is restricted to the Counter.'); return toggleScreen(); });
+  ipcMain.handle('screen:member', (event, raw) => {
+    if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame || !event.senderFrame.url.startsWith(origin + '/')) throw Error('This action is restricted to the Counter.');
+    return showMember(raw ?? null);
+  });
   screen.on('display-added', () => { if (screenWanted) placeScreen(); });
-  screen.on('display-removed', () => { if (screenWanted) placeScreen(); });
+  screen.on('display-removed', () => { if (!otherDisplay()) showMember(null); if (screenWanted) placeScreen(); });
   ipcMain.handle('counter:catalog', event => { owner(event, localUrl); const c = catalogForOffline(); return { ...c, ...ledger.summary(c.uid), last: ledger.latest(c.uid) }; });
   ipcMain.handle('counter:save', (event, { intent, cart, name, quote, method, take, waiter }) => {
     owner(event, localUrl); const c = catalogForOffline();
@@ -574,7 +653,11 @@ app.whenReady().then(() => {
     } },
     { label: 'Lock offline access', click: () => { authorization = null; cache = null; ledger.clearCatalog(); void window.loadFile(local); } },
   ] }]));
+  window.on('closed', () => { if (screenWin && !screenWin.isDestroyed()) screenWin.close(); });
   void window.loadURL(counter);
+  if (screenWanted && otherDisplay()) toggleScreen(true); // It was on when the app was last used.
+  setTimeout(() => { void refreshMenu(); }, 3000).unref();
+  setInterval(() => { void refreshMenu(); }, 10 * 60 * 1000).unref();
   setInterval(() => { void watchConnection(); }, 10000).unref();
   setTimeout(() => { void checkForUpdates(true); }, 10000).unref();
   const timer = setInterval(() => { void sync(); }, 30000);

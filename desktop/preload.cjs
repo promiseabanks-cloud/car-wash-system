@@ -119,7 +119,24 @@ function startIncoming() {
   void poll(); setInterval(poll, 20000);
 }
 
+// After a sale the website opens the receipt: say thank you from there too, without waiting for the Counter to come back.
+function thankFromReceipt() {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('cs-thanks') ?? 'null');
+    if (!pending || Date.now() - pending.at > 30000) return;
+    sessionStorage.removeItem('cs-thanks');
+    ipcRenderer.send('screen:thanks', { lines: pending.snap.lines, total: pending.snap.total, name: pending.snap.name, method: pending.method,
+      no: document.body.textContent.match(/\bCF-\d+\b/)?.[0] ?? '' });
+  } catch {}
+}
+
 const online = 'https://admin.1904solutions.com/?tab=cafe';
+const isCounter = location.href === online || location.href === new URL(online).origin + '/';
+if (location.origin === new URL(online).origin) {
+  // The member code goes to the app's own customer screen. Answers 'second' (showing), 'none' (no second display) or 'off'.
+  contextBridge.exposeInMainWorld('desktopScreen', { member: view => ipcRenderer.invoke('screen:member', view) });
+  if (location.search.startsWith('?tab=cafe_receipt&')) window.addEventListener('DOMContentLoaded', thankFromReceipt, { once: true });
+}
 if (location.origin === new URL(online).origin) {
   // On the "Customer screen" setup page, "Second monitor" opens the desktop customer screen instead of a web window.
   document.addEventListener('click', event => {
@@ -169,8 +186,8 @@ if (location.origin === new URL(online).origin) {
     } });
   })()`);
 }
-if (location.href === online) {
-  window.addEventListener('DOMContentLoaded', () => { startMirror(true); startIncoming(); }, { once: true });
+if (isCounter) {
+  window.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('form[data-cafe]')) return; startMirror(true); startIncoming(); }, { once: true });
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(async () => {
       try {

@@ -1,6 +1,6 @@
 'use strict';
 // Customer-facing screen: a second window that shows the menu slider, the live order and the thank-you.
-// Everything runs from this PC. Nothing is fetched from the website while it runs.
+// It also shows the member code (scan in, scan out) when the counter asks for it, and only on a second display.
 
 const SAFE_PHOTO = /^(data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+|https:\/\/([a-z0-9-]+\.)*1904solutions\.com\/[^\s"'<>]*)$/i;
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');
@@ -33,8 +33,27 @@ function cleanState(raw, photos = {}) {
   return { menu, lines, total, name: str(s.name, 40).trim() };
 }
 
-function viewOf(clean, thanks, now = Date.now()) {
-  const base = { menu: clean.menu, design: { seconds: 7 } };
+// The member code from the counter page: the code itself, how long it stays, and who has just scanned it.
+const QR = /^[MmHhVvLlZz0-9 .,-]+$/;
+function cleanMember(raw, now = Date.now()) {
+  if (!raw || typeof raw !== 'object' || typeof raw.qr !== 'string' || raw.qr.length > 40000 || !QR.test(raw.qr)) return null;
+  const left = Math.min(int(raw.left), 600);
+  if (!left) return null;
+  return { qr: raw.qr, at: now, until: now + left * 1000, hi: null, hiUntil: 0 };
+}
+function cleanHi(h) {
+  if (!h || typeof h !== 'object' || !['in', 'back', 'out', 'ended', 'none'].includes(h.status)) return null;
+  return { n: str(String(h.n ?? ''), 16), status: h.status, first: str(h.first, 40), words: str(h.words, 60), washes: Math.min(int(h.washes), 99) };
+}
+const promosOf = list => (Array.isArray(list) ? list : []).map(p => str(p, 160)).filter(Boolean).slice(0, 12);
+
+// An order started, or paid, after the code was asked for comes first.
+function viewOf(clean, thanks, now = Date.now(), member = null) {
+  const base = { menu: clean.menu, promos: clean.promos ?? [], design: { seconds: 7 } };
+  const sale = member && ((thanks && now < thanks.until && thanks.at > member.at) || (clean.lines.length && clean.at > member.at));
+  if (member && !sale && (now < member.until || now < member.hiUntil)) {
+    return { ...base, state: 'member', member: { qr: member.qr, hi: now < member.hiUntil ? member.hi : null } };
+  }
   if (thanks && now < thanks.until) return { ...base, state: 'thanks', thanks: thanks.data };
   if (clean.lines.length) {
     return { ...base, state: 'order', order: { first: clean.name, count: clean.lines.reduce((a, l) => a + l.qty, 0), total: clean.total, lines: clean.lines } };
@@ -49,4 +68,7 @@ function thanksOf(lines, total, name, method, no) {
   return { first: str(name, 40).trim(), no: str(no, 20), method: label, count: clean.reduce((a, l) => a + l.qty, 0), total: int(total), lines: clean };
 }
 
-module.exports = { cleanState, viewOf, thanksOf, SAFE_PHOTO };
+// The two addresses the online Counter opens at.
+const isCounterUrl = (url, origin) => url === origin + '/' || url === origin + '/?tab=cafe';
+
+module.exports = { cleanState, cleanMember, cleanHi, promosOf, viewOf, thanksOf, isCounterUrl, SAFE_PHOTO };

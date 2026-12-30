@@ -95,6 +95,14 @@ add_action(
 			nocache_headers();
 			switch ( $r['op'] ) {
 				case 'show':
+					if ( $r['desk'] ) { // The 1904 Desktop app draws its own customer screen on the second display, so it gets the code itself.
+						$desk = strtoupper( (string) $r['desk'] );
+						if ( ! c1904_cafe_code_ok( $desk ) || c1904_cafe_screen_get( $desk ) ) {
+							return new WP_Error( 'c1904_mb_desk', 'Please try again.', array( 'status' => 409 ) );
+						}
+						$v = c1904_mb_show( $desk );
+						return array( 'screen' => $desk, 'name' => 'Second display', 'left' => $v['until'] - time(), 'seen' => array_column( $v['in'], 'n' ), 'qr' => c1904_mb_qr_path( c1904_mb_key_url( $v['key'] ) ) );
+					}
 					list( $screen, $on ) = c1904_mb_screen_for( array( (string) $r['screen'], (string) $r['code'] ), ! empty( $r['only'] ) );
 					if ( '' === $screen ) {
 						return array( 'screen' => '', 'on' => array_map( fn( $c, $n ) => array( 'code' => (string) $c, 'name' => $n ), array_keys( $on ), $on ) );

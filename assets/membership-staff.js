@@ -59,6 +59,30 @@
     });
     if (!v) clearTimeout(timer);
   }
+  /* The 1904 Desktop app has its own customer screen (window.desktopScreen). Older versions of the app cannot show the code. */
+  var APP = window.desktopScreen, OLD = !APP && !!window.desktopInvoice, DESK = 'c1904-member-desk', LEFT = 'c1904-member-until';
+  function desk(fresh) {
+    var id = fresh ? '' : get(DESK), abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    if (!id) { crypto.getRandomValues(new Uint8Array(6)).forEach(function (n) { id += abc[n % abc.length]; }); put(DESK, id); }
+    return id;
+  }
+  function keep(left) { try { if (left) sessionStorage.setItem(LEFT, Date.now() + left * 1000); else sessionStorage.removeItem(LEFT); } catch (e) {} }
+  function showApp(again) {
+    return api('show', { desk: desk(again) }).then(function (r) {
+      if (!on) return;
+      return APP.member({ qr: r.qr, left: r.left }).then(function (where) {
+        if (where !== 'second') { mark(false); api('hide', { screen: r.screen }).catch(function () {}); second(); return; }
+        keep(r.left); live(r);
+      });
+    }, function (e) { if (!again) return showApp(true); throw e; });
+  }
+  function second() {
+    open('<h2>Connect the customer screen</h2><p>The member code only shows to customers, on the second display. This computer has only one right now.</p><p>Plug the customer screen in, press <b>Windows + P</b> and choose <b>Extend</b>. Then try again.</p><button type="button" class="ui-btn ui-btn--block" data-again>Try again</button>', 'Connect the customer screen');
+    $('[data-again]', sheet).addEventListener('click', function () { shut(); show(); });
+  }
+  function update() {
+    open('<h2>Update the 1904 app</h2><p>This version of the desktop app cannot show the member code on its customer screen yet.</p><p>In the menu at the top left, open <b>Counter</b>, then <b>Check for updates</b>.</p>', 'Update the 1904 app');
+  }
   function shut() { run++; if (sheet) { sheet.remove(); sheet = null; } }
   function open(html, label) {
     if (sheet) sheet.remove();
@@ -122,13 +146,15 @@
         return wait(1500).then(function () { return until(mine, tries - 1, note, token, other); });
       });
   }
-  function hide() { mark(false); api('hide', { screen: screen }).catch(function () {}); }
+  function hide() { mark(false); if (APP) { keep(0); APP.member(null); } api('hide', { screen: screen }).catch(function () {}); }
   function feed() {
     clearTimeout(timer);
     timer = setTimeout(function () {
       if (!on) return;
       api('feed', { screen: screen }).then(function (r) {
-        (r.in || []).forEach(function (p) { if (!seen[p.n]) { seen[p.n] = 1; pop(p); } });
+        var last = null;
+        (r.in || []).forEach(function (p) { if (!seen[p.n]) { seen[p.n] = 1; pop(p); last = p; } });
+        if (APP) { APP.member({ left: r.left, hi: last }); keep(r.left); }
         if (!r.left) mark(false); else feed();
       }, feed);
     }, 2000);
@@ -138,12 +164,14 @@
     /* Say where it went, so nobody waits in front of the wrong screen. */
     var d = document.createElement('div'); d.className = 'mq-on'; d.setAttribute('role', 'status');
     d.innerHTML = '<span>The code is on the customer screen<small>' + esc(r.name) + '</small></span><button type="button">Use another</button>';
-    $('button', d).addEventListener('click', function () { d.remove(); hide(); setup(true); });
+    if (APP) $('button', d).remove(); else $('button', d).addEventListener('click', function () { d.remove(); hide(); setup(true); });
     var old = $('.mq-on'); if (old) old.remove();
     document.body.appendChild(d); setTimeout(function () { d.remove(); }, 7000);
   }
   function show() {
+    if (OLD) { update(); return; }
     mark(true);
+    if (APP) { showApp().catch(function (e) { mark(false); say(e.message); }); return; }
     api('show', { code: get(LINK), screen: get(PICK) }).then(function (r) {
       if (!on) return;
       if (r.screen) { live(r); return; }
@@ -153,6 +181,11 @@
   }
   btns.forEach(function (b) { b.addEventListener('click', function () { if (on) hide(); else show(); }); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheet) shut(); });
+  /* The app keeps the code up while the cashier moves between pages: carry on listening. */
+  if (APP && btns.length) {
+    var end = 0; try { end = +sessionStorage.getItem(LEFT) || 0; } catch (e) {}
+    if (end > Date.now()) { screen = desk(); mark(true); api('feed', { screen: screen }).then(function (r) { (r.in || []).forEach(function (p) { if (Date.now() / 1000 - p.t > 8) seen[p.n] = 1; }); feed(); }, feed); }
+  }
   function say(t) { pop({ status: 'no', first: 'Not done', code: '', words: t, uid: 0 }); var a = stack && $('.mq-pop:last-child .ui-btn', stack); if (a) a.remove(); }
 
   /* ---- Check someone in or out by their ID ---- */
