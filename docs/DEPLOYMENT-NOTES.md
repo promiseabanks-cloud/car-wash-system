@@ -66,7 +66,7 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 ## 2026-12-30 Dark mode on the cafe side (LIVE 21:40 Lagos)
 - `assets/cafe-app.css` only: selected chips, payment button, initials, best seller numbers and red buttons are readable in dark mode; links use the cafe green. Backup `1904-backups/dark-mode-20261230/`.
 
-## 2026-12-30 Member check-in without internet (LIVE 21:54 Lagos, app 0.2.35)
+## 2026-12-30 Member check-in without internet (LIVE 21:52 Lagos, app 0.2.35)
 - New `modules/membership-offline.php` (c1904_mbo_). `?oc19q=members` gives the app the member list (first name, ID, end date, washes, in or out today; no phone numbers) and a pass to sign codes with. `?oc19q=visit` takes a check-in made offline: once per key, at most 7 days old, only for a membership that ran that day. A late entry never undoes a newer scan; it can only make the first arrival earlier.
 - Signed code: `D` + counter + five-minute slot + signature, accepted by `c1904_mb_key_ok()` for about ten minutes. The pass changes daily and works for two more days. A phone with its own data can therefore check in while the counter is offline. A phone on the cafe Wi-Fi has no internet, so the cashier types the ID.
 - App: `desktop/members.cjs` (code, QR, in or out), `ui/members.js` (button, bar, Members view). The list is refreshed only after someone opens a page or scans, never on a timer, so an unused counter still signs out by itself. Kept encrypted on the PC and wiped at sign-out.
