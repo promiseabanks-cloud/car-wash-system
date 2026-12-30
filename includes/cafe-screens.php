@@ -330,6 +330,9 @@ function c1904_cafe_order_list( array $orders, $manage ) {
 /* ---------- Orders (today) ---------- */
 
 function c1904_staff_screen_cafe_orders() {
+	if ( function_exists( 'c1904_wo_panel' ) ) {
+		c1904_wo_panel(); // Website orders: counts and money, at the top.
+	}
 	c1904_co_board();
 	$orders = c1904_cafe_orders_between( c1904_today(), c1904_today() );
 	$t      = c1904_cafe_totals( $orders );

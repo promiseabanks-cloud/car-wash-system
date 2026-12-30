@@ -178,6 +178,9 @@ function c1904_staff_screen_cafe_dash() {
 	echo c1904_stat_tile( 'This week', $f['week'][1], $ord( $f['week'][0] ), c1904_delta( $f['week'][1], $f['lweek'][1], 'last week' ) ); // phpcs:ignore
 	echo c1904_stat_tile( 'This month', $f['month'][1], $ord( $f['month'][0] ) ); // phpcs:ignore
 	echo '</div>';
+	if ( function_exists( 'c1904_wo_panel' ) ) {
+		c1904_wo_panel();
+	}
 	c1904_cafe_glance(); // Menu counters and shortcuts (cafe-admin.php).
 
 	$cols = array();
