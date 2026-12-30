@@ -52,3 +52,4 @@
 .fc-filter label{display:grid;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
 .fc-filter input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
 .fc-filter__q,.fc-filter .ui-btn{grid-column:1/-1}
+:root[data-theme=dark] .fc-tabs a.is-on{color:#0B1220!important}
