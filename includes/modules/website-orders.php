@@ -59,11 +59,12 @@ function c1904_wo_panel() {
 	echo c1904_stat_tile( 'This month', $mo['amount'], $ord( $mo['n'] ) ); // phpcs:ignore
 	echo c1904_stat_tile( 'All time', $all['amount'], $ord( $all['n'] ) ); // phpcs:ignore
 	echo '</div>';
-	echo '<div class="ui-card ui-bars"><div class="ui-bar"><span>Paid by card today</span><b>' . esc_html( c1904_naira( $tod['card'] ) ) . '</b></div>';
-	echo '<div class="ui-bar"><span>Paid from wallet today <small>shown under Wallet in finance</small></span><b>' . esc_html( c1904_naira( $tod['wallet'] ) ) . '</b></div>';
-	echo '<div class="ui-bar"><span>Typed in at the counter today</span><b>' . esc_html( c1904_naira( $tod['typed'] ) ) . '</b></div></div>';
+	$w = fn( $v ) => $tod['amount'] > 0 ? max( $v > 0 ? 3 : 0, (int) round( $v / $tod['amount'] * 100 ) ) : 0;
+	echo '<div class="ui-card ui-bars" style="margin-top:12px"><div class="ui-bar"><span>Paid by card today</span><b>' . esc_html( c1904_naira( $tod['card'] ) ) . '</b><i style="width:' . (int) $w( $tod['card'] ) . '%"></i></div>';
+	echo '<div class="ui-bar"><span>Paid from wallet today <small>shown under Wallet in finance</small></span><b>' . esc_html( c1904_naira( $tod['wallet'] ) ) . '</b><i style="width:' . (int) $w( $tod['wallet'] ) . '%"></i></div>';
+	echo '<div class="ui-bar"><span>Typed in at the counter today</span><b>' . esc_html( c1904_naira( $tod['typed'] ) ) . '</b><i style="width:' . (int) $w( $tod['typed'] ) . '%"></i></div></div>';
 	if ( current_user_can( 'c1904_finance' ) || current_user_can( 'c1904_manage' ) ) {
-		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" href="' . esc_url( c1904_staff_link( 'fin_today', array( 'u' => 'cafe', 'ch' => 'WEBSITE', 'range' => 'today' ) ) ) . '">' . c1904_icon( 'list' ) . '<span>Every website sale today, with who and what</span></a>'; // phpcs:ignore
+		echo '<a class="ui-btn ui-btn--ghost ui-btn--block" style="margin-top:12px" href="' . esc_url( c1904_staff_link( 'fin_today', array( 'u' => 'cafe', 'ch' => 'WEBSITE', 'range' => 'today' ) ) ) . '">' . c1904_icon( 'list' ) . '<span>Every website sale today, with who and what</span></a>'; // phpcs:ignore
 	}
 	echo '<p class="ui-fine">Paid orders go to the kitchen, and drinks to the barista, as soon as payment is confirmed.</p></section>';
 }
