@@ -16,26 +16,53 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const C1904_TA_REASON = 'Void by admin · test order';
 
+/**
+ * Test accounts as [ user id => "since" ]. Only what an account does from its "since" time on is a test;
+ * its earlier real orders and washes stay real. Option c1904_test_accounts holds the ids, c1904_test_since the times.
+ *
+ * @return array<int,string>
+ */
+function c1904_test_map() {
+	static $map = null;
+	if ( null === $map ) {
+		$since = (array) get_site_option( 'c1904_test_since', array() );
+		$map   = array();
+		foreach ( (array) get_site_option( 'c1904_test_accounts', array() ) as $id ) {
+			$id = (int) $id;
+			if ( $id ) {
+				$t         = isset( $since[ $id ] ) ? (string) $since[ $id ] : '1970-01-01 00:00:00';
+				$map[ $id ] = preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $t ) ? $t : '1970-01-01 00:00:00';
+			}
+		}
+	}
+	return $map;
+}
+
 /** @return int[] */
 function c1904_test_ids() {
-	static $ids = null;
-	if ( null === $ids ) {
-		$ids = array_values( array_filter( array_map( 'intval', (array) get_site_option( 'c1904_test_accounts', array() ) ) ) );
-	}
-	return $ids;
+	return array_keys( c1904_test_map() );
 }
 
 function c1904_is_test_user( $id ) {
-	return in_array( (int) $id, c1904_test_ids(), true );
+	return isset( c1904_test_map()[ (int) $id ] );
 }
 
-/** " AND col NOT IN (..)" for raw queries, or '' when there are no test accounts. */
+/** " AND NOT ( test activity )" for raw queries ($col = customer column, "w.customer_id" style allowed), or ''. */
 function c1904_test_not_sql( $col = 'customer_id' ) {
-	$ids = c1904_test_ids();
-	return $ids ? ' AND ' . preg_replace( '/[^a-z_.]/', '', $col ) . ' NOT IN (' . implode( ',', $ids ) . ')' : '';
+	$m = c1904_test_map();
+	if ( ! $m ) {
+		return '';
+	}
+	$col = preg_replace( '/[^a-z_.]/', '', $col );
+	$tc  = ( false !== strpos( $col, '.' ) ? substr( $col, 0, strrpos( $col, '.' ) + 1 ) : '' ) . 'created_at';
+	$or  = array();
+	foreach ( $m as $id => $since ) {
+		$or[] = "( $col = " . (int) $id . " AND $tc >= '" . esc_sql( $since ) . "' )";
+	}
+	return ' AND NOT ( ' . implode( ' OR ', $or ) . ' )';
 }
 
-/** Marks finished test activity as void. Cheap: three indexed updates, only when test accounts exist. */
+/** Marks finished test activity as void. Cheap: indexed updates, only when test accounts exist. */
 function c1904_ta_sweep() {
 	try {
 		c1904_ta_sweep_run();
@@ -46,17 +73,18 @@ function c1904_ta_sweep() {
 
 function c1904_ta_sweep_run() {
 	global $wpdb;
-	$ids = c1904_test_ids();
-	if ( ! $ids ) {
+	$m = c1904_test_map();
+	if ( ! $m ) {
 		return;
 	}
-	$in  = implode( ',', $ids );
 	$why = C1904_TA_REASON;
 	$w   = c1904_table( 'washes' );
 	$o   = c1904_table( 'cafe_orders' );
-	$wpdb->query( $wpdb->prepare( "UPDATE $w SET status = 'VOID', void_reason = %s WHERE status = 'OK' AND customer_id IN ($in)", $why ) ); // phpcs:ignore
 	$old = gmdate( 'Y-m-d H:i:s', strtotime( c1904_now() . ' -30 minutes' ) );
-	$wpdb->query( $wpdb->prepare( "UPDATE $o SET status = 'VOID', void_reason = %s WHERE status = 'OK' AND customer_id IN ($in) AND ( source = 'MEMBER' OR stage IN ('COLLECTED','CANCELLED') OR created_at < %s )", $why, $old ) ); // phpcs:ignore
+	foreach ( $m as $id => $since ) {
+		$wpdb->query( $wpdb->prepare( "UPDATE $w SET status = 'VOID', void_reason = %s WHERE status = 'OK' AND customer_id = %d AND created_at >= %s", $why, $id, $since ) ); // phpcs:ignore
+		$wpdb->query( $wpdb->prepare( "UPDATE $o SET status = 'VOID', void_reason = %s WHERE status = 'OK' AND customer_id = %d AND created_at >= %s AND ( source = 'MEMBER' OR stage IN ('COLLECTED','CANCELLED') OR created_at < %s )", $why, $id, $since, $old ) ); // phpcs:ignore
+	}
 }
 add_action( 'shutdown', 'c1904_ta_sweep' );
 
@@ -71,24 +99,34 @@ add_action(
 		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || empty( $_POST['ta_do'] ) || ! current_user_can( 'manage_network_options' ) ) { // phpcs:ignore
 			return;
 		}
+		$back = c1904_ta_link();
+		if ( ! empty( $_POST['ta_q'] ) ) { // phpcs:ignore
+			$back = add_query_arg( 'ta_q', rawurlencode( sanitize_text_field( wp_unslash( $_POST['ta_q'] ) ) ), $back ); // phpcs:ignore
+		}
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_ta'] ?? '' ) ), 'ta_save' ) ) {
-			c1904_redirect_with( c1904_ta_link(), 'That page expired. Try again.', true );
+			c1904_redirect_with( $back, 'That page expired. Try again.', true );
 		}
-		$ids = c1904_test_ids();
+		$ids   = c1904_test_ids();
+		$since = (array) get_site_option( 'c1904_test_since', array() );
+		$id    = (int) ( $_POST['ta_id'] ?? 0 ); // phpcs:ignore
+		$u     = $id ? get_userdata( $id ) : null;
 		if ( 'add' === $_POST['ta_do'] ) { // phpcs:ignore
-			$u = get_user_by( 'email', sanitize_email( wp_unslash( $_POST['ta_email'] ?? '' ) ) );
 			if ( ! $u ) {
-				c1904_redirect_with( c1904_ta_link(), 'No account with that email address.', true );
+				c1904_redirect_with( $back, 'Account not found.', true );
 			}
-			$ids[] = (int) $u->ID;
-			$msg   = $u->user_email . ' is now a test account.';
+			if ( ! in_array( $id, $ids, true ) ) {
+				$ids[]        = $id;
+				$since[ $id ] = c1904_now();
+			}
+			$msg = $u->display_name . ' is now a test account. Only what they do from now on counts as a test.';
 		} else {
-			$rm  = (int) ( $_POST['ta_id'] ?? 0 ); // phpcs:ignore
-			$ids = array_values( array_diff( $ids, array( $rm ) ) );
-			$msg = 'Removed. Its past test entries stay void.';
+			$ids = array_values( array_diff( $ids, array( $id ) ) );
+			unset( $since[ $id ] );
+			$msg = ( $u ? $u->display_name : 'Account' ) . ' is a normal account again. Test entries already made stay void.';
 		}
+		update_site_option( 'c1904_test_since', $since );
 		update_site_option( 'c1904_test_accounts', array_values( array_unique( $ids ) ) );
-		c1904_redirect_with( c1904_ta_link(), $msg );
+		c1904_redirect_with( $back, $msg );
 	},
 	12
 );
@@ -99,11 +137,41 @@ function c1904_ta_screen() {
 		return;
 	}
 	$n = wp_create_nonce( 'ta_save' );
-	echo '<section class="sh-head"><h2>Test accounts</h2><p>A test account works like any customer account, wallet and orders included, but nothing it does counts in sales, finance, items sold, washer pay or the daily emails. Its washes and orders show as "Void by admin · test order". The wallet balance still moves.</p></section>';
-	foreach ( c1904_test_ids() as $id ) {
-		$u = get_userdata( $id );
-		echo '<form method="post" class="ui-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><input type="hidden" name="ta_id" value="' . (int) $id . '"><p><b>' . esc_html( $u ? $u->display_name : 'Deleted account' ) . '</b><br><small>' . esc_html( $u ? $u->user_email : '#' . $id ) . ' · wallet ' . esc_html( c1904_naira( c1904_wallet_balance( $id ) ) ) . '</small></p><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="remove">Remove from test accounts</button></form>';
+	$q = sanitize_text_field( wp_unslash( $_GET['ta_q'] ?? '' ) ); // phpcs:ignore
+	$m = c1904_test_map();
+	echo '<style>.ta-list{display:grid;gap:14px;margin:0 0 22px}.ta-card{margin:0!important;padding:16px 18px;display:grid;gap:12px}.ta-card p{margin:0}.ta-card small{display:block;margin-top:4px;opacity:.75}.ta-card .ui-btn{margin:0}.ta-find{display:grid;gap:12px;margin:0 0 22px;padding:16px 18px}.ta-find input{margin:0}.ta-tag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:99px;font-size:12px;background:rgba(0,0,0,.07)}.ta-how{margin:0 0 22px}</style>';
+	echo '<section class="sh-head"><h2>Test accounts</h2><p class="ta-how">A test account works like any account, wallet and orders included, but what it does from the moment you add it stays out of sales, finance, items sold, washer pay and the daily emails. Those washes and orders show as "Void by admin · test order". The wallet balance still moves. Anything the account did before you added it stays real and still counts. Do not pay by card from a test account: card payments are live and would charge for real.</p></section>';
+	if ( $m ) {
+		echo '<h3>Test accounts now</h3><div class="ta-list">';
+		foreach ( $m as $id => $since ) {
+			$u = get_userdata( $id );
+			echo '<form method="post" class="ui-card ta-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><input type="hidden" name="ta_id" value="' . (int) $id . '"><input type="hidden" name="ta_q" value="' . esc_attr( $q ) . '"><p><b>' . esc_html( $u ? $u->display_name : 'Deleted account' ) . '</b><small>' . esc_html( $u ? $u->user_email : '#' . $id ) . ' · wallet ' . esc_html( c1904_naira( c1904_wallet_balance( $id ) ) ) . ( $since > '1971' ? ' · test since ' . esc_html( mysql2date( 'j M, g:i a', $since ) ) : '' ) . '</small></p><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="remove">Make it a normal account again</button></form>';
+		}
+		echo '</div>';
 	}
-	echo '<form method="post" class="ui-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><label>Account email<input type="email" name="ta_email" required></label><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="add">Make it a test account</button></form>';
-	echo '<p class="ui-fine"><a href="' . esc_url( c1904_hub_url() ) . '">Back to Settings</a></p>';
+	echo '<h3>Find an account</h3><form method="get" class="ui-card ta-find">';
+	foreach ( (array) $_GET as $k => $v ) { // phpcs:ignore
+		if ( 'ta_q' !== $k && is_string( $v ) ) {
+			echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( wp_unslash( $v ) ) . '">';
+		}
+	}
+	echo '<input type="search" name="ta_q" value="' . esc_attr( $q ) . '" placeholder="Name or email" aria-label="Search accounts"><button class="ui-btn ui-btn--block" type="submit">Search</button></form>';
+	$args = array( 'blog_id' => 0, 'number' => 30, 'orderby' => 'registered', 'order' => 'DESC', 'exclude' => array_keys( $m ) );
+	if ( '' !== $q ) {
+		$args['search']         = '*' . $q . '*';
+		$args['search_columns'] = array( 'user_login', 'user_email', 'display_name' );
+		$args['orderby']        = 'display_name';
+		$args['order']          = 'ASC';
+	}
+	$users = get_users( $args );
+	echo '<div class="ta-list">';
+	if ( ! $users ) {
+		echo '<p class="ui-fine">No account found.</p>';
+	}
+	foreach ( $users as $u ) {
+		$staff = array_diff( (array) $u->roles, array( 'subscriber', 'customer', 'c1904_customer' ) );
+		echo '<form method="post" class="ui-card ta-card" data-busy><input type="hidden" name="_ta" value="' . esc_attr( $n ) . '"><input type="hidden" name="ta_id" value="' . (int) $u->ID . '"><input type="hidden" name="ta_q" value="' . esc_attr( $q ) . '"><p><b>' . esc_html( $u->display_name ) . '</b>' . ( $staff ? '<span class="ta-tag">Staff</span>' : '' ) . '<small>' . esc_html( $u->user_email ) . ' · wallet ' . esc_html( c1904_naira( c1904_wallet_balance( $u->ID ) ) ) . '</small></p><button class="ui-btn ui-btn--block" type="submit" name="ta_do" value="add">Make it a test account</button></form>';
+	}
+	echo '</div>';
+	echo '<p class="ui-fine">' . ( '' === $q ? 'Showing the 30 newest accounts. Search to find others.' : '' ) . ' <a href="' . esc_url( c1904_hub_url() ) . '">Back to Settings</a></p>';
 }
