@@ -99,7 +99,8 @@ function c1904_paid_by( $unit, $day ) {
 	global $wpdb;
 	$out = array();
 	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT payment_method m, SUM(amount) s FROM ' . c1904_side_table( $unit ) . " WHERE status = 'OK' AND created_at >= %s AND created_at <= %s GROUP BY payment_method", $day . ' 00:00:00', $day . ' 23:59:59' ) ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL
-		$out[ (string) $r->m ] = (int) $r->s;
+		$ch         = c1904_pay_channel( $r->m );
+		$out[ $ch ] = ( $out[ $ch ] ?? 0 ) + (int) $r->s;
 	}
 	return $out;
 }

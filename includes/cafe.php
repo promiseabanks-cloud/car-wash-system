@@ -329,7 +329,40 @@ function c1904_cafe_get_order( $id ) {
 
 /** Café sales reports recognize Chowdeck without offering it at checkout. */
 function c1904_cafe_sales_methods() {
-	return c1904_payment_methods() + array( 'CHOWDECK' => 'Chowdeck gross sales' );
+	return c1904_cafe_methods() + array( 'CHOWDECK' => 'Chowdeck gross sales' );
+}
+
+/**
+ * Ways a customer can pay at the cafe counter. Website order = the customer already paid on the website;
+ * the cashier keys the order in, it goes to the kitchen like any counter sale and counts as its own channel.
+ */
+function c1904_cafe_methods() {
+	return c1904_payment_methods() + array( 'WEBSITE' => 'Website order' );
+}
+
+/**
+ * Reference typed for a Website order (the number on the customer's confirmation). Returns the value to
+ * store in pay_ref, or a WP_Error when that order is already in the system (auto-arrived or keyed in twice).
+ */
+function c1904_cafe_web_ref( $raw ) {
+	global $wpdb;
+	$ref = strtoupper( preg_replace( '/[^A-Za-z0-9\-]/', '', (string) $raw ) );
+	if ( '' === $ref ) {
+		return new WP_Error( 'c1904_cafe', 'Type the website order number from the customer\'s confirmation. It stops the same order being entered twice.' );
+	}
+	$ref = substr( $ref, 0, 30 );
+	$t   = c1904_table( 'cafe_orders' );
+	if ( preg_match( '/^CF-?0*(\d+)$/', $ref, $m ) ) { // The receipt number of an order that came in by itself.
+		$o = $wpdb->get_row( $wpdb->prepare( "SELECT id, source FROM $t WHERE id = %d", (int) $m[1] ) ); // phpcs:ignore
+		if ( $o && 'ONLINE' === $o->source ) {
+			return new WP_Error( 'c1904_cafe', 'That website order is already in the system and has gone to the kitchen. Do not enter it again.' );
+		}
+	}
+	$ref = 'WEB-' . $ref;
+	if ( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE pay_ref = %s AND status = 'OK'", $ref ) ) ) { // phpcs:ignore
+		return new WP_Error( 'c1904_cafe', 'That website order number was already entered. Do not enter it twice.' );
+	}
+	return $ref;
 }
 
 function c1904_cafe_source_label( $source ) {
@@ -357,7 +390,7 @@ function c1904_cafe_lines( $o ) {
 function c1904_cafe_create_order( array $in, $actor ) {
 	global $wpdb;
 	$t       = c1904_table( 'cafe_orders' );
-	$methods = c1904_payment_methods();
+	$methods = c1904_cafe_methods();
 	$cart    = json_decode( (string) ( $in['cart'] ?? '' ), true );
 	if ( ! is_array( $cart ) || ! $cart ) {
 		return new WP_Error( 'c1904_cafe', 'Tap some items to start the order first.' );
@@ -429,6 +462,14 @@ function c1904_cafe_create_order( array $in, $actor ) {
 		'status'         => 'OK',
 		'created_at'     => c1904_now(),
 	);
+
+	if ( 'WEBSITE' === $method ) {
+		$web = c1904_cafe_web_ref( $in['web_ref'] ?? '' );
+		if ( is_wp_error( $web ) ) {
+			return $web;
+		}
+		$order['pay_ref'] = $web;
+	}
 
 	if ( 'WALLET' === $method ) {
 		$tx = c1904_wallet_apply( $cust->ID, -$total, 'CHARGE', 'CAFE-' . strtoupper( wp_generate_password( 10, false ) ), '1904 Cafe · ' . $count . ( 1 === $count ? ' item' : ' items' ), $actor );
@@ -507,7 +548,8 @@ function c1904_cafe_totals( array $orders ) {
 		$t['orders']++;
 		$t['items'] += (int) $o->item_count;
 		$t['total'] += (int) $o->amount;
-		$t['by_method'][ $o->payment_method ] = ( $t['by_method'][ $o->payment_method ] ?? 0 ) + (int) $o->amount;
+		$ch                    = c1904_pay_channel( $o->payment_method );
+		$t['by_method'][ $ch ] = ( $t['by_method'][ $ch ] ?? 0 ) + (int) $o->amount;
 		if ( 'CHOWDECK' !== ( $o->source ?? '' ) ) {
 			$c = $o->cashier_name ? $o->cashier_name : 'Unknown';
 			$t['by_cashier'][ $c ] = array( ( $t['by_cashier'][ $c ][0] ?? 0 ) + 1, ( $t['by_cashier'][ $c ][1] ?? 0 ) + (int) $o->amount );

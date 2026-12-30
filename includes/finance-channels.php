@@ -67,7 +67,7 @@ function c1904_fc_collect( $from, $to ) {
 		$by    = (int) $o->cashier_id > 0 ? ( '' !== (string) $o->cashier_name ? $o->cashier_name : c1904_fc_user_name( $o->cashier_id ) ) : c1904_cafe_source_label( $o->source ?? 'ONLINE' ) . ' order';
 		$out[] = array(
 			'unit'   => 'cafe',
-			'method' => (string) $o->payment_method,
+			'method' => c1904_pay_channel( $o->payment_method ),
 			'amount' => (float) $o->amount,
 			'ts'     => $o->created_at,
 			'what'   => $lines ? implode( ', ', $lines ) : 'Cafe order',
@@ -118,8 +118,11 @@ function c1904_fc_chips( $k, $u, $ch ) {
 }
 
 /** The four channels first, then anything else that was used (online card). */
-function c1904_fc_channels( array $by ) {
+function c1904_fc_channels( array $by, $u = 'both' ) {
 	$order = array( 'CASH', 'POS', 'TRANSFER', 'WALLET' );
+	if ( 'carwash' !== $u ) {
+		$order[] = 'WEBSITE'; // Website orders: always shown for the cafe, even on a day with none.
+	}
 	foreach ( array_keys( $by ) as $m ) {
 		if ( ! in_array( $m, $order, true ) && '' !== $m ) {
 			$order[] = $m;
@@ -148,7 +151,7 @@ function c1904_fc_overview( array $tx, $u, $k, $l ) {
 	$noun  = 'carwash' === $u ? ( 1 === $sales ? 'car' : 'cars' ) : ( 'cafe' === $u ? ( 1 === $sales ? 'order' : 'orders' ) : ( 1 === $sales ? 'sale' : 'sales' ) );
 	echo '<div class="ui-stats fin-stats"><div class="ui-stat ui-stat--hero"><span>Sales, ' . esc_html( strtolower( $l ) ) . ' · ' . esc_html( c1904_fc_units()[ $u ] ) . '</span><b data-count="' . (int) $total . '">' . esc_html( c1904_naira( $total ) ) . '</b><small>' . (int) $sales . ' ' . esc_html( $noun ) . ( 'both' === $u ? ' across car wash and cafe' : '' ) . '</small></div></div>'; // phpcs:ignore
 	echo '<section class="ui-sec"><div class="ui-sec__head"><h3>By channel</h3><small class="fc-hint">Tap one to see every sale</small></div><div class="fc-grid">';
-	foreach ( c1904_fc_channels( $by ) as $m ) {
+	foreach ( c1904_fc_channels( $by, $u ) as $m ) {
 		$a   = (float) ( $by[ $m ] ?? 0 );
 		$n   = (int) ( $cnt[ $m ] ?? 0 );
 		$bar = $total > 0 ? max( $a > 0 ? 4 : 0, (int) round( $a / $total * 100 ) ) : 0;
@@ -221,7 +224,7 @@ function c1904_fc_route() {
 	}
 	$ch                    = strtoupper( sanitize_key( $_GET['ch'] ?? '' ) ); // phpcs:ignore
 	$tx                    = c1904_fc_collect( $f, $t );
-	if ( $ch && 'ALL' !== $ch && ! in_array( $ch, c1904_fc_channels( array_column( $tx, 'method', 'method' ) ), true ) ) {
+	if ( $ch && 'ALL' !== $ch && ! in_array( $ch, c1904_fc_channels( array_column( $tx, 'method', 'method' ), $u ), true ) ) {
 		$ch = '';
 	}
 	c1904_hello( $me, c1904_role_label( $me ) );

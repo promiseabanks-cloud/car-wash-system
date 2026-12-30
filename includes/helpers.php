@@ -49,8 +49,14 @@ function c1904_payment_methods() {
 }
 
 /** Labels for every payment method, so older records always read properly. */
+/** Money that came in through the website (card at checkout, or keyed in at the counter) is one channel: WEBSITE. */
+function c1904_pay_channel( $method ) {
+	$m = (string) $method;
+	return 'CARD' === $m ? 'WEBSITE' : $m;
+}
+
 function c1904_payment_labels() {
-	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Card (online)', 'CHOWDECK' => 'Chowdeck', 'MEMBER' => 'Membership' );
+	return c1904_payment_methods() + array( 'CASH' => 'Cash', 'CARD' => 'Website order', 'CHOWDECK' => 'Chowdeck', 'WEBSITE' => 'Website order', 'MEMBER' => 'Membership' );
 }
 
 function c1904_label( $map, $key ) {
