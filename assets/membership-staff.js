@@ -19,7 +19,7 @@
     d.innerHTML = '<span class="mq-pop__a">' + (ok ? (p.status === 'out' ? '<svg viewBox="0 0 24 24"><path d="M5 12h13M12.5 6l6 6-6 6"/></svg>' : '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>') : '!') + '</span><span><b>' + esc(p.first) + ' <em>' + esc(p.code) + '</em></b><small>' +
       esc(ok ? { 'in': 'Checked in · ', back: 'Back in · ', out: 'Checked out · ' }[p.status] + p.words + ' · ' + p.washes + (p.washes === 1 ? ' free wash' : ' free washes') : p.words) + '</small></span>' +
       (ok ? '' : '<a class="ui-btn ui-btn--sm" href="' + esc(MB.members + '&c=' + p.uid) + '">' + (/^Ended/.test(p.words) ? 'Renew' : 'Sign up') + '</a>') +
-      '<button type="button" class="mq-pop__x" aria-label="Close">✕</button>';
+      '<button type="button" class="mq-pop__x" aria-label="Close"><svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
     var gone = function () { d.classList.add('is-off'); setTimeout(function () { d.remove(); }, 350); };
     $('.mq-pop__x', d).addEventListener('click', gone);
     stack.appendChild(d);
@@ -93,7 +93,7 @@
   function open(html, label) {
     if (sheet) sheet.remove();
     sheet = document.createElement('div'); sheet.className = 'mq-sheet';
-    sheet.innerHTML = '<div class="mq-sheet__scrim"></div><div class="mq-sheet__p" role="dialog" aria-modal="true" aria-label="' + label + '"><button type="button" class="mq-pop__x" aria-label="Close">✕</button>' + html + '</div>';
+    sheet.innerHTML = '<div class="mq-sheet__scrim"></div><div class="mq-sheet__p" role="dialog" aria-modal="true" aria-label="' + label + '"><button type="button" class="mq-pop__x" aria-label="Close"><svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' + html + '</div>';
     document.body.appendChild(sheet);
     $('.mq-pop__x', sheet).addEventListener('click', shut); $('.mq-sheet__scrim', sheet).addEventListener('click', shut);
   }

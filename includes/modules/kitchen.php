@@ -504,7 +504,7 @@ function board(body){
  card.append(lines);
  if(o.note&&!o.note.startsWith('Quick cash '))card.append(node('p',o.note,'instructions'));
  if(!i&&data.day===live.today){
- const b=node('button','✓  Fulfilled','gold');b.onclick=()=>sendKitchen('finish',o.sig,b);card.append(b)
+ const b=node('button','Fulfilled','gold');b.onclick=()=>sendKitchen('finish',o.sig,b);card.append(b)
  }
  (i?rail:now).append(card)
  });

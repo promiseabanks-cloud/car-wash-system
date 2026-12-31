@@ -225,7 +225,7 @@ function c1904_staff_screen_exp_day() {
 			<div class="ui-dayline" data-line>
 				<div class="ui-dayline__top">
 					<?php echo $sel; // phpcs:ignore ?>
-					<button type="button" class="ui-dayline__x" data-l-del aria-label="Remove this line">&times;</button>
+					<button type="button" class="ui-dayline__x" data-l-del aria-label="Remove this line"><?php echo c1904_icon( 'close' ); // phpcs:ignore ?></button>
 				</div>
 				<input type="text" name="l_name[]" data-l-name placeholder="What was it for?" autocapitalize="sentences" hidden>
 				<div class="ui-dayline__nums">

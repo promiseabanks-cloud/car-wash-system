@@ -195,7 +195,7 @@ function c1904_send_customer_welcome( $uid ) {
 	);
 	return c1904_send_email(
 		$u->user_email,
-		'Welcome to 1904, ' . $first . ' 🚗✨',
+		'Welcome to 1904, ' . $first . '',
 		array(
 			'title'     => 'Welcome to 1904,<br>' . esc_html( $first ) . '!',
 			'eyebrow'   => '1904 Car Wash',
