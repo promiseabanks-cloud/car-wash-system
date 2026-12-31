@@ -16,15 +16,25 @@
 .wa p{margin:8px 0 0;color:#5A6170;font-size:var(--t-body);max-width:48ch}
 .wa h3{margin:24px 0 8px;color:#2F5D50;font:700 var(--t-body)/1.5 "Bricolage Grotesque",system-ui,sans-serif}
 .wa form{margin:0;padding:0;display:block;background:none;border:0;box-shadow:none}
-.wa-x{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;padding:0;border:0;border-radius:50%;background:none;color:#14181F;font-size:var(--t-body);cursor:pointer}
+.wa .wa-x{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;padding:0;border:0;border-radius:50%;background:none;color:#14181F;font-size:var(--t-body);cursor:pointer}
 .wa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-.wa-grid button{display:grid;gap:2px;margin:0;padding:16px 16px;width:auto;border:0;border-radius:16px;background:#fff;color:#14181F;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(20,24,31,.1);font-family:inherit;transition:background .2s}
-.wa-grid button:hover{background:#E3EEE9}
-.wa-grid button:active{transform:scale(.98)}
-.wa-grid button.is-on{background:#2F5D50;color:#F6F3EC}
+.wa .wa-grid button{display:grid;gap:2px;margin:0;padding:16px 16px;width:auto;border:0;border-radius:16px;background:#fff;color:#14181F;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(20,24,31,.1);font-family:inherit;transition:background .2s}
+.wa .wa-grid button:hover{background:#E3EEE9}
+.wa .wa-grid button:active{transform:scale(.98)}
+.wa .wa-grid button.is-on{background:#2F5D50;color:#F6F3EC}
 .wa-grid b{font:700 var(--t-body)/1.5 "DM Sans",system-ui,sans-serif}
-.wa-grid small{font-size:var(--t-caption);font-weight:400;color:#5A6170}
-.wa-grid button.is-on small{color:rgba(246,243,236,.85)}
+.wa .wa-grid small{font-size:var(--t-caption,13px);font-weight:400;color:#5A6170}
+.wa .wa-grid button.is-on small{color:rgba(246,243,236,.85)}
 .wa button:focus-visible,.wa-bar button:focus-visible,.wa-open:focus-visible{outline:2px solid #1F4FD8;outline-offset:2px}
 @media (max-width:640px){.wa{padding:24px 16px}.wa-grid{grid-template-columns:1fr 1fr}.wa-bar small{margin:0;flex-basis:100%;font-size:var(--t-caption)}}
 @media print{.wa-bar,.wa-open{display:none!important}}
+html[data-theme=dark] .wa{background:#141C2E;color:#E8ECF4}
+html[data-theme=dark] .wa :is(h2,.wa-x){color:#E8ECF4}
+html[data-theme=dark] .wa p{color:#A3ADC2}
+html[data-theme=dark] .wa h3{color:#8CCFB6}
+html[data-theme=dark] .wa .wa-grid button{background:#1B2438;color:#E8ECF4;box-shadow:inset 0 0 0 1px #26314A}
+html[data-theme=dark] .wa .wa-grid button:hover{background:#26314A}
+html[data-theme=dark] .wa .wa-grid small{color:#A3ADC2}
+html[data-theme=dark] .wa .wa-grid button.is-on{background:#2F7A63;color:#fff}
+html[data-theme=dark] .wa .wa-grid button.is-on small{color:rgba(255,255,255,.9)}
+html[data-theme=dark] .wa .wa-x{background:none}

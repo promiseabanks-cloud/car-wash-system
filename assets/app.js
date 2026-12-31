@@ -176,8 +176,8 @@
   /* Wallet balance counts up once. */
   $$('[data-count]').forEach(function (el) {
     var to = +el.getAttribute('data-count'); if (!to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var t0 = null;
-    function step(t) { if (!t0) t0 = t; var p = Math.min(1, (t - t0) / 900); el.textContent = naira(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(step); }
+    var t0 = null, end = el.textContent, money = end.indexOf('₦') > -1; // Counts (items, products) stay plain numbers.
+    function step(t) { if (!t0) t0 = t; var p = Math.min(1, (t - t0) / 900), n = Math.round(to * (1 - Math.pow(1 - p, 3))); el.textContent = p < 1 ? (money ? naira(n) : n.toLocaleString('en-NG')) : end; if (p < 1) requestAnimationFrame(step); }
     requestAnimationFrame(step);
   });
 

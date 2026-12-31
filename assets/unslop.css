@@ -11,6 +11,7 @@
 	--text-2:#5A6170;        /* secondary text, 5.6:1 on surface */
 	--border:#E6E2D9;
 	--accent:#1F4FD8;        /* the ~10%: primary CTA, active states, key data */
+	--accent-text:var(--accent); /* accent as text or icon on a surface */
 	--accent-tint:#E8EEFC;   /* accent at rest behind an accent icon or label */
 	--on-accent:#FFFFFF;     /* 6.6:1 on accent */
 	--ok:#1E7F5C;--bad:#B93A2E; /* status text only */
@@ -20,22 +21,26 @@
 	--head:var(--body);      /* one typeface */
 	--r:16px;--r-sm:8px;
 	/* glass (floating layer only) */
-	--glass:rgba(255,255,255,.66);--glass-strong:rgba(255,255,255,.82);--glass-edge:rgba(20,24,31,.08);
-	--glass-hi:rgba(255,255,255,.95);--glass-lo:rgba(255,255,255,.35);
+	--glass:rgba(255,255,255,.58);--glass-strong:rgba(255,255,255,.7);--glass-edge:rgba(20,24,31,.09);
+	--glass-hi:rgba(255,255,255,1);--glass-lo:rgba(255,255,255,.55);--glass-sheen:rgba(255,255,255,.62);
+	--glass-shade:0 1px 2px rgba(20,24,31,.05),0 10px 30px -6px rgba(20,24,31,.16);
 }
 :root[data-theme=dark]{
 	--surface:#0B1220;--surface-2:#141C2E;--surface-3:#1B2438;--text:#E8ECF4;--text-2:#A3ADC2;--border:#26314A;
 	--accent:#3A63D6;--accent-tint:rgba(110,150,255,.18);--on-accent:#FFFFFF;--ok:#5FD0A3;--bad:#FF8F82;
-	--accent-d:#2F52B8;
-	--glass:rgba(24,32,52,.62);--glass-strong:rgba(24,32,52,.84);--glass-edge:rgba(255,255,255,.12);
-	--glass-hi:rgba(255,255,255,.28);--glass-lo:rgba(255,255,255,.06);
+	--accent-d:#2F52B8;--accent-text:#8FAEFF;--deep:#16213C; /* a dark panel stays dark in dark mode */
+	--glass:rgba(38,49,78,.5);--glass-strong:rgba(28,37,60,.66);--glass-edge:rgba(255,255,255,.13);
+	--glass-hi:rgba(255,255,255,.42);--glass-lo:rgba(255,255,255,.09);--glass-sheen:rgba(255,255,255,.1);
+	--glass-shade:0 1px 2px rgba(0,0,0,.25),0 12px 32px -6px rgba(0,0,0,.5);
 }
 /* accent as TEXT on a surface needs more lift in dark mode */
-:root[data-theme=dark] a:not(.ui-btn):not(.ui-fab),:root[data-theme=dark] .ui-sec__head a{--link:#8FAEFF}
+:root[data-theme=dark] a:not(.ui-btn):not(.ui-fab),:root[data-theme=dark] .ui-sec__head a{--link:var(--accent-text)}
 /* cafe side keeps its own single accent (green) but loses the cream wash */
 body.ui-side-cafe{--bg:var(--surface);--card:var(--surface-2);--line:var(--border);--soft:var(--surface-3);--sun:var(--surface-3)}
 :root[data-theme=dark] body.ui-side-cafe{--bg:var(--surface);--card:var(--surface-2);--line:var(--border);--soft:var(--surface-3)}
-:root[data-theme=dark] body.ui-side-cafe{--accent:#2F7A63}
+body.ui-side-cafe,body.cafe-app{--accent-text:var(--accent);--accent-tint:#E0ECE6}
+:root[data-theme=dark] body.ui-side-cafe{--accent:#2F7A63;--accent-text:#7FC9AC;--accent-tint:rgba(127,201,172,.18)}
+:root[data-theme=dark] body.cafe-app{--accent-text:var(--accent);--accent-tint:rgba(124,187,166,.18)}
 /* the cafe staff side uses a pale green accent in dark mode, so what sits on it is dark */
 :root[data-theme=dark] body.cafe-app{--on-accent:#0C1613}
 :root[data-theme=dark] .mb-card{background:#24604E}
@@ -55,9 +60,9 @@ body.ui{background:var(--surface);color:var(--text)}
 .ui-car__art,.ui-car__art:nth-of-type(n){background:var(--surface-3);background-image:none}
 .mb-card{background:var(--accent);background-image:none;color:var(--on-accent)}
 .co-hero,.co-yay{background:var(--accent);background-image:none}
-.sd-door--wash,.sd-door--cafe,.sd-hey,.ui-welcome__hero,.ui-install__card{background:var(--text)!important;background-image:none!important;color:var(--surface)}
+.sd-door--wash,.sd-door--cafe,.sd-hey,.ui-install__card{background:var(--text)!important;background-image:none!important;color:var(--surface)}
 /* --text is near white in dark mode, and these cards carry white text: use a raised dark surface there */
-:root[data-theme=dark] .sd-door--wash,:root[data-theme=dark] .sd-door--cafe,:root[data-theme=dark] .sd-hey,:root[data-theme=dark] .ui-welcome__hero,:root[data-theme=dark] .ui-install__card{background:var(--surface-3)!important;color:var(--text)}
+:root[data-theme=dark] .sd-door--wash,:root[data-theme=dark] .sd-door--cafe,:root[data-theme=dark] .sd-hey,:root[data-theme=dark] .ui-install__card{background:var(--surface-3)!important;color:var(--text)}
 .sd-hey .sd-cta--main{background:var(--accent);color:var(--on-accent)!important}
 :root[data-theme=dark] .ui-side-cafe .sd-sticker:not(.is-soon):not(.is-out){color:var(--text)}
 .sd-door::before,.sd-door::after,.sd-hey::before,.sd-hey::after,.ui-welcome__hero::before,.ui-welcome__hero::after,.sd-pick__head::before,.cf-hero__dots,.cf-blob{display:none!important}
@@ -65,7 +70,6 @@ body.ui{background:var(--surface);color:var(--text)}
 .ui-scene__glow,.ui-scene__grid,.ui-scene__drops,.ui-scene__bubbles{display:none!important}
 .ui-progress::before{background:var(--accent)}
 .chu__orb,.chu__big{background:var(--accent)!important;background-image:none!important;box-shadow:none!important}
-.chu__live{background:var(--surface)!important}
 /* soft coloured icon tiles become neutral; status colour stays on text only */
 .ui-item__icon,.ui-item__icon.is-in,.ui-item__icon.is-out{background:var(--surface-3);color:var(--text-2)}
 .ui-hello__icon,.ui-hello.is-evening .ui-hello__icon{background:var(--surface-3);color:var(--text-2)}
@@ -92,7 +96,7 @@ b.is-in{color:var(--ok)}b.is-out{color:var(--bad)}
 /* secondary buttons stay quiet; only .ui-btn (no modifier) is the CTA. Small buttons are never primary-sized. */
 .ui-btn--sm{min-height:var(--tap)}
 a:not(.ui-btn):not(.ui-fab){text-decoration:none}
-.ui-sec__head a,.ui-fine a,.ui-pass__eye,[data-type-hint]{color:var(--link,var(--accent))!important}
+.ui-sec__head a,.ui-fine a,.ui-pass__eye,[data-type-hint]{color:var(--link,var(--accent-text))!important}
 .ui-sec__head h3{color:var(--text)}
 
 /* ============ 5. TYPE: Title / Headline / Body / Caption. One family, two weights ============ */
@@ -142,13 +146,14 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 /* glyph characters become icons (the markup swaps them; this keeps the old ones aligned until then) */
 .ui-glyph{display:inline-grid;place-items:center;width:24px;height:24px;vertical-align:middle}
 
-/* ============ 6. LIQUID GLASS: floating layer only. No drop shadows. ============ */
+/* ============ 6. LIQUID GLASS: floating layer only. A lit rim, a soft sheen, and one very soft shade under the bars. ============ */
 .ui-top,.ui-tabbar,.ui-dock,.ui-seg,.ui-search,.ui-searchbar,.ui-sheet__panel,.ui-dlg__card,.ui-iconbtn,.ui-top__back,.ui-top__site,.ui-chip,.ui-seg--chips>label span,.mq-sheet__p,.ui-install__card{
 	background:var(--glass);
-	-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);
+	-webkit-backdrop-filter:blur(18px) saturate(1.9);backdrop-filter:blur(18px) saturate(1.9);
 	border:1px solid var(--glass-edge);
-	/* specular highlight on the top edge and a faint refraction ring just inside it, no outer shadow */
-	box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 1px var(--glass-lo),inset 0 -8px 12px -10px var(--glass-lo);
+	/* the light sits on the top-left rim, answers softly at the bottom right, and the body carries a faint sheen */
+	background-image:linear-gradient(180deg,var(--glass-sheen),transparent 46%);
+	box-shadow:inset 1px 1.5px 0 -.5px var(--glass-hi),inset -1px -1px 0 -.5px var(--glass-lo),inset 0 0 6px var(--glass-lo);
 	color:var(--text);
 }
 .ui-top,.ui-tabbar,.ui-sheet__panel,.ui-dlg__card,.ui-dock,.mq-sheet__p,.ui-install__card{background:var(--glass-strong)} /* big panels carry text: stronger fill keeps 4.5:1 */
@@ -157,11 +162,12 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 .ui--staff .ui-tabbar__item,.ui-tabbar__item{color:var(--text-2)!important}
 .ui-sheet__scrim,.ui-dlg__scrim{background:rgba(20,24,31,.32);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .ui-sheet__panel::before{background:var(--text-2);opacity:.4}
+.ui-tabbar,.ui-dock,.cx-tabs{box-shadow:inset 1px 1.5px 0 -.5px var(--glass-hi),inset -1px -1px 0 -.5px var(--glass-lo),inset 0 0 14px var(--glass-lo),var(--glass-shade)}
 /* concentric radii: outer radius = inner radius + padding */
 .ui-tabbar{--pad:8px;padding:0 var(--pad);border-radius:32px}
 .ui-tabbar__item.is-active::before{inset:var(--pad) 0;top:var(--pad);bottom:var(--pad);left:0;transform:none;width:auto;height:auto;border-radius:calc(32px - var(--pad));background:var(--accent-tint)}
-.ui-tabbar__item.is-active{color:var(--accent)!important}
-:root[data-theme=dark] .ui-tabbar__item.is-active{color:#8FAEFF!important}
+.ui-tabbar__item.is-active{color:var(--accent-text,var(--accent))!important}
+:root[data-theme=dark] .ui-tabbar__item.is-active{color:var(--accent-text)!important}
 .ui-seg{padding:var(--s1);gap:var(--s1);border-radius:999px}
 .ui-seg>a,.ui-seg>button,.ui-seg>label span{border-radius:calc(999px - var(--s1))}
 .ui-seg>a.is-on,.ui-seg>button.is-on,.ui-seg>label input:checked+span,.ui-seg--chips>label input:checked+span,.ui-chip.is-on,.ui-seg__ind,:root[data-theme=dark] .ui-seg__ind{background:var(--accent)!important;color:var(--on-accent)!important;border-color:var(--accent)}
@@ -179,12 +185,25 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 	.ui-top,.ui-tabbar,.ui-dock,.ui-seg,.ui-search,.ui-searchbar,.ui-sheet__panel,.ui-dlg__card,.ui-chip,.mq-sheet__p,.ui-install__card{background:var(--surface-2);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 
-/* ---- phone nav: seven staff tabs fit at 44px by naming only the active one (progressive disclosure) ---- */
+/* ---- phone nav: one floating glass bar. Only the active tab is named, and its lens is as wide as the name ---- */
 @media (max-width:899px){
-	.ui-tabbar{left:var(--s2);right:var(--s2);bottom:calc(var(--s1) + var(--sb));height:64px;gap:0}
-	.ui-tabbar__item{flex:1 1 0;min-width:var(--tap);gap:0;font-size:var(--t-caption)}
-	.ui-tabbar__item.is-active{flex:2.2 1 0}
+	.ui-tabbar{left:var(--s2);right:var(--s2);bottom:calc(var(--s1) + var(--sb));height:64px;gap:0;--pad:6px;overflow:hidden}
+	.ui-tabbar__item{flex:1 1 0;min-width:0;gap:1px;font-size:var(--t-caption)}
+	.ui-tabbar__item.is-active{flex:0 0 auto;min-width:72px;padding:0 12px}
+	.ui-tabbar__item.is-active>span:not(.ui-i){white-space:nowrap;line-height:1.25;transform:none}
+	.ui-tabbar__item.is-active .ui-i{transform:none}
+	.ui-tabbar__item.is-active::before{border-radius:26px;box-shadow:inset 1px 1px 0 -.5px var(--glass-hi),inset 0 0 0 1px var(--glass-edge)}
 	.ui-tabbar__item:not(.is-active)>span:not(.ui-i){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+	.ui-tabbar--n7,.ui-tabbar--n8,.ui-tabbar--n9{left:var(--s1);right:var(--s1);--pad:4px}
+	.ui-tabbar--n7 .ui-tabbar__item.is-active,.ui-tabbar--n8 .ui-tabbar__item.is-active,.ui-tabbar--n9 .ui-tabbar__item.is-active{padding:0 10px;min-width:64px}
+	/* the cafe staff bar is the same bar; it holds more places, so it slides */
+	.cx-tabs{left:var(--s1);right:var(--s1);bottom:calc(var(--s1) + var(--sb));height:64px;padding:0 6px;justify-content:flex-start;overflow:auto hidden;overscroll-behavior-x:contain;scrollbar-width:none;border:1px solid var(--glass-edge);border-radius:32px;background:linear-gradient(180deg,var(--glass-sheen),transparent 46%),var(--glass-strong);-webkit-backdrop-filter:blur(18px) saturate(1.9);backdrop-filter:blur(18px) saturate(1.9)}
+	.cx-tabs::-webkit-scrollbar{display:none}
+	.cx-tabs__item{flex:1 0 46px;min-width:0;gap:1px;color:var(--text-2)!important}
+	.cx-tabs__item>span:not(.ui-i){white-space:nowrap;line-height:1.25}
+	.cx-tabs__item:not(.is-active)>span:not(.ui-i){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+	.cx-tabs__item.is-active{flex:0 0 auto;min-width:72px;padding:0 12px;color:var(--accent-text)!important}
+	.cx-tabs__item.is-active::before{inset:6px 0;transform:none;width:auto;height:auto;border-radius:26px;background:var(--accent-tint);box-shadow:inset 1px 1px 0 -.5px var(--glass-hi),inset 0 0 0 1px var(--glass-edge)}
 	.ui-top{background:var(--glass-strong)}
 	/* back + title + theme + site link: on a phone the link shrinks to its globe instead of widening the page */
 	.ui-top__back~.ui-themebtn+.ui-top__site{padding:0;justify-content:center;width:var(--tap)}
@@ -198,8 +217,8 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 
 /* ---- specificity fixes: older staff-only rules would otherwise win ---- */
 .ui .ui-top__title,.ui h1.ui-top__title{font:700 var(--t-headline)/1.3 var(--body);color:var(--text)}
-.ui--staff .ui-tabbar__item.is-active,.ui--staff .ui-tabbar .ui-tabbar__item.is-active{color:var(--accent)!important}
-:root[data-theme=dark] .ui--staff .ui-tabbar__item.is-active{color:#8FAEFF!important}
+.ui--staff .ui-tabbar__item.is-active,.ui--staff .ui-tabbar .ui-tabbar__item.is-active{color:var(--accent-text,var(--accent))!important}
+:root[data-theme=dark] .ui--staff .ui-tabbar__item.is-active{color:var(--accent-text)!important}
 .ui--staff .ui-tabbar__item.is-active::before{background:var(--accent-tint)}
 .ui-stat{border:0;box-shadow:inset 0 0 0 1px var(--border)}
 .ui-stat--hero{box-shadow:none}
@@ -213,10 +232,173 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 @media (min-width:900px){
 	html body.ui .ui-app>nav.ui-tabbar{background:var(--surface-2);-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-right:1px solid var(--border);box-shadow:none;color:var(--text)}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item{color:var(--text-2)!important;min-height:var(--tap)}
-	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:var(--accent)!important;background:var(--accent-tint);border-radius:var(--r-sm)}
+	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:var(--accent-text,var(--accent))!important;background:var(--accent-tint);border-radius:var(--r-sm)}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active::before{display:none}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__brand,html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__brand span{color:var(--text)!important}
-	html[data-theme=dark] body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:#8FAEFF!important}
+	html[data-theme=dark] body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:var(--accent-text)!important}
 	.ui-top{background:var(--surface)!important;-webkit-backdrop-filter:none;backdrop-filter:none;border:0}
 	.ui-tabbar__item:not(.is-active)>span:not(.ui-i){position:static;width:auto;height:auto;clip:auto}
 }
+
+/* ============ 7. THEME AND PHONE PASS (31 Dec 2026): every screen checked in light and dark ============ */
+/* rows of chips start on the page margin, not under the screen edge */
+.ui-hscroll{scroll-padding-inline:var(--margin)}
+@media (min-width:900px){.ui-hscroll{scroll-padding-inline:0}}
+/* search: one rounded glass field with the button beside it, no box round the pair */
+.ui-searchbar{padding:0;gap:var(--s1);background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.ui-search{border-radius:999px;overflow:hidden}
+.ui-search input,.ui-search input:focus{background:transparent;border:0;border-radius:999px;outline:0;box-shadow:none}
+.ui-search:focus-within{outline:2px solid var(--accent-text);outline-offset:2px}
+.ui-search .ui-i{z-index:1}
+/* change pills on an accent tile, and a last tile that would sit alone */
+.ui-kpi--hero .ui-delta,.ui-kpi--hero .ui-delta.is-up,.ui-kpi--hero .ui-delta.is-down,.ui-stat--hero .ui-delta,.ui-stat--hero .ui-delta.is-up,.ui-stat--hero .ui-delta.is-down{background:color-mix(in srgb,var(--on-accent) 18%,transparent)!important;color:var(--on-accent)!important}
+.ui-kpi--hero span,.ui-kpi--hero small,.ui-kpi--hero b{color:var(--on-accent)!important}
+@media (max-width:599px){.ui-kpis>.ui-kpi--hero:first-child~.ui-kpi:last-child:nth-child(even),.ui-stats>.ui-stat--hero:first-child~.ui-stat:last-child:nth-child(even){grid-column:1/-1}}
+/* Overview on a phone: Car Wash, then Cafe under it */
+@media (max-width:767px){
+	.ov-two{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
+	.ov-side-card{gap:var(--s2)}
+	.ov-side-card__more{grid-template-columns:1fr 1fr;gap:var(--s2);margin-top:0}
+	.ov-side-card__head i{width:36px;height:36px}
+}
+/* Settings, Work as a role and View as: one quiet row on every staff screen (built in includes/modules/unslop.php) */
+.ui-tools{display:flex;align-items:center;gap:var(--s1);margin:0 0 var(--s2)}
+.ui-tools .quick26{display:contents}
+.ui-tools .quick26 a,.ui-tools #viewas19,.ui-tools .wa-open,.ui-tools .pg-mobile{display:inline-flex;align-items:center;gap:var(--s1);min-height:40px;margin:0!important;padding:0 14px!important;border:1px solid var(--border)!important;border-radius:999px!important;background:var(--surface-2)!important;color:var(--text)!important;font:700 var(--t-caption)/1 var(--body)!important;cursor:pointer}
+.ui-tools .quick26 img,.ui-tools .quick26 svg{width:18px;height:18px}
+@media (max-width:899px){.ui-tools{overflow-x:auto;scrollbar-width:none;margin-inline:calc(var(--margin)*-1);padding-inline:var(--margin)}.ui-tools::-webkit-scrollbar{display:none}.ui-tools .quick26 a,.ui-tools>*{flex:none;white-space:nowrap}}
+@media (min-width:900px){.ui-tools .pg-mobile{display:none}}
+/* cafe staff bar at the top of a phone follows the theme like every other top bar */
+@media (max-width:899px){
+	.cx-top{background:var(--glass-strong);color:var(--text);-webkit-backdrop-filter:blur(18px) saturate(1.9);backdrop-filter:blur(18px) saturate(1.9);border-bottom:1px solid var(--glass-edge)}
+	.cx-top h1,.cx-top .ui-top__back,.cx-top .ui-switch,.cx-top__car{color:var(--text)!important}
+}
+.cx-top__meta small{opacity:1;color:var(--text-2)}
+/* Chuchu's pill floats over text: solid enough to read, in either theme */
+.chu .chu__pill{opacity:1;background:linear-gradient(180deg,var(--glass-sheen),transparent 46%),var(--glass-strong);-webkit-backdrop-filter:blur(18px) saturate(1.9);backdrop-filter:blur(18px) saturate(1.9);border:1px solid var(--glass-edge);color:var(--text);box-shadow:inset 1px 1.5px 0 -.5px var(--glass-hi),inset -1px -1px 0 -.5px var(--glass-lo),var(--glass-shade)}
+.chu .chu__lbl{color:var(--text)}
+/* the green customer bar on a computer keeps its own colours */
+@media (min-width:900px){
+	html body.ui-side-cafe.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active,html[data-theme=dark] body.ui-side-cafe.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{background:var(--accent)!important;color:var(--on-accent)!important}
+}
+/* small text that was drawn for one theme only */
+.ui-wallet__id,.ui-wallet__id *{opacity:1}
+.isc__d.is-none{color:var(--text-2)!important;opacity:1!important}
+.ui-count{background:var(--surface-3);color:var(--text-2)}
+.cx-eyebrow{color:var(--accent-text)}
+/* with the lens (assets/unslop.js) the bar is clearer, so the bend at its rim shows */
+@media (max-width:899px){.has-lens .ui-app>.ui-tabbar,.has-lens .cx-tabs{-webkit-backdrop-filter:blur(5px) url(#c1904-lens) saturate(1.8);backdrop-filter:blur(5px) url(#c1904-lens) saturate(1.8)}}
+@media (max-width:899px){.cx-top h1.cx-top__t,.ui .cx-top h1{font-size:17px}
+	.ov-tools{gap:6px!important}.ov-tools .quick26 a,.ov-tools #viewas19,.ov-tools .wa-open{padding:0 10px!important;gap:6px!important}}
+/* what sits on the yellow is dark in both themes; the yellow itself never sits on white */
+.ui-booking__date.is-today{background:#FFC531}.ui-booking__date.is-today :is(b,small){color:#14181F}
+.ui--staff .ui-cta--daily>.ui-i:first-child{background:#FFC531;color:#14181F}
+.ui-cta>.ui-i:first-child{color:var(--text)}
+@media (max-width:899px){.ui--staff .ui-tabbar__item.is-primary .ui-i{background:none;padding:0;width:24px;height:24px;color:inherit;stroke-width:1.5}.ui--staff .ui-tabbar__item.is-primary.is-active::before{display:block}}
+@media (min-width:900px){.ui--staff .ui-tabbar__item.is-primary .ui-i{color:inherit}}
+/* a row of tabs that is wider than the phone slides instead of widening the page */
+.ui-seg--tabs{overflow-x:auto;scrollbar-width:none}.ui-seg--tabs::-webkit-scrollbar{display:none}
+.ui-seg--tabs>a,.ui-seg--tabs>button{flex:1 0 auto;white-space:nowrap;padding-inline:12px}
+/* HR desk */
+.hr-late{color:#5C4200}.hr-late b{color:inherit}
+.hr-mindays select,.ui .hr-mindays select{background-color:var(--surface-2);border-color:var(--border);color:var(--text);width:auto;min-width:104px;padding:0 32px 0 12px;background-repeat:no-repeat;background-position:right 8px center;background-size:16px}
+.hr-av{color:#fff!important;box-shadow:inset 0 0 0 40px rgba(20,24,31,.3)}
+.ui input[type=time],.ui input[type=month],.ui input[type=datetime-local]{background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-sm)}
+:root[data-theme=dark] .hr-late:not(.hr-late--none){background:#3A2D16;color:#FFD98A}
+:root[data-theme=dark] .hr-late--none{background:#3D1F1C;color:#FFB4A8}
+/* stock, inventory and expenses notes */
+.rq-warn b,.rq-warn{color:#5C4200!important}
+:root[data-theme=dark] .rq-warn,:root[data-theme=dark] .rq-warn b,:root[data-theme=dark] .cds-note{background:#3A2D16;color:#FFD98A!important}
+:root[data-theme=dark] :is(.rq-stock__r.is-off .rq-gap,.ivc-flag){color:#FFD98A}
+:root[data-theme=dark] :is(.rq-stock__r.is-ok .rq-gap,.rq-line .rq-got){color:var(--ok)}
+:root[data-theme=dark] :is(.rq-no,.ivc-count .ivc-used.is-neg,.cd-ev--error summary,.cd-ev--rejected summary,.cafe-wallet .ui-fine.is-bad,.ui-photo__remove){color:var(--bad)}
+:root[data-theme=dark] :is(.ui-basket .ui-dayline select,.ui-basket .ui-dayline [data-l-name]){background-color:var(--surface-3);color:var(--text)}
+:root[data-theme=dark] .cds-note :is(b,p,.ui-fine,a){color:inherit!important}
+.cds-n{color:var(--text)}.cds-legend.cds-n,p.cds-legend{color:var(--text-2)}
+/* cafe settings, Gokada and the paid-by-wallet button */
+.cx-gw__mark.is-fw{color:#14181F}
+.gk-hero__wallet small{opacity:1;color:inherit}
+.gk-tabs a.is-on{background:var(--accent);color:var(--on-accent)!important}
+.ui-paybtn input:checked+span,:root[data-theme=dark] .ui-paybtn input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ui-paybtn input:checked+span .ui-i{color:inherit}
+/* menu banner in the customer app: white text on a bright dish colour needs a darker ground */
+.sd-banner{background:color-mix(in srgb,var(--c) 62%,#14181F)}
+.sd-banner p{color:#fff}.sd-banner__n{color:#14181F}
+/* the side panel and the log-in backdrop carry white text, so they stay dark in dark mode */
+:root[data-theme=dark] :is(.ui-scene,.ui-scene--app,.ui-scene--backdrop,.ui-scene--app.ui-scene--backdrop){background:#070C17!important}
+/* cafe pages in dark mode: one family of colours each, no brown or navy left over */
+:root[data-theme=dark] body.ui-side-cafe:not(.ui--bare){background:var(--surface)}
+:root[data-theme=dark] body.ui-side-cafe:not(.ui--bare) .sd-cats{background:var(--surface)}
+:root[data-theme=dark] body.cafe-app{--surface:#0C1613;--surface-2:#13211C;--surface-3:#1D302A;--border:#2A4037;--text-2:#A6B8B0;--deep:#0F2620;--glass:rgba(34,56,48,.5);--glass-strong:rgba(22,38,32,.68)}
+:root[data-theme=dark] .cafe-app .wo-hero{background:#10261F}
+:root[data-theme=dark] .cafe-app .ui-btn--danger{color:var(--bad)!important}
+@media (min-width:900px){body.ui-side-cafe:not(.ui--bare) .ui-top{background:none!important;background-image:none!important;box-shadow:none}.ui-top{background-image:none;box-shadow:none}}
+.ui-field,.ui-field>*{min-width:0;max-width:100%}
+/* log-in and sign-up sit on the dark backdrop in both themes */
+.ui-welcome__hero{background:none!important;color:#fff}
+.ui-welcome__card small,.ui-welcome__card .ui-fine,.sd-xp em{color:rgba(255,255,255,.78)!important}
+.ui-welcome__card .ui-fine a{color:#FFD98A!important}
+[data-type-hint],[data-type-hint] *{color:var(--accent-text)!important}
+.ui-cols__col small{color:var(--text-2)}.ui-cols__grid em{color:var(--text-2)}
+.ui-hscroll.cafe-cats{flex-direction:row}
+.sa-foot,.sa-foot *{color:rgba(255,255,255,.72)}
+[data-qr-load]{margin:12px 0}
+.sd-cats a.is-on{background:color-mix(in srgb,var(--c) 68%,#14181F)}
+.gk-entry small{opacity:1;color:rgba(244,238,223,.85)!important}
+.ui-wallet__id span{opacity:1;color:rgba(255,255,255,.9)}
+/* Chuchu's card follows the theme, like every other card */
+.chu{color:var(--text)}
+.chu .chu__card{background:var(--surface);border-color:var(--border)}
+.chu :is(.chu__head,.chu__comp){background:var(--surface-2);border-color:var(--border);color:var(--text)}
+.chu :is(.chu__log,.chu__empty,.chu__live){background:var(--surface)}
+.chu :is(.chu__state,.chu__m.n,.chu__empty p,.chu__livestate){color:var(--text-2)}
+.chu .chu__b{background:var(--surface-3);color:var(--text)}.chu .chu__b:hover{background:var(--border)}
+.chu .chu__m.u{background:var(--accent);color:var(--on-accent)}
+.chu .chu__m.c{background:var(--surface-2);border-color:var(--border);color:var(--text)}
+.chu .chu__go{background:var(--accent-tint);color:var(--accent-text)!important}
+.chu .chu__chip{background:var(--surface-2);border-color:var(--border);color:var(--text)}.chu .chu__chip:hover{border-color:var(--accent);color:var(--text)}
+.chu .chu__in{background:var(--surface);border-color:var(--border);color:var(--text)}.chu .chu__in::placeholder{color:var(--text-2)}
+.chu .chu__dots b{background:var(--text-2)}
+.chu .chu__greet{background:var(--surface-2);border-color:var(--border);color:var(--text)}
+.chu .chu__in.chu__in{background:var(--surface)!important;color:var(--text)!important;border:1px solid var(--border)!important;padding:8px 16px!important;line-height:22px}
+.chu .chu__in.chu__in:focus{border-color:var(--accent)!important;outline:0!important}
+.chu .chu__comp .chu__send{background:var(--accent);color:var(--on-accent)}
+.chu .chu__comp .chu__conv{background:var(--surface-3);color:var(--text)}
+.chu.is-dict .chu__comp{background:var(--surface-2)}
+:root:not([data-theme=dark]) .chu .chu__dbar{background:#FFF1F0;border-color:#F3CFCB;color:#8E1F17}
+:root:not([data-theme=dark]) .chu .chu__dstop{border-color:#DFA49E;color:#8E1F17}
+.gk-hero small{opacity:1;color:rgba(244,238,223,.86)!important}
+.mc-l4 .mc-n{color:var(--text)}
+/* a section heading inside a cafe page borrowed the page bar's class: keep it a plain heading */
+.cx-top:has(>div>.cx-eyebrow){position:static;min-height:0;padding:0!important;margin:16px 0;background:none!important;border:0!important;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;align-items:flex-end;justify-content:space-between;gap:16px;color:var(--text)}
+.cx-top:has(>div>.cx-eyebrow)::before,.cx-top:has(>div>.cx-eyebrow)::after{content:none}
+.cx-top>div>h2{color:var(--text)}
+.ui .cds-custom input[type=date]{width:auto;flex:1 1 140px;max-width:220px}
+.cds-chart .cds-n{fill:var(--accent)}.cds-legend i.cds-n{background:var(--accent)}.cds-g{fill:var(--border);background:var(--border)}
+.chu__orb{gap:3px}
+.cds-g{fill:color-mix(in srgb,var(--accent) 32%,var(--surface-2))!important;background:color-mix(in srgb,var(--accent) 32%,var(--surface-2))}
+/* tidy: small controls and tight spots found while looking at every screen */
+.ui-linkbtn{appearance:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border:0;border-radius:999px;background:var(--accent-tint);color:var(--accent-text);font:700 var(--t-caption)/1.2 var(--body);cursor:pointer}
+input[type=file]::file-selector-button{appearance:none;margin:0 12px 0 0;padding:8px 14px;border:1px solid var(--border);border-radius:999px;background:var(--surface-3);color:var(--text);font:700 var(--t-caption)/1.3 var(--body);cursor:pointer}
+.ui-fine:has(+.ui-card),.ui-fine:has(+.ui-list),.ui-fine:has(+form),.ui-fine:has(+.hr-list){margin-bottom:16px!important}
+.wo-tiles+.wo-note,.wo .wo-note{margin:16px 2px 0!important}
+.ui-main .ui-record{padding-left:64px}
+.cds>p{margin:0 0 12px}
+form+form>.ui-field:first-of-type,form:has(>.ui-btn)+form{margin-top:24px}
+.ui input::placeholder{text-overflow:ellipsis}.ui input:placeholder-shown{text-overflow:ellipsis}
+@media (max-width:767px){
+	.ui .ui-hello h2,.ui .ui-hello h2.ui-hello__line{font-size:clamp(20px,6.4vw,28px)}
+	.ui-roleform{max-width:none}
+	.ui .ui-roleform label{min-width:112px}
+	.mc-day{padding:6px 2px}
+	.mc-day b{letter-spacing:-.04em}
+	.mc-dots{gap:3px}
+	.mc-dots u,.mc .mc-dots u{min-width:0;height:auto;padding:1px 5px;font-size:11px;line-height:1.3}
+}
+.ui-sec>.ui-fine:not(:last-child),.ui-main>.ui-fine:not(:last-child){margin-bottom:16px!important}
+@media (max-width:767px){
+	.ui .ui-roleform label{min-width:0}
+	.ui .ui-roleform select{padding:8px 22px 8px 10px;background-position:right 4px center}
+	.ui-roleform .ui-btn{padding:0 10px;font-size:var(--t-caption)}
+}
+@media (min-width:900px){:root[data-theme=dark] body.ui-side-cafe:not(.ui--bare) .ui-tabbar{background:var(--surface-2)!important;border-color:var(--border)}}

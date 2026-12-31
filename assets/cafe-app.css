@@ -9,12 +9,12 @@ body.cafe-app{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E4EEE9;--deep:#163
 .cafe-app .ui-chip.is-on{background:var(--ink);border-color:var(--ink)}
 [data-theme=dark] .cafe-app .ui-chip.is-on{background:#E9B872;border-color:#E9B872;color:#16302A!important}
 /* Dark: the cafe's own link green instead of the car wash blue, and dark text wherever the colour behind it is light. */
-[data-theme=dark] .ui:where(.cafe-app) a{color:var(--accent)}
+[data-theme=dark] .ui:where(.cafe-app) a{color:var(--accent-text,var(--accent))}
 [data-theme=dark] .cafe-app .ui-avatar:not(.ui-avatar--soft):not(.ui-avatar--img),[data-theme=dark] .cafe-app .is-top .is-rank,[data-theme=dark] .cafe-app .ui-paybtn input:checked+span{color:#0A120F!important}
 [data-theme=dark] .cafe-app .ui-paybtn input:checked+span .ui-i{color:#16302A}
 [data-theme=dark] .cafe-app .ui-btn--danger{color:#2A0B06!important}
 [data-theme=dark] .cafe-app .cafe-fchip.is-on,[data-theme=dark] .cafe-app .cafe-fchip.is-on span,[data-theme=dark] .cafe-app .cafe-fchip.is-on b{color:#0B1220!important}
-.cafe-app .ui-item__icon,.cafe-app .ui-menu .ui-i:first-child{color:var(--accent)}
+.cafe-app .ui-item__icon,.cafe-app .ui-menu .ui-i:first-child{color:var(--accent-text,var(--accent))}
 
 /* Top bar */
 .cx-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:8px;min-height:calc(58px + var(--st));padding:var(--st) 16px 0;background:var(--deep);color:#F6F3EC}
@@ -33,13 +33,13 @@ body.cafe-app{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E4EEE9;--deep:#163
 .cx-rail{display:none}
 .cx-tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:space-around;height:calc(var(--tab) + var(--sb));padding:0 6px var(--sb);background:var(--card);border-top:1px solid var(--line)}
 .cx-tabs__item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#8B909A!important;font-size:var(--t-caption);font-weight:700;position:relative}
-.cx-tabs__item.is-active{color:var(--accent)!important}
+.cx-tabs__item.is-active{color:var(--accent-text,var(--accent))!important}
 .cx-tabs__item.is-active::before{content:"";position:absolute;top:6px;left:50%;width:46px;height:32px;transform:translateX(-50%);border-radius:13px;background:var(--accent-s);z-index:-1}
 .cx-tabs__item .ui-i{width:23px;height:23px}
 
 .cafe-link{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted)!important;font-weight:700;font-size:var(--t-caption)}
 .cafe-link .ui-i{width:17px;height:17px}
-.cafe-link.is-on{color:var(--accent)!important;border-color:var(--accent)}
+.cafe-link.is-on{color:var(--accent-text,var(--accent))!important;border-color:var(--accent)}
 .cafe-mine{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 
 /* Customer screen setup */
@@ -47,7 +47,7 @@ body.cafe-app{--accent:#2F5D50;--accent-d:#244A40;--accent-s:#E4EEE9;--deep:#163
 .cafe-url{display:inline-block;margin-top:8px;padding:8px 8px;border-radius:8px;background:var(--soft);font-weight:700;word-break:break-all}
 .cafe-code{text-align:center;font-size:var(--t-headline)!important;letter-spacing:.3em}
 .cafe-linked{display:flex;align-items:center;gap:8px;padding:16px 16px;border-radius:14px;background:var(--accent-s)}
-.cafe-linked .ui-i{color:var(--accent);flex:none}
+.cafe-linked .ui-i{color:var(--accent-text,var(--accent));flex:none}
 .cafe-linked>span{flex:1;display:grid}
 .cafe-link-sec .ui-btn--block{margin-top:8px}
 

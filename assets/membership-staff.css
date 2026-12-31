@@ -6,6 +6,7 @@
 [data-theme=dark] .mq-btn.is-on{background:#F6F3EC;color:#14181F!important}
 @media (max-width:899px){.mq-btn{padding:0 16px;min-height:40px;font-size:var(--t-caption)!important}.mq-btn .ui-i{width:19px;height:19px}.mq-btn~.cx-top__meta small{display:none}}
 @media (max-width:479px){.mq-btn~.cx-top__meta{display:none}}
+@media (max-width:479px){.cx-top .mq-btn{padding:0 12px;gap:6px}.cx-top .mq-btn span{font-size:0}.cx-top .mq-btn span::after{content:"QR";font-size:var(--t-caption)}}
 
 .mq-stack{position:fixed;z-index:95;top:calc(70px + var(--st));right:16px;display:grid;gap:8px;width:min(400px,calc(100vw - 32px))}
 .mq-pop{display:grid;grid-template-columns:44px 1fr auto auto;gap:16px;align-items:center;padding:16px 8px 16px 16px;border-radius:20px;background:#2F5D50;color:#F6F3EC;box-shadow:0 0 0 1px rgba(246,243,236,.18);animation:mq-in .5s cubic-bezier(.16,1,.3,1) both}
@@ -27,14 +28,14 @@
 .mq-sheet__p{position:relative;display:grid;gap:16px;justify-items:center;width:min(440px,100%);padding:32px 24px 24px;border-radius:28px;background:#F6F3EC;color:#14181F;text-align:center;animation:mq-in .4s cubic-bezier(.16,1,.3,1) both}
 .mq-sheet__p h2{padding:0 32px;font-size:var(--t-title)!important}
 .mq-sheet__p form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;width:100%;padding-top:16px;border-top:1px solid rgba(20,24,31,.12);text-align:left}
-.mq-sheet__p form input{background:#fff!important;color:#14181F!important;text-transform:uppercase;font:700 var(--t-headline)/1.3 var(--head)!important;letter-spacing:.08em}
-.mq-sheet__p .ui-field span{color:#14181F}
+.mq-sheet__p form input{background:var(--surface-2,#fff)!important;color:var(--text,#14181F)!important;text-transform:uppercase;font:700 var(--t-headline)/1.3 var(--head)!important;letter-spacing:.08em}
+.mq-sheet__p .ui-field span{color:var(--text,#14181F)}
 .mq-sheet__p .ui-btn:not(.ui-btn--ghost){background:#14181F;color:#fff!important}
-.mq-sheet__p .ui-btn--ghost{color:#14181F!important;border-color:rgba(20,24,31,.25)}
-.mq-sheet__p .mq-sheet__s{font-weight:700;color:#2F5D50}
+.mq-sheet__p .ui-btn--ghost{color:var(--text,#14181F)!important;border-color:rgba(20,24,31,.25)}
+.mq-sheet__p .mq-sheet__s{font-weight:700;color:var(--accent-text,#2F5D50)}
 .mq-sheet__s:empty{display:none}
 .mq-sheet__a b{overflow-wrap:anywhere}
-.mq-sheet__p p{font-size:var(--t-body);color:#5A6170;max-width:32ch}
+.mq-sheet__p p{font-size:var(--t-body);color:var(--text-2,#5A6170);max-width:32ch}
 .mq-sheet .mq-pop__x{position:absolute;top:12px;right:12px}
 
 .mq-on{position:fixed;z-index:94;left:50%;bottom:calc(24px + var(--sb));transform:translateX(-50%);display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100vw - 32px);padding:16px 16px 16px 24px;border-radius:20px;background:#14181F;color:#F6F3EC;box-shadow:0 0 0 1px rgba(246,243,236,.18);animation:mq-in .4s cubic-bezier(.16,1,.3,1)}
@@ -78,7 +79,7 @@
 .mq-terms b{font:700 var(--t-headline)/1.3 var(--head)}
 .mq-terms label:has(input:checked){border-color:var(--accent);background:var(--accent-s)}
 .mq-terms label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.mq-left{color:var(--accent);font-size:var(--t-body)}
+.mq-left{color:var(--accent-text,var(--accent));font-size:var(--t-body)}
 .mq-left.is-low{color:#A8461F}
 [data-theme=dark] .mq-left.is-low{color:#FFB08F}
 .mq-veh{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 16px}
@@ -95,7 +96,7 @@
 .mq-free__i{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#2F5D50;color:#E9B872}
 .mq-free__t{display:grid}
 .mq-free__t b{font:700 var(--t-body)/1.5 var(--head)}
-.mq-free__t small{font-size:var(--t-caption);line-height:1.35;color:#44514C}
+.mq-free__t small{font-size:var(--t-caption);line-height:1.35;color:var(--text-2,#44514C)}
 .mq-free__sw{position:relative;width:48px;height:28px;border-radius:999px;background:#B9C8C1;transition:background .25s}
 .mq-free__sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.16,1,.3,1)}
 .mq-free input:checked~.mq-free__sw{background:#2F5D50}

@@ -78,3 +78,11 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - Undo fully: put back the files in `/home/s1904/1904-backups/unslop-20261231/old/` and delete `modules/unslop.php` and `assets/unslop.css`.
 - Live base was main plus PR #19 for `app.css` and `app-sides.css` (the only drift); both were replaced by the unslop versions, which carry the same shadow change.
 - Not verified on logged-in screens from the build container (no login); verified 200 and no errors on app. and admin. login pages.
+
+## 2026-12-31: light and dark pass over both apps (waiting for "deploy")
+
+- `assets/unslop.css`: `--accent-text` token (accent used as text, lifted in dark), stronger soft glass, phone nav pill as wide as its label, tidy-ups. `assets/unslop.js` (new) bends the light under the phone bars on Chromium only; other browsers keep the frosted look.
+- New `includes/modules/theme-pages.php` + `assets/theme-pages.css`: dark theme for the pages that print their own HTML.
+- `includes/modules/install.php`: the install tags were put before EVERY `<title>`, including the tooltips inside SVG charts, which blanked the Chowdeck charts. Only the page's own title now.
+- `assets/app.js`: counting numbers keep their own format (Items sold showed a naira sign).
+- Undo: put the backed-up files back and delete `modules/theme-pages.php`, `assets/theme-pages.css`, `assets/unslop.js`.
