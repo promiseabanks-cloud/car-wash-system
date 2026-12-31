@@ -36,6 +36,9 @@
 body.ui-side-cafe{--bg:var(--surface);--card:var(--surface-2);--line:var(--border);--soft:var(--surface-3);--sun:var(--surface-3)}
 :root[data-theme=dark] body.ui-side-cafe{--bg:var(--surface);--card:var(--surface-2);--line:var(--border);--soft:var(--surface-3)}
 :root[data-theme=dark] body.ui-side-cafe{--accent:#2F7A63}
+/* the cafe staff side uses a pale green accent in dark mode, so what sits on it is dark */
+:root[data-theme=dark] body.cafe-app{--on-accent:#0C1613}
+:root[data-theme=dark] .mb-card{background:#24604E}
 
 body.ui{background:var(--surface);color:var(--text)}
 
@@ -48,11 +51,15 @@ body.ui{background:var(--surface);color:var(--text)}
 .ui-wallet,.ui-wallet.sd-wallet,.ui-side-cafe .ui-wallet.sd-wallet{background:var(--accent)!important;background-image:none;box-shadow:none}
 .ui-wallet::before,.ui-wallet::after{display:none}
 .ui-idcard{background:var(--surface-2);background-image:none;color:var(--text);border:1px solid var(--border)}
-.ui-idcard *{color:inherit}
+.ui-idcard span,.ui-idcard small{color:var(--text-2)}.ui-idcard b{color:var(--text)}
 .ui-car__art,.ui-car__art:nth-of-type(n){background:var(--surface-3);background-image:none}
 .mb-card{background:var(--accent);background-image:none;color:var(--on-accent)}
 .co-hero,.co-yay{background:var(--accent);background-image:none}
 .sd-door--wash,.sd-door--cafe,.sd-hey,.ui-welcome__hero,.ui-install__card{background:var(--text)!important;background-image:none!important;color:var(--surface)}
+/* --text is near white in dark mode, and these cards carry white text: use a raised dark surface there */
+:root[data-theme=dark] .sd-door--wash,:root[data-theme=dark] .sd-door--cafe,:root[data-theme=dark] .sd-hey,:root[data-theme=dark] .ui-welcome__hero,:root[data-theme=dark] .ui-install__card{background:var(--surface-3)!important;color:var(--text)}
+.sd-hey .sd-cta--main{background:var(--accent);color:var(--on-accent)!important}
+:root[data-theme=dark] .ui-side-cafe .sd-sticker:not(.is-soon):not(.is-out){color:var(--text)}
 .sd-door::before,.sd-door::after,.sd-hey::before,.sd-hey::after,.ui-welcome__hero::before,.ui-welcome__hero::after,.sd-pick__head::before,.cf-hero__dots,.cf-blob{display:none!important}
 .ui-scene,.ui-scene--app,.ui-scene--backdrop,.ui-scene--app.ui-scene--backdrop{background:var(--text)!important;background-image:none!important}
 .ui-scene__glow,.ui-scene__grid,.ui-scene__drops,.ui-scene__bubbles{display:none!important}
@@ -96,7 +103,11 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 .ui-item__body b,.ui-item__end b,.ui-menu>a,.ui-menu>button,.ui-btn,.ui-seg>*,.ui-field input,.ui-field select,.ui-field textarea{font-size:var(--t-body);line-height:1.5}
 .ui small,.ui-fine,.ui-date,.ui-stat span,.ui-hello__date,.ui-item__body small,.ui-item__end small,.ui-field>span,.ui-tabbar__item,.ui-subhead,.ui-tag,.ui-count,.ui-chip,.ui-swatch span,.ui-wallet__top,.ui-wallet__id,.ui-wallet__actions a{font-size:var(--t-caption);line-height:1.4}
 /* hierarchy by size and colour before weight: secondary text is regular weight and secondary colour */
-.ui small,.ui-item__body small,.ui-item__end small,.ui-stat span,.ui-hello__date,.ui-date{font-weight:400;color:var(--text-2)}
+.ui small,.ui-item__body small,.ui-item__end small,.ui-stat span,.ui-hello__date,.ui-date{font-weight:400}
+/* colour only as a default: a component on a dark or accent surface keeps its own small-text colour */
+:where(.ui) small,.ui-item__body small,.ui-item__end small,.ui-stat span,.ui-hello__date,.ui-date{color:var(--text-2)}
+.ui-replynote small,.cx-brand small,.cx-me small,.ui-hscroll .is-on small,.choice.go small{color:inherit}
+.ui-replynote small{opacity:.86}
 .ui-subhead{font-weight:700;letter-spacing:.04em}
 
 /* ============ 4. SPACING: 8-point, one screen margin, proximity ============ */
@@ -175,6 +186,9 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 	.ui-tabbar__item.is-active{flex:2.2 1 0}
 	.ui-tabbar__item:not(.is-active)>span:not(.ui-i){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 	.ui-top{background:var(--glass-strong)}
+	/* back + title + theme + site link: on a phone the link shrinks to its globe instead of widening the page */
+	.ui-top__back~.ui-themebtn+.ui-top__site{padding:0;justify-content:center;width:var(--tap)}
+	.ui-top__back~.ui-themebtn+.ui-top__site span{display:none}
 	.ui-dock{left:var(--s2);right:var(--s2);bottom:calc(64px + var(--s1) + var(--sb) + var(--s2))}
 }
 @media (min-width:900px){
@@ -202,7 +216,7 @@ a:not(.ui-btn):not(.ui-fab){text-decoration:none}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:var(--accent)!important;background:var(--accent-tint);border-radius:var(--r-sm)}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active::before{display:none}
 	html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__brand,html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__brand span{color:var(--text)!important}
-	:root[data-theme=dark] html body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:#8FAEFF!important}
+	html[data-theme=dark] body.ui .ui-app>nav.ui-tabbar .ui-tabbar__item.is-active{color:#8FAEFF!important}
 	.ui-top{background:var(--surface)!important;-webkit-backdrop-filter:none;backdrop-filter:none;border:0}
 	.ui-tabbar__item:not(.is-active)>span:not(.ui-i){position:static;width:auto;height:auto;clip:auto}
 }
