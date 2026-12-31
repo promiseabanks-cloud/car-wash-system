@@ -1339,3 +1339,17 @@ form.is-sending{animation:ui-sending 1.6s ease-in-out infinite}
 
 /* 0.20.1: six vehicle tiles (adds Maruwa) in two rows of three */
 .ui-types{grid-template-columns:repeat(3,1fr)}
+
+/* 0.21.1: breathing room. Cards that stack never touch, and a button, field or note
+   inside a plain card never sits hard against the line above it (flat, no shadows). */
+.ui-main>.ui-card+.ui-card,.ui-main>.ui-card+.ui-sec,.ui-main>.ui-sec+.ui-card,.ui-main>.ui-card+form.ui-card,.ui-main>.ui-card+.ui-list,.ui-main>.ui-list+.ui-card,.ui-sec>.ui-card+.ui-card,.ui-sec>.ui-card+.ui-sec{margin-top:14px}
+.ui-main>.ui-card+.ui-btn--block,.ui-main>.ui-btn--block+.ui-btn--block,.ui-main>.ui-card+.ui-btn,.ui-sec>.ui-card+.ui-btn--block{margin-top:16px}
+.ui-main>.ui-sec+.ui-btn--block,.ui-main>.ui-list+.ui-btn--block,.ui-main>.ui-form+.ui-btn--block,.ui-main>.ui-fine+.ui-btn--block{margin-top:16px}
+:where(.ui-card:not(.ui-form))>*+:where(p,.ui-field,.ui-fine,.ui-note,.ui-form,.ui-btn,button,.ui-list,.ui-seg){margin-top:12px}
+:where(.ui-card:not(.ui-form))>:where(.ui-btn--block,.ui-btn+.ui-btn){margin-top:14px}
+:where(.ui-card:not(.ui-form))>:where(p:first-child){margin-top:0}
+:where(.ui-card:not(.ui-form))>:where(p+p){margin-top:8px}
+.ui-field>input,.ui-field>select,.ui-field>textarea{margin-top:2px}
+.ui-sec>.ui-form+.ui-btn--block,.ui-sec>.ui-fine+.ui-btn--block,.ui-sec>.ui-list+.ui-btn--block,.ui-form>.ui-btn--block,.ui-form>.ui-btn{margin-top:4px}
+.ui-sec__head+.ui-card,.ui-sec__head+.ui-list,.ui-sec__head+.ui-form{margin-top:10px}
+.ui-main>h2+p,.ui-main>h3+p,.ui-main>h2+.ui-card,.ui-main>.ui-fine+.ui-card,.ui-main>p+.ui-card,.ui-main>p+.ui-sec,.ui-main>p+form{margin-top:14px}
