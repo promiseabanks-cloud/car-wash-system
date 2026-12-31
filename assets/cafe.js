@@ -205,7 +205,7 @@
       return obj;
     }
     bind('[data-preview]',()=>{var d=designValues();q('.sample').hidden=false;q('.sample').textContent=[d.brand||'1904 Cafe',d.welcome||'Welcome',d.promo,d.feature,d.thanks||'Thank you!'].filter(Boolean).join(' · ');});
-    bind('[data-publish]',async()=>{await hub('design',designValues());msg('Outlet design saved.');q('[data-publish]').textContent='Saved ✓';setTimeout(()=>q('[data-publish]').textContent='Save outlet design',2500);});
+    bind('[data-publish]',async()=>{await hub('design',designValues());msg('Outlet design saved.');q('[data-publish]').textContent='Saved';setTimeout(()=>q('[data-publish]').textContent='Save outlet design',2500);});
     refresh(true);setInterval(()=>{if(!document.hidden&&screenCode())refresh(false);},10000);
     window.addEventListener('storage',e=>{if(e.key===SKEY)refresh(true);});
     })();

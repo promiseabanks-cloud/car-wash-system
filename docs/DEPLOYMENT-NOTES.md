@@ -71,3 +71,10 @@ Switching a counter line from Eat in to Takeout froze the page. Cause: `takeout-
 - Signed code: `D` + counter + five-minute slot + signature, accepted by `c1904_mb_key_ok()` for about ten minutes. The pass changes daily and works for two more days. A phone with its own data can therefore check in while the counter is offline. A phone on the cafe Wi-Fi has no internet, so the cashier types the ID.
 - App: `desktop/members.cjs` (code, QR, in or out), `ui/members.js` (button, bar, Members view). The list is refreshed only after someone opens a page or scans, never on a timer, so an unused counter still signs out by itself. Kept encrypted on the PC and wiped at sign-out.
 - Order of going live: website files first, then `latest.json`. Undo: put back `membership.php`, `offline-queue.php`, `membership-staff.js` and delete `membership-offline.php`. Backup `1904-backups/offline-members-20261230/` (`old/`, `latest.json`).
+
+## 2026-12-31 Unslop look (LIVE 2026-12-31 ~08:50 Lagos, PR #22)
+- New `includes/modules/unslop.php` + `assets/unslop.css` (loaded last, head and again in the footer). 8-point spacing and four text styles applied across 27 stylesheets; tokens at the top of `assets/app.css`. Emoji and glyph icons swapped for the outline set (welcome email, close buttons, Gokada checks). No new tables or options except the off switch `c1904_unslop_off`.
+- Off: `define( 'C1904_UNSLOP_OFF', true )` or set option `c1904_unslop_off` to 1. That removes colour, glass and type from unslop.css; the snapped spacing stays.
+- Undo fully: put back the files in `/home/s1904/1904-backups/unslop-20261231/old/` and delete `modules/unslop.php` and `assets/unslop.css`.
+- Live base was main plus PR #19 for `app.css` and `app-sides.css` (the only drift); both were replaced by the unslop versions, which carry the same shadow change.
+- Not verified on logged-in screens from the build container (no login); verified 200 and no errors on app. and admin. login pages.

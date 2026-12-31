@@ -4,7 +4,7 @@
 html,body{height:100%;margin:0}
 body.cd{background:var(--gd);color:var(--cream);font:400 clamp(16px,2.2vmin,26px)/1.45 "DM Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;cursor:none;user-select:none}
 body.cd.show-cursor{cursor:default}
-h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:0}
 .cd-stage{position:fixed;inset:0}
 .cd-pane{position:absolute;inset:0;display:grid;opacity:1;transition:opacity .5s ease}
 .cd-pane[hidden]{display:none}

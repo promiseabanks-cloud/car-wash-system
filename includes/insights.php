@@ -65,7 +65,7 @@ function c1904_send_wash_logged_email( $w, array $rows ) {
 		$clerk->user_email,
 		sprintf( 'You logged: %s %s · %s', $w->make, $w->plate, c1904_naira( $w->amount ) ),
 		array(
-			'title'     => 'Wash logged. ✓',
+			'title'     => 'Wash logged',
 			'eyebrow'   => '1904 Staff',
 			'tone'      => 'mint',
 			'preheader' => sprintf( '%s · %s · %s', $w->plate, $w->wash_name, c1904_naira( $w->amount ) ),

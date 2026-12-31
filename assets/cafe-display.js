@@ -98,7 +98,7 @@
         <path d="M4 448 Q195 414 421 426 M6 461 Q130 435 334 438"/>
       </svg>
       <div class="sc-plate"><img class="sc-img" alt=""><span class="sc-price"><svg viewBox="0 0 200 200"><polygon points="${points}" fill="${badge}"/><circle cx="100" cy="100" r="85" stroke="${price}" fill="none"/><text x="100" y="113" text-anchor="middle" textLength="145" lengthAdjust="spacingAndGlyphs" fill="${price}" style="font:900 38px 'Segoe UI',sans-serif">${naira(it.price)}</text></svg></span></div>
-      <span class="sc-spark" style="left:40%;top:17%">✦</span><span class="sc-spark" style="left:94%;top:9%;animation-delay:-1s">✦</span><span class="sc-spark" style="left:46%;top:61%;animation-delay:-2s">✦</span><div class="sc-meter"><i></i></div></div>`;
+      <div class="sc-meter"><i></i></div></div>`;
   }
   function nextSlide(){
     var list=slides(),s=list[slideIdx++%list.length],el=$('[data-slide]');

@@ -158,7 +158,7 @@ function c1904_gk_sec_overview( $on ) {
 		<h3>Setup</h3>
 		<ol class="gk-check">
 			<?php foreach ( $list as $x ) : ?>
-				<li class="<?php echo $x[0] ? 'is-ok' : ''; ?>"><i aria-hidden="true"><?php echo $x[0] ? '✓' : ''; ?></i><span><b><?php echo esc_html( $x[1] ); ?></b><?php if ( ! $x[0] ) : ?><small><?php echo esc_html( $x[2] ); ?><?php echo $x[3] ? ' <a href="' . esc_url( c1904_gk_dash_link( $x[3] ) ) . '">Open</a>' : ' <a href="' . esc_url( c1904_staff_link( 'cafe_orders' ) ) . '">Open</a>'; // phpcs:ignore ?></small><?php endif; ?></span></li>
+				<li class="<?php echo $x[0] ? 'is-ok' : ''; ?>"><i aria-hidden="true"><?php echo $x[0] ? c1904_icon( 'check' ) : ''; // phpcs:ignore ?></i><span><b><?php echo esc_html( $x[1] ); ?></b><?php if ( ! $x[0] ) : ?><small><?php echo esc_html( $x[2] ); ?><?php echo $x[3] ? ' <a href="' . esc_url( c1904_gk_dash_link( $x[3] ) ) . '">Open</a>' : ' <a href="' . esc_url( c1904_staff_link( 'cafe_orders' ) ) . '">Open</a>'; // phpcs:ignore ?></small><?php endif; ?></span></li>
 			<?php endforeach; ?>
 		</ol>
 	</section>
@@ -303,7 +303,7 @@ function c1904_gk_sec_order( $ref ) {
 	}
 	$j = c1904_gk_request( 'GET', '/orders/' . rawurlencode( $ref ) );
 	$o = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . c1904_table( 'cafe_orders' ) . ' WHERE gk_ref=%s', $ref ) ); // phpcs:ignore
-	echo '<p><a class="gk-back" href="' . esc_url( c1904_gk_dash_link( 'rides' ) ) . '">← All rides</a></p>'; // phpcs:ignore
+	echo '<p><a class="gk-back" href="' . esc_url( c1904_gk_dash_link( 'rides' ) ) . '">' . c1904_icon( 'back' ) . 'All rides</a></p>'; // phpcs:ignore
 	if ( is_wp_error( $j ) ) {
 		echo '<p class="gk-warn">' . esc_html( $j->get_error_message() ) . '</p>'; // phpcs:ignore
 		return;
