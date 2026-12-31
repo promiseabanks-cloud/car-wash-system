@@ -3,7 +3,8 @@
  * 1904 Wrapped: the year in review for staff, as a full-screen story (car wash, cafe, kitchen, clock app).
  * Address: 1904solutions.com/wrapped/<key>. The key is site option c1904_wrapped_key; without it the page does not
  * exist (normal 404). Washers and clock workers have no logins, so the link itself is the ticket. Delete the option to
- * close the page. Prefix wr_. Reads only; owns that one option and the transient c1904_wrapped (10 minutes).
+ * close the page. Prefix wr_. Reads only; owns that one option and the transient c1904_wrapped2 (10 minutes).
+ * Pictures and sound: assets/wrapped/. A dish shows its own menu photo or its name, never another dish. Notes: docs/wrapped/.
  *
  * What counts: washes and cafe orders with status OK. Washes logged by super admins are the tests from before opening and are
  * left out. Punctuality leaves Sundays out (work starts later) and needs WR_MIN_DAYS days, so one good morning cannot win.
@@ -60,6 +61,7 @@ function wr_wash_data( $from, $to ) {
 	$model = array();
 	$make  = array();
 	$color = array();
+	$tone  = array();
 	$hour  = array_fill( 0, 24, 0 );
 	$day   = array();
 	$cash  = array();
@@ -77,6 +79,9 @@ function wr_wash_data( $from, $to ) {
 		if ( $r->model && 'none' !== strtolower( $r->make ) && 'rug' !== strtolower( $r->make ) ) {
 			$model[ $m ]      = ( $model[ $m ] ?? 0 ) + 1;
 			$make[ $r->make ] = ( $make[ $r->make ] ?? 0 ) + 1;
+			if ( $r->color ) {
+				$tone[ $m ][ $r->color ] = ( $tone[ $m ][ $r->color ] ?? 0 ) + 1;
+			}
 		} else {
 			$m = '';
 		}
@@ -112,13 +117,18 @@ function wr_wash_data( $from, $to ) {
 	foreach ( $who as $id => $w ) {
 		$washers[] = array( 'id' => $id, 'name' => $w['name'], 'n' => $w['n'], 'days' => count( $w['day'] ), 'best' => wr_best( $w['day'] ), 'car' => wr_best( $w['car'] ?? array() ) );
 	}
-	$bc = wr_best( $day );
-	$bm = wr_best( $cash );
+	$bc    = wr_best( $day );
+	$bm    = wr_best( $cash );
+	$paint = array(); // The colour seen most on each top model, so its picture can match the records.
+	foreach ( wr_top( $model ) as $t ) {
+		$paint[ $t[0] ] = wr_best( $tone[ $t[0] ] ?? array() );
+	}
 	ksort( $day );
 	return array(
 		'total'   => $total,
 		'models'  => wr_top( $model ),
 		'make'    => wr_best( $make ),
+		'paint'   => $paint,
 		'colors'  => wr_top( $color, 12 ),
 		'regular' => array( 'color' => $usual[0], 'car' => $usual[1], 'n' => count( $reg ) ),
 		'hours'   => $hour,
@@ -146,9 +156,12 @@ function wr_opts( $blog, $prefix ) {
 
 function wr_cafe_data( $from, $to, $blog ) {
 	global $wpdb;
-	$cat = array();
+	$cat  = array();
+	$pics = array();
+	$ids  = array();
 	foreach ( c1904_cafe_items( false ) as $it ) {
-		$cat[ (int) $it->id ] = (int) $it->category_id;
+		$cat[ (int) $it->id ]  = (int) $it->category_id;
+		$pics[ (int) $it->id ] = (string) ( $it->photo_url ?? '' );
 	}
 	$bar    = function_exists( 'kb19_items' ) ? kb19_items( true ) : array();
 	$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT id,items,amount,cashier_id,created_at FROM ' . c1904_table( 'cafe_orders' ) . " WHERE status = 'OK' AND source <> 'MEMBER' AND created_at >= %s AND created_at < %s ORDER BY id", $from, $to ) ); // phpcs:ignore
@@ -175,6 +188,7 @@ function wr_cafe_data( $from, $to, $blog ) {
 			}
 			$name   = (string) $l['name'];
 			$count += $q;
+			$ids[ $name ] = $id;
 			if ( false !== stripos( $name, 'bottled water' ) ) {
 				$n['water'] += $q;
 				continue;
@@ -222,7 +236,16 @@ function wr_cafe_data( $from, $to, $blog ) {
 	}
 	$bm = wr_best( $cash );
 	unset( $till[0] );
+	$photo = array();
+	foreach ( $ids as $name => $id ) {
+		$src = $pics[ $id ] ?? '';
+		if ( $src ) { // The shipped copy only counts while the menu still uses that very photo.
+			$file           = pathinfo( (string) wp_parse_url( $src, PHP_URL_PATH ), PATHINFO_FILENAME ) . '.webp';
+			$photo[ $name ] = file_exists( __DIR__ . '/../../assets/wrapped/menu/' . $file ) ? $file : $src;
+		}
+	}
 	return $n + array(
+		'photos'  => $photo,
 		'orders'  => count( $rows ),
 		'opened'  => $day ? min( array_keys( $day ) ) : '',
 		'top'     => wr_top( $sum['all'] ),
@@ -411,8 +434,15 @@ function wr_data() {
 	$logger = $wash['log'] ? array( $name( (int) key( $wash['log'] ) ), (int) reset( $wash['log'] ) ) : array( '', 0 );
 	$till   = $cafe['till'] ? array( $name( (int) key( $cafe['till'] ) ), (int) reset( $cafe['till'] ) ) : array( '', 0 );
 	unset( $wash['log'], $cafe['till'] );
+	$used = array( 'Bottled Water' );
+	foreach ( array( 'top', 'drinks', 'dishes', 'pastry' ) as $k ) {
+		$used = array_merge( $used, array_column( $cafe[ $k ], 0 ) );
+	}
+	$photos = array_intersect_key( $cafe['photos'], array_flip( array_merge( $used, array( $cafe['side'][0], $cafe['coffee'][0] ) ) ) );
+	unset( $cafe['photos'] );
 	return array(
 		'year'    => WR_YEAR,
+		'photos'  => $photos,
 		'wash'    => $wash + array( 'logger' => $logger ),
 		'cafe'    => $cafe + array( 'cashier' => $till, 'barista' => $barista, 'cooks' => array_values( array_unique( $cook ) ) ),
 		'clock'   => array( 'ontime' => array_slice( $ontime, 0, 5 ), 'never' => count( array_filter( $ontime, fn( $o ) => $o['on'] === $o['days'] ) ), 'early' => $early ? $early[0] : null ),
@@ -426,17 +456,23 @@ function wr_time( $m ) {
 }
 
 function wr_cached() {
-	$d = get_site_transient( 'c1904_wrapped' );
+	$d = get_site_transient( 'c1904_wrapped2' );
 	if ( ! is_array( $d ) ) {
 		$d = wr_data();
-		set_site_transient( 'c1904_wrapped', $d, 10 * MINUTE_IN_SECONDS );
+		set_site_transient( 'c1904_wrapped2', $d, 10 * MINUTE_IN_SECONDS );
 	}
 	return $d;
 }
 
 /** The whole page. $asset( file ) gives an address for a file in assets/. */
 function wr_html( $data, $asset, $url ) {
-	$v = (string) filemtime( __DIR__ . '/../../assets/wrapped.js' ) . filemtime( __DIR__ . '/../../assets/wrapped.css' );
+	$v = 0;
+	foreach ( array( 'wrapped.js', 'wrapped.css', 'wrapped-audio.js' ) as $f ) {
+		$v = max( $v, (int) filemtime( __DIR__ . '/../../assets/' . $f ) );
+	}
+	foreach ( $data['photos'] as $name => $src ) {
+		$data['photos'][ $name ] = false === strpos( $src, '/' ) ? $asset( 'wrapped/menu/' . $src ) : $src;
+	}
 	ob_start(); ?>
 <!doctype html>
 <html lang="en">
@@ -446,7 +482,7 @@ function wr_html( $data, $asset, $url ) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#1f4fd8">
+<meta name="theme-color" content="#0b1430">
 <meta property="og:title" content="1904 Wrapped <?php echo (int) $data['year']; ?>">
 <meta property="og:description" content="Our year in suds, sips and small chops. Tap to see who won what.">
 <meta property="og:image" content="<?php echo esc_url( $asset( 'wrapped-og.png' ) ); ?>">
@@ -456,9 +492,11 @@ function wr_html( $data, $asset, $url ) {
 <link rel="stylesheet" href="<?php echo esc_url( $asset( 'wrapped.css' ) . '?v=' . $v ); ?>">
 </head>
 <body>
-<div id="wr"></div>
+<div id="wr" data-base="<?php echo esc_url( $asset( 'wrapped/' ) ); ?>"></div>
 <noscript><p style="padding:40px">1904 Wrapped needs JavaScript. Please open it in Chrome or Safari.</p></noscript>
 <script id="wr-data" type="application/json"><?php echo wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE ); ?></script>
+<script src="<?php echo esc_url( $asset( 'wrapped/gsap.min.js' ) ); ?>"></script>
+<script src="<?php echo esc_url( $asset( 'wrapped-audio.js' ) . '?v=' . $v ); ?>"></script>
 <script src="<?php echo esc_url( $asset( 'wrapped.js' ) . '?v=' . $v ); ?>"></script>
 </body>
 </html>
