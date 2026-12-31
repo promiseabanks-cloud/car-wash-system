@@ -383,5 +383,5 @@ function c1904_verify_banner() {
 	if ( ! $uid || c1904_email_verified( $uid ) || ! get_user_meta( $uid, 'c1904_customer', true ) ) {
 		return;
 	}
-	echo '<form method="post" class="ui-replynote">' . c1904_nonce( 'resend_confirm' ) . c1904_icon( 'mail' ) . '<span><b>Please confirm your email</b><small>We sent a link to ' . esc_html( wp_get_current_user()->user_email ) . '. Not there? Check spam, or</small></span><button class="ui-btn ui-btn--sm" type="submit">Resend</button></form>'; // phpcs:ignore
+	echo '<form method="post" class="ui-replynote">' . c1904_nonce( 'resend_confirm' ) . c1904_icon( 'mail' ) . '<span><b>Please confirm your email</b><small>We sent a link to ' . esc_html( wp_get_current_user()->user_email ) . '. Not there? Check spam, or tap Resend.</small></span><button class="ui-btn ui-btn--sm" type="submit">Resend</button></form>'; // phpcs:ignore
 }

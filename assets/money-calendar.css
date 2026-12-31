@@ -11,7 +11,7 @@
 .mc-nav{display:flex;align-items:center;gap:8px;margin:0 0 16px}
 .mc-nav__t{flex:1;text-align:center;display:grid;gap:2px}
 .mc-nav__t b{font:700 var(--t-headline)/1.3 var(--head)}
-.mc-nav__t a{font-size:var(--t-caption);font-weight:700;color:var(--accent)!important}
+.mc-nav__t a{font-size:var(--t-caption);font-weight:700;color:var(--accent-text,var(--accent))!important}
 .mc-nav__b{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--ink)!important;transition:background .3s}
 .mc-nav__b svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mc-nav__b.is-off{opacity:.35}

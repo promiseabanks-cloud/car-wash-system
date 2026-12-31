@@ -9,6 +9,7 @@
 /* ---- The day line: cars above, orders below, a sun on the time ---- */
 .ov-line{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;height:var(--h,64px)}
 .ov-line::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(255,255,255,.2)}
+.ov-side .ov-line::before{background:var(--border,var(--line))}
 .ov-line--a::before{top:100%}
 .ov-line--b::before{top:0}
 .ov-hr{position:relative;display:grid;grid-template-rows:1fr 1fr;row-gap:8px;min-width:0;outline:0}
@@ -30,10 +31,10 @@
 	.ui--staff .ui-app>.ui-tabbar{grid-column:1;overflow-y:auto;scrollbar-width:none}
 	.ui--staff .ui-app>.ui-top,.ui--staff .ui-app>.ui-main{grid-column:2}
 	.ui--staff .ui-tabbar__item,.ui--staff .ui-tabbar__brand{flex:none}
-	.ov-side{display:block;flex:none;margin-top:auto;padding:16px 8px 0;border-top:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.66);font-size:var(--t-caption)}
+	.ov-side{display:block;flex:none;margin-top:auto;padding:16px 8px 0;border-top:1px solid var(--border,var(--line));color:var(--text-2,var(--muted));font-size:var(--t-caption)}
 	.ov-side p{margin:0}
 	.ov-side__top{display:flex;align-items:baseline;justify-content:space-between}
-	.ov-side__top b{font:700 var(--t-headline)/1.3 var(--head);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:#fff}
+	.ov-side__top b{font:700 var(--t-headline)/1.3 var(--head);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--text,var(--ink))}
 	.ov-side .ov-line{margin:16px 0 16px}
 	.ov-side__key{display:flex;justify-content:space-between;gap:8px}
 	.ov-side__key span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
@@ -154,7 +155,7 @@
 	.ov-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);column-gap:16px}
 	.ov-cols{height:220px}
 }
-@media (min-width:1280px){
+@media (min-width:1680px){
 	.ov-side-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:24px}
 	.ov-side-card__head{grid-column:1/-1}
 	.ov-side-card__more{grid-template-columns:auto auto;justify-content:space-between;align-content:center;margin:0;padding:0 0 0 24px;border-top:0;border-left:1px solid var(--line)}

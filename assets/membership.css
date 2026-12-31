@@ -43,7 +43,7 @@
 :root[data-theme=dark] .ui-side-cafe .mb-two .ui-btn:not(.ui-btn--ghost),:root[data-theme=dark] .ui-side-cafe .mb-in .ui-btn:not(.ui-btn--ghost){background:#F6F3EC;color:#14181F!important}
 .mb-perks{list-style:none;margin:0;padding:0;display:grid;gap:16px}
 .mb-perks li{display:grid;grid-template-columns:42px 1fr;gap:16px;align-items:start}
-.mb-perks li>span{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--accent-s);color:var(--accent)}
+.mb-perks li>span{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--accent-s);color:var(--accent-text,var(--accent))}
 .mb-perks .ui-i{width:21px;height:21px}
 .mb-perks b{display:block;font-size:var(--t-body);line-height:1.3}
 .mb-perks small{display:block;color:var(--muted);font-size:var(--t-caption);line-height:1.4}
@@ -79,11 +79,11 @@
 .mb-scan.is-in .mb-scan__i{background:var(--accent);color:#fff}
 :root[data-theme=dark] .mb-scan:not(.is-in){background:#2B2319;box-shadow:inset 0 0 0 1px var(--line)}
 .mb-box header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.mb-box header b{font-size:var(--t-body);color:var(--accent);white-space:nowrap}
+.mb-box header b{font-size:var(--t-body);color:var(--accent-text,var(--accent));white-space:nowrap}
 .mb-box p{color:var(--muted);font-size:var(--t-body)}
 .mb-box p b{color:var(--ink);white-space:nowrap}
 .mb-pips{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
-.mb-pips span{display:grid;place-items:center;height:52px;border-radius:15px;background:var(--accent-s);color:var(--accent)}
+.mb-pips span{display:grid;place-items:center;height:52px;border-radius:15px;background:var(--accent-s);color:var(--accent-text,var(--accent))}
 .mb-pips .is-used{background:var(--soft);color:var(--muted);opacity:.55}
 .mb-nums{display:flex;gap:0}
 .mb-nums span{flex:1;display:grid;gap:2px;padding:0 16px;border-left:1px solid var(--line)}
@@ -107,7 +107,7 @@
 .mb-in>p{color:var(--muted);max-width:32ch}
 .mb-in .ui-fine{font-size:var(--t-caption)}
 .mb-in .ui-fine b{white-space:nowrap}
-.mb-in__i{display:grid;place-items:center;width:68px;height:68px;border-radius:22px;background:var(--accent-s);color:var(--accent)}
+.mb-in__i{display:grid;place-items:center;width:68px;height:68px;border-radius:22px;background:var(--accent-s);color:var(--accent-text,var(--accent))}
 .mb-in__i .ui-i{width:34px;height:34px}
 .mb-in>.ui-btn--ghost{margin-top:-8px}
 .mb-idform{display:grid;gap:16px;width:100%}

@@ -52,7 +52,7 @@
 
 /* Where */
 .fl-where{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:start}
-.fl-where__ico{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.fl-where__ico{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent-text,var(--accent))}
 .fl-where small{display:block;color:var(--muted);font-weight:700;font-size:var(--t-caption);letter-spacing:.04em;text-transform:uppercase}
 .fl-where b{display:block;font:700 var(--t-body)/1.5 var(--head);margin-top:1px}
 .fl-where span:not(.fl-where__ico){display:block;color:var(--muted);font-size:var(--t-caption);margin-top:2px}
@@ -62,8 +62,8 @@
 .fl-maps a:first-child{background:#14181F;color:#fff!important}
 .fl-maps .fl-i{width:16px;height:16px}
 .fl-who{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 16px;border-radius:12px;background:var(--soft);font-size:var(--t-body)}
-.fl-who .fl-i{width:18px;height:18px;flex:none;color:var(--accent)}
-.fl-who a{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--accent)!important}
+.fl-who .fl-i{width:18px;height:18px;flex:none;color:var(--accent-text,var(--accent))}
+.fl-who a{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--accent-text,var(--accent))!important}
 
 /* Receipt */
 .fl-lines{list-style:none;margin:0;padding:0;display:grid}
@@ -88,7 +88,7 @@
 /* My orders rows */
 .fl-row,.fl-row *{text-decoration:none!important}
 .fl-row{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:start;margin:0 0 16px;padding:16px;border-radius:20px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)!important}
-.fl-row__ico{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.fl-row__ico{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent-text,var(--accent))}
 .fl-row--ready .fl-row__ico{background:#FF6B4A;color:#fff}
 .fl-row--preparing .fl-row__ico{background:#FFE7D6;color:#B8541F}
 .fl-row--out .fl-row__ico{background:#FFF0CC;color:#8A5E00}

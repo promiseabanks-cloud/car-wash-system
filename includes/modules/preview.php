@@ -86,18 +86,20 @@ function pv19_launch(){
  if(version!==seq)return;
  if(!res.ok||res.headers.get('X-1904-Preview')!==role()||!body.trim())throw Error();
  rights=decodeURIComponent(res.headers.get('X-1904-Access')||'')||'No additional permissions';
- const prefix='<base href="'+location.origin+'/"><meta http-equiv="Content-Security-Policy" content="connect-src '+ "'none'"+'; form-action '+ "'none'"+'; object-src '+ "'none'"+'; frame-src '+ "'none'"+'"><scr'+'ipt>('+inside.toString()+')('+JSON.stringify(url.origin+url.pathname+url.search).replaceAll('<','%3C')+');</scr'+'ipt>';
+ const prefix='<base href="'+location.origin+'/"><meta http-equiv="Content-Security-Policy" content="connect-src '+ "'none'"+'; form-action '+ "'none'"+'; object-src '+ "'none'"+'; frame-src '+ "'none'"+'"><scr'+'ipt>('+inside.toString()+')('+JSON.stringify(url.origin+url.pathname+url.search).replaceAll('<','%3C')+','+JSON.stringify(shade())+');</scr'+'ipt>';
  frame.srcdoc=/<head[ >]/i.test(body)?body.replace(/<head[^>]*>/i,h=>h+prefix):prefix+body;
  hint('');
  }catch(e){if(version===seq)hint('This screen could not be previewed. Refresh the page or select another role.')}
  }
- function inside(page){
+ /* The preview frame cannot read this device's saved theme, so it is told which one to use. */
+ function shade(){let t='auto';try{t=localStorage.getItem('c1904-theme')||'auto'}catch{}return t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}
+ function inside(page,theme){
  const send=data=>parent.postMessage(data,'*');
  const stop=()=>send({notice:'Preview only. No changes were submitted.'});
  const go=href=>{const u=new URL(href,page);u.searchParams.delete('pv19');send({path:u.href})};
  window.open=()=>{stop();return null};
  window.fetch=async(url,opt)=>{if(opt?.method==='POST')stop();throw Error('Preview only')};
- for(const key of ['localStorage','sessionStorage']){try{const m=new Map();Object.defineProperty(window,key,{value:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear()}})}catch{}};
+ for(const key of ['localStorage','sessionStorage']){try{const m=new Map(key==='localStorage'?[['c1904-theme',theme]]:[]);Object.defineProperty(window,key,{value:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear()}})}catch{}};
  window.print=stop;
  document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');if(!a||a.getAttribute('href').startsWith('#'))return;

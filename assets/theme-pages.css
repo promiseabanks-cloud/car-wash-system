@@ -1,0 +1,82 @@
+/* Dark theme and theme switch for the staff pages that print their own document: Finance, Kitchen, Barista, Waiter,
+   Preferences, Demand, Washer pay and View as (includes/modules/theme-pages.php). Light keeps each page's own look. */
+.tp-switch{flex:none;display:inline-grid!important;place-items:center;width:40px;height:40px;min-width:40px;min-height:40px!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:50%!important;background:rgba(255,255,255,.12)!important;color:inherit!important;cursor:pointer;box-shadow:none!important}
+.tp-switch svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tp-switch .tp-sun,html[data-theme=dark] .tp-switch .tp-moon{display:none}
+html[data-theme=dark] .tp-switch .tp-sun{display:block}
+@media (min-width:1020px){body:has(main>nav)>header .tp-switch{border-color:rgba(20,24,31,.14)!important;background:#fff!important}}
+
+/* the two super admin buttons: the same quiet pills here as in the rest of the app */
+main>.wa-open,main>#viewas19{display:inline-flex!important;align-items:center;min-height:40px;margin:0 8px 12px 0!important;padding:0 16px!important;border:1px solid #E2DFD7!important;border-radius:999px!important;background:#fff!important;color:#14181F!important;font:700 13px/1 "DM Sans",system-ui,sans-serif!important}
+html[data-theme=dark] main>.wa-open,html[data-theme=dark] main>#viewas19{border-color:var(--dl)!important;background:var(--d1)!important;color:var(--dt)!important}
+
+html[data-theme=dark]{color-scheme:dark;--d0:#0B1220;--d1:#141C2E;--d2:#1B2438;--dl:#26314A;--dt:#E8ECF4;--dm:#A3ADC2;--da:#8FAEFF;--dg:#FFD98A;--df:#3A63D6;
+	--edge19:#26314A;--paper19:#0B1220}
+html[data-theme=dark]:has(:where(.cafe19,.dock26,.chef,.barista,#guests)){--d0:#0B1412;--d1:#13211C;--d2:#1A2B25;--dl:#25382F;--da:#8CCFB6;--df:#2F7A63;--edge19:#25382F;--paper19:#0B1412}
+html[data-theme=dark]:has(body:not(.cafe19)>main>nav){--d0:#0B1220;--d1:#141C2E;--d2:#1B2438;--dl:#26314A;--da:#8FAEFF;--df:#3A63D6;--edge19:#26314A;--paper19:#0B1220}
+html[data-theme=dark] body{background:var(--d0)!important;color:var(--dt)!important;--ink:var(--dt);--paper:var(--d0)}
+/* bars */
+html[data-theme=dark] body>nav,html[data-theme=dark] body>header{background:var(--d1);color:var(--dt);border-bottom:1px solid var(--dl)}
+html[data-theme=dark] body>header a{background:var(--d2);border:1px solid var(--dl);color:var(--dt)}
+/* surfaces */
+html[data-theme=dark] :is(main section,main .fields,main .tile,main article,main .fvMetric,main .fvPanel,main .pulse19 a,main table,#guests,#taxChoices,#bestDay26,#batch,#report26,.stats26,#alerts26,.secondary>details,.secondary>a,.secondary>details[open],.waiting,article.history19,body.chef article.history19){background-color:var(--d1);border-color:var(--dl);color:var(--dt);box-shadow:none}
+html[data-theme=dark] #guests~section,html[data-theme=dark] main section section,html[data-theme=dark] main section:not([id]):has(>article){background-color:transparent}
+html[data-theme=dark] main section .tile{background-color:var(--d2)}
+html[data-theme=dark] :is(.pair,.line,th,td,label,footer,.menu19,.fvPeriod,article footer,#alerts26 p,main>nav,.tabs,.quiet,#ranking26 article,.stats26 tr){border-color:var(--dl)!important}
+/* quiet text */
+html[data-theme=dark] main :is(small,label,.fine,footer,p.quiet,.quiet,.secondary,#taxChoices p,summary small,#date,.menu19 small,#batch p,.fvMetric small,.fvPanel small){color:var(--dm)}
+html[data-theme=dark] main :is(h1,h2,h3,b,strong,summary){color:var(--dt)}
+/* controls */
+html[data-theme=dark] main :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--d2)!important;border:1px solid var(--dl)!important;color:var(--dt)!important}
+html[data-theme=dark] main ::placeholder{color:var(--dm);opacity:1}
+html[data-theme=dark] main :is(.minor,.chip,nav a,.btn,form>a,.tabs button,.controls .btn,.secondary button,#report26 button,#tiles .tile){background:var(--d2);border-color:var(--dl);color:var(--dt)}
+html[data-theme=dark] main button:not(.minor):not(.wa-open):not(.tp-switch){background:var(--df);color:#fff;border-color:transparent}
+html[data-theme=dark] main :is(.tabs button,.secondary button,#report26 button,#tiles button,#alerts26 button,#taxChoices button):not(#pushBtn){background:var(--d2);color:var(--dt);border:1px solid var(--dl)}
+html[data-theme=dark] main :is(.chosen26,#best26,nav a.active,.controls .btn[aria-current=page],.tabs button[aria-pressed=true],#pushBtn,#tiles .tile:first-child,.tile:first-child,.fvMetric:first-child,.count){background-color:var(--df)!important;color:#fff!important;border-color:transparent!important}
+html[data-theme=dark] main :is(.chosen26,#best26,#tiles .tile:first-child,.tile:first-child,.fvMetric:first-child) :is(small,b,span,strong,label){color:#fff!important}
+html[data-theme=dark] main a.pair:hover{background:var(--d2)}
+/* notes, tags and the warm highlight tile keep dark text on their warm fill */
+html[data-theme=dark] main .fvMetric:last-child:not(:first-child){background:#33291A;border-color:#4A3B22}
+html[data-theme=dark] main .fvMetric:last-child:not(:first-child) :is(b,small,span){color:var(--dg)}
+html[data-theme=dark] main :is(.flag,.pill19.open19){background:#3A2D16;color:var(--dg)}
+html[data-theme=dark] main :is(.menu19>b,.pill19:not(.open19)){background:var(--d2);color:var(--dt)}
+html[data-theme=dark] main .image19{background:var(--d2);color:var(--da)}
+html[data-theme=dark] main .pulse19 i{background:var(--d2);color:var(--dt)}
+html[data-theme=dark] main .pulse19 a:first-child i{background:#3A2D16;color:var(--dg)}
+html[data-theme=dark] main :is(.fvTrack,.track26){background:var(--d2)}
+html[data-theme=dark] main .fvBar i{background:var(--df)}
+html[data-theme=dark] main .fvBar:nth-child(odd) i{background:#D9A24A}
+html[data-theme=dark] main [style*="background:#eee9de"]{background:var(--d2)!important}
+html[data-theme=dark] main [style*="background:#f6f"],html[data-theme=dark] main [style*="background:#fff"]{background:var(--d2)!important}
+html[data-theme=dark] main [style*="color:#a33319"]{color:#FF9C8C!important}
+html[data-theme=dark] main .late .waitTime{color:#FFB08F}
+html[data-theme=dark] #taxChoices button[aria-checked=true]{background:#14302A;border-color:#2B5B4B;color:var(--dt)}
+/* stations: the ticket in hand stays the loudest thing on the screen */
+html[data-theme=dark] body:is(.chef,.barista){--deep:#1C4A3E}
+html[data-theme=dark] body.barista{--deep:#1D465E}
+html[data-theme=dark] #body .primaryTicket{background:var(--deep);color:#fff}
+html[data-theme=dark] #body .primaryTicket :is(h1,h2,h3,b,small){color:#fff}
+html[data-theme=dark] #body .primaryTicket :is(.identity strong,.mult,.stationLabel){color:var(--accent)}
+html[data-theme=dark] #body .primaryTicket button{background:var(--accent);color:#12241F}
+html[data-theme=dark] #body .emptyStation{background:var(--deep);color:#fff}
+html[data-theme=dark] #body .emptyStation :is(h2,p){color:#fff}
+html[data-theme=dark] #notice{color:#12241F}
+html[data-theme=dark] #sound[aria-pressed=true]{background:var(--df)!important;color:#fff!important}
+html[data-theme=dark] :is(.menu,.gopen,.gold){background:#FFC454!important;color:#122D26!important}
+html[data-theme=dark] #guests summary :is(.gdesc,b,span){color:#fff}
+html[data-theme=dark] #guests summary .gnum{color:#FFCE70}
+html[data-theme=dark] body .dock26{background:var(--d1);border-color:var(--dl);color:var(--dt)}
+html[data-theme=dark] body .dock26 :is(a,button){background:transparent!important;color:var(--dt)!important;border:0!important}
+html[data-theme=dark] body .dock26 :is([aria-current=page],[aria-pressed=true]){background:var(--d2)!important;color:var(--dg)!important}
+/* finance rail on a computer */
+@media (min-width:1020px){
+	html[data-theme=dark] body:has(main>nav)>header{background:transparent;border:0;color:var(--dt)}
+	html[data-theme=dark] body:has(main>nav)>header .tp-switch{border-color:var(--dl)!important;background:var(--d2)!important}
+	html[data-theme=dark] main>nav{background:var(--d1);border-right:1px solid var(--dl)!important}
+	html[data-theme=dark] main>nav a{background:transparent;color:var(--dm)}
+	html[data-theme=dark] main>nav a:hover{background:var(--d2)}
+}
+@media print{.tp-switch{display:none!important}}
+html body main .tile:first-child small{color:rgba(255,255,255,.86)!important}
+input[type=file]::file-selector-button{appearance:none;margin:0 12px 0 0;padding:8px 14px;border:1px solid #d9d5ca;border-radius:999px;background:#efece4;color:#14181f;font:700 13px/1.3 inherit;font-family:inherit;cursor:pointer}
+html[data-theme=dark] input[type=file]::file-selector-button{border-color:var(--dl);background:var(--d2);color:var(--dt)}

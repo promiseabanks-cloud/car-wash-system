@@ -156,7 +156,8 @@ function staff1904_install_html($html,$cafe){
 })();
 </script>
 APP;
-    $html=str_replace('<title>',$tags.$script.'<title>',$html);
+    $at=strpos($html,'<title>'); // Only the page's own title: charts carry <title> tooltips too.
+    if($at!==false)$html=substr_replace($html,$tags.$script,$at,0);
     if($cafe){
         $html=str_replace(['Install the 1904 Staff app','<b>1904 Staff</b>','assets/icon-192.png" alt="" width="76"'],['Install the 1904 Cafe app','<b>1904 Cafe</b>','assets/icon-cafe-192.png" alt="" width="76"'],$html);
     }
