@@ -1,478 +1,323 @@
-/* 1904 Wrapped: the story. Chapters, transitions, touch, and the posters people save.
-   Data comes from #wr-data, music and the beat from wrapped-audio.js, motion from GSAP. One beat is 60/118 s and every
-   chapter's timeline starts on one, so "at beat 8" below is also beat 8 in the music. */
+/* 1904 Wrapped: the story player, its slides, the bubbles and the cards people save. Data comes from #wr-data. */
 {
 const D = JSON.parse(document.getElementById('wr-data').textContent);
-const W = D.wash, C = D.cafe, K = D.clock, AU = window.WrapAudio, B = AU.BEAT;
-const root = document.getElementById('wr'), BASE = root.dataset.base || 'wrapped/', IMG = n => BASE + n + '.webp';
+const W = D.wash, C = D.cafe, K = D.clock;
+const root = document.getElementById('wr');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const col = { cobalt:'#1f4fd8', navy:'#0b1430', night:'#07090e', bone:'#f5f3ee', ink:'#14181f', sun:'#ffc21a', coral:'#ff5a43', mint:'#2fbf8f', sky:'#4cc9f0', cream:'#ffe6ae', cafe:'#16392f', gold:'#e9b949' };
-AU.init(BASE + 'audio/');
-gsap.ticker.lagSmoothing(0); // a slow frame must not push the picture behind the music
+const col = { cobalt:'#1f4fd8', navy:'#0e1b3d', bone:'#f5f3ee', ink:'#14181f', sun:'#ffc531', coral:'#ff6b57', mint:'#2fbf8f', sky:'#4cc9f0', cream:'#fff4d6', cafe:'#2f5d50' };
 
-/* Words and numbers */
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const num = n => Number(n).toLocaleString('en-NG'), naira = n => '₦' + num(n);
+const num = n => Number(n).toLocaleString('en-NG');
+const naira = n => '₦' + num(n);
 const MON = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const day = d => { const [, m, x] = d.split('-').map(Number); return x + ' ' + MON[m - 1]; };
 const clock = m => ((Math.floor(m / 60) + 11) % 12 + 1) + ':' + String(m % 60).padStart(2, '0') + (m < 720 ? ' am' : ' pm');
 const hour = h => ((h + 11) % 12 + 1) + (h < 12 ? ' am' : ' pm');
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-const peak = a => a.indexOf(Math.max(...a)), plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-const low = s => esc(s.toLowerCase());
-
-/* Pictures. A menu item shows its own approved menu photo or, if it has none, its name: never another dish. */
-const pic = name => D.photos?.[name] || '';
-const dish = (name, cls = '', st = '') => pic(name) ? `<img class="dish ${cls}" style="${st}" src="${esc(pic(name))}" alt="${esc(name)}" draggable="false">` : `<span class="dish nopic ${cls}" style="${st}">${esc(name)}</span>`;
-/* Photos of the models, in the colour we recorded most for that model. They show the model, not a customer's car. */
-const CARS = { 'Toyota Camry': ['car-camry', 'Grey'], 'Toyota Corolla': ['car-corolla', 'Silver'], 'Toyota Highlander': ['car-highlander', 'Silver'], 'Lexus RX 350': ['car-rx350', 'Black'] };
-const PAINT = { black:['black','#14161b'], silver:['silver','#aeb5bf'], grey:['grey','#6f7680'], white:['white','#ffffff'], blue:['blue','#2458d6'], gold:['gold','#c9a24b'], red:['red','#b91c16'], 'wine / burgundy':['wine','#6d1530'], 'navy blue':['navy','#17264f'], green:['green','#1f7a4a'], 'army green':['army','#59633a'], brown:['brown','#6a452a'] };
-const paint = n => PAINT[n.toLowerCase()] || ['', '#8b93a0'];
+const peak = a => a.indexOf(Math.max(...a));
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 /* Building blocks */
-const ch = (t, cls = '') => `<span class="ln ${cls}" aria-label="${esc(t)}">${[...t].map(c => c === ' ' ? '<i class="sp"> </i>' : `<i class="c" aria-hidden="true">${esc(c)}</i>`).join('')}</span>`;
-const wd = t => t.split(' ').map(w => `<span class="m"><i class="w">${esc(w)}</i></span>`).join(' ');
-const odo = (v, cls = '') => `<span class="odo ${cls}" aria-label="${esc(v)}">${[...v].map(c => /\d/.test(c) ? `<span class="od" aria-hidden="true"><i data-d="${c}">${'01234567890123456789'.split('').map(x => `<b>${x}</b>`).join('')}</i></span>` : `<span class="os" aria-hidden="true">${c}</span>`).join('')}</span>`;
-const roll = (tl, q, at, len = 4) => q.forEach((o, i) => { const d = +o.dataset.d; tl.fromTo(o, { yPercent: 0 }, { yPercent: -(10 + d) / 20 * 100, duration: B * (len + i * .5), ease: 'expo.out' }, at * B); });
-const up = (tl, els, at, st = .06, more = {}) => tl.from(els, { yPercent: 115, duration: B * 1.5, ease: 'expo.out', stagger: st, ...more }, at * B);
-const rise = (tl, els, at, more = {}) => tl.from(els, { y: 34, autoAlpha: 0, duration: B * 1.4, ease: 'expo.out', stagger: .09, ...more }, at * B);
-const land = (tl, els, at, more = {}) => tl.from(els, { scale: 1.7, autoAlpha: 0, duration: B * .7, ease: 'expo.in', stagger: .05, ...more }, at * B - B * .7);
-const snd = (tl, at, n, v, dip) => tl.call(() => AU.hit(n, v, dip), null, at * B);
-const shake = (tl, el, at, p = 9) => calm || tl.fromTo(el, { x: 0, y: 0 }, { keyframes: [{ x: p, y: -p * .7 }, { x: -p * .7, y: p * .5 }, { x: p * .3, y: -p * .2 }, { x: 0, y: 0 }], duration: B * .6, ease: 'none' }, at * B);
-const lead = (t, c = '') => `<p class="p ${c}">${t}</p>`, note = (t, c = '') => `<p class="note ${c}">${t}</p>`;
-const scr = (n, c) => `<img class="scr ${c}" src="${IMG(n)}" alt="" draggable="false">`;
+const words = t => t.split(' ').map((w, i) => `<span class="wd" style="--i:${i}">${esc(w)}</span>`).join(' ');
+const h2 = t => `<h2>${words(t)}</h2>`;
+const big = (n, i = 2, cls = '', pre = '') => `<div class="big r ${cls}" style="--i:${i}" data-n="${n}" data-pre="${pre}">${pre}${num(n)}</div>`;
+const lead = (t, i = 4) => `<p class="lead r" style="--i:${i}">${t}</p>`;
+const soft = (t, i = 6) => `<p class="soft r" style="--i:${i}">${t}</p>`;
+const bars = (rows, unit = '') => { const max = Math.max(...rows.map(r => r[1]), 1); return `<ol class="bars">${rows.map((r, i) => `<li style="--i:${i};--p:${Math.max(6, r[1] / max * 100)}%"><i></i><span>${esc(r[0])}${r[2] ? `<small>${esc(r[2])}</small>` : ''}</span><b>${num(r[1])}${unit}</b></li>`).join('')}</ol>`; };
+const podium = rows => { const max = rows[0][1]; return `<ol class="pod">${[1, 0, 2].filter(i => rows[i]).map(i => `<li class="r" style="--i:${7 - i * 2};--h:${Math.round(100 * rows[i][1] / max)}%"><span>${esc(rows[i][0])}</span><div><b>${num(rows[i][1])}</b>${rows[i][2] ? `<small>${esc(rows[i][2])}</small>` : ''}</div></li>`).join('')}</ol>`; };
+const pick = (q, names) => `<div class="pick"><h2>${words(q)}</h2><div>${names.map((n, i) => `<span style="--i:${i}">${esc(n)}</span>`).join('')}</div></div>`;
 
-/* Chapters. m: music, len: beats on screen (0 waits for the person), wipe: how it arrives. */
+/* Drawings */
+const car = (paint, stop) => { const wheel = x => `<g transform="translate(${x} 124)"><circle r="27" fill="#14181f"/><g class="wheel ${stop ? 'stop' : ''}"><circle r="16" fill="#dfe5ee"/><path d="M0-16V16M-13.9-8 13.9 8M-13.9 8 13.9-8" stroke="#8a94a6" stroke-width="4"/><circle r="5" fill="#14181f"/></g></g>`;
+	return `<path d="M18 112C16 92 26 82 52 78L98 70C120 42 142 27 176 26L232 26C268 26 292 46 314 70L358 78C380 82 386 94 384 110Q384 124 370 124L32 124Q18 124 18 112Z" fill="${paint}"/><path d="M18 106H385Q385 124 370 124L32 124Q18 124 18 106Z" fill="#00000026"/><path d="M114 70C130 50 148 40 174 39L192 39V70ZM204 39L230 39C254 40 273 52 289 70L204 70Z" fill="#dff3ff"/><path d="M150 70 172 39H186L164 70ZM232 70 250 43 262 48 247 70Z" fill="#ffffffb0"/><path d="M198 74V118M60 88H340" stroke="#0000002e" stroke-width="3" fill="none"/><rect x="212" y="84" width="22" height="6" rx="3" fill="#00000040"/><path d="M362 84Q380 86 382 98H366Z" fill="#fff6c9"/><path d="M20 92Q22 84 34 82V96H19Z" fill="#ff6b57"/>${wheel(100)}${wheel(306)}`; };
+const foam = (y, c = '#fff', n = 15) => Array.from({ length: n }, (_, i) => `<circle cx="${i * 430 / (n - 1) - 15}" cy="${y + (i * 37 % 17)}" r="${20 + (i * 53 % 19)}" fill="${c}"/>`).join('');
+const A = {
+	wash: () => `<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><g class="drive"><g transform="translate(0 62)">${car(col.coral, 1)}</g><g class="bob"><circle cx="120" cy="106" r="17" fill="#fff"/><circle cx="146" cy="94" r="24" fill="#fff"/><circle cx="178" cy="88" r="19" fill="#fff"/><circle cx="206" cy="90" r="25" fill="#fff"/><circle cx="238" cy="95" r="17" fill="#fff"/><circle cx="150" cy="88" r="7" fill="#d9f4ff"/><circle cx="212" cy="82" r="8" fill="#d9f4ff"/></g></g><g>${foam(238, '#ffffff')}</g></svg>`,
+	drive: () => `<svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMid meet" style="max-height:190px;flex:none" aria-hidden="true"><path d="M0 151H400" stroke="#14181f" stroke-width="4" stroke-linecap="round"/><g class="drive">${car(col.cobalt, 1)}</g></svg>`,
+	juice: () => `<svg viewBox="0 0 300 330" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><clipPath id="gl"><path d="M72 84H228L212 300Q210 316 194 316H106Q90 316 88 300Z"/></clipPath></defs><ellipse cx="150" cy="318" rx="92" ry="9" fill="#14181f22"/><path d="M72 84H228L212 300Q210 316 194 316H106Q90 316 88 300Z" fill="#ffffff8c"/><g clip-path="url(#gl)"><g class="fillup"><path d="M40 124Q75 110 110 124T180 124T250 124T320 124V340H40Z" fill="#ff9f1c"/><path d="M40 134Q75 120 110 134T180 134T250 134T320 134V340H40Z" fill="${col.sun}"/><g fill="#ffffffa6"><circle cx="112" cy="230" r="7"/><circle cx="140" cy="180" r="5"/><circle cx="188" cy="250" r="9"/><circle cx="176" cy="200" r="4"/><circle cx="128" cy="280" r="5"/></g></g><path d="M92 90 106 300" stroke="#fff" stroke-width="9" opacity=".6"/></g><path d="M168 190 196 18 222 8" fill="none" stroke="${col.coral}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/><g class="bob"><circle cx="78" cy="84" r="46" fill="#e79a12"/><circle cx="78" cy="84" r="38" fill="#ffe27a"/><g stroke="#f3bb2e" stroke-width="4" stroke-linecap="round"><path d="M78 54V114M48 84H108M57 63 99 105M57 105 99 63"/></g><circle cx="78" cy="84" r="9" fill="#fff1b8"/></g></svg>`,
+	cup: () => `<svg viewBox="0 0 320 280" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".85"><path class="steam" style="--i:0" d="M112 92C92 70 132 56 112 30"/><path class="steam" style="--i:1" d="M152 88C132 62 172 48 152 18"/><path class="steam" style="--i:2" d="M192 92C172 70 212 56 192 30"/></g><ellipse cx="156" cy="256" rx="132" ry="15" fill="#e3ece8"/><ellipse cx="156" cy="251" rx="132" ry="15" fill="#fff"/><path d="M226 134C286 124 290 206 212 204" fill="none" stroke="${col.sun}" stroke-width="18"/><path d="M66 116H242C242 196 218 246 154 246S66 196 66 116Z" fill="${col.sun}"/><path d="M186 116H242C242 196 218 246 154 246 192 230 190 170 186 116Z" fill="#00000017"/><ellipse cx="154" cy="116" rx="88" ry="20" fill="#ffd971"/><ellipse cx="154" cy="118" rx="76" ry="14" fill="#6b3f22"/><path d="M130 118C140 108 152 112 154 118 156 112 170 108 178 118 170 126 160 127 154 130 148 127 138 126 130 118Z" fill="#f2d7b6"/><text x="150" y="196" text-anchor="middle" font-family="Bricolage Grotesque" font-weight="800" font-size="42" fill="${col.cafe}">1904</text></svg>`,
+	wings: () => { const w = (x, y, a, i) => `<g transform="translate(${x} ${y}) rotate(${a})"><g class="r" style="--i:${i}"><path d="M44-7 82-12Q94-18 94-5 104 4 90 9 82 12 78 5L42 9Z" fill="#fff4e2"/><path d="M-46 4C-50-28-18-40 10-32 34-25 52-12 50 2 47 18 26 32-4 32-30 32-44 22-46 4Z" fill="#c8451d"/><path d="M-34-4C-32-24-8-30 12-22" fill="none" stroke="#ff9a5c" stroke-width="8" stroke-linecap="round"/><g fill="#ffe9b0"><ellipse cx="0" cy="2" rx="4" ry="2.5"/><ellipse cx="20" cy="8" rx="4" ry="2.5"/><ellipse cx="-20" cy="12" rx="4" ry="2.5"/><ellipse cx="8" cy="18" rx="4" ry="2.5"/></g></g></g>`;
+		return `<svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid meet" style="max-height:210px" aria-hidden="true"><ellipse cx="200" cy="150" rx="182" ry="40" fill="#00000026"/><ellipse cx="200" cy="140" rx="182" ry="42" fill="#fff"/><ellipse cx="200" cy="136" rx="140" ry="28" fill="#ece9e1"/>${w(130, 108, -14, 1)}${w(256, 112, 12, 2)}${w(186, 74, -4, 3)}</svg>`; },
+	pie: () => { let c = ''; for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 - i / 12); c += `<circle cx="${(180 + Math.cos(a) * 140).toFixed(1)}" cy="${(152 - Math.sin(a) * 122).toFixed(1)}" r="19" fill="#d98a2b"/>`; }
+		return `<svg viewBox="0 0 360 190" preserveAspectRatio="xMidYMid meet" style="max-height:200px" aria-hidden="true"><ellipse cx="180" cy="176" rx="160" ry="9" fill="#14181f1f"/><g class="bob">${c}<path d="M36 156C36 72 98 26 180 26S324 72 324 156Q324 170 310 170H50Q36 170 36 156Z" fill="#f2b04c"/><path d="M36 150H324V156Q324 170 310 170H50Q36 170 36 156Z" fill="#d98a2b"/><path d="M74 118C84 80 118 56 156 52" stroke="#ffd58a" stroke-width="12" stroke-linecap="round" fill="none"/><g stroke="#b86f1c" stroke-width="7" stroke-linecap="round"><path d="M150 92 160 116M180 86V112M210 92 200 116"/></g></g></svg>`; },
+	clock: (from, to) => { let t = ''; for (let i = 0; i < 60; i += 5) { const a = i * 6 * Math.PI / 180, l = i % 15 ? 118 : 108; t += `M${150 + Math.sin(a) * l} ${150 - Math.cos(a) * l}L${150 + Math.sin(a) * 126} ${150 - Math.cos(a) * 126}`; }
+		const hand = (m, len, w, c, per) => `<g transform="translate(150 150)"><g class="hand" style="--a0:${(m - 50) * per}deg;--a:${m * per}deg;transform:rotate(${m * per}deg)"><path d="M0 14V-${len}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/></g></g>`;
+		return `<svg viewBox="0 0 300 300" preserveAspectRatio="xMidYMid meet" style="max-height:330px" aria-hidden="true"><circle cx="150" cy="150" r="146" fill="${col.navy}"/><circle cx="150" cy="150" r="133" fill="#fff"/><path d="${t}" stroke="${col.navy}" stroke-width="7" stroke-linecap="round"/>${hand(to, 66, 13, col.navy, .5)}${hand(to, 98, 9, col.cobalt, 6)}<circle cx="150" cy="150" r="11" fill="${col.coral}"/></svg>`; },
+};
+
+/* Car colours as the paint they are */
+const PAINT = { black:'#191c22', silver:'#c3c9d2', grey:'#80868f', white:'#ffffff', blue:'#2c5be0', gold:'#c9a24b', red:'#d6322b', 'wine / burgundy':'#6d1f35', 'navy blue':'#17264f', green:'#2c8a57', 'army green':'#59633a', brown:'#6e4a2f', yellow:'#ffc531', champagne:'#e2cfa8', orange:'#f1802d', purple:'#7a4fc0' };
+const dark = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 < 140; };
+
+/* Packs circles: biggest first, each as near the middle as it fits. */
+function packDots(box, rows) {
+	const w = box.clientWidth, h = box.clientHeight;
+	if (!w || !h) return;
+	const sum = rows.reduce((a, r) => a + r[1], 0);
+	let k = Math.sqrt(w * h * .74 / (Math.PI * sum)), placed;
+	for (let t = 0; t < 26; t++, k *= .96) {
+		placed = [];
+		for (const [name, n] of rows) {
+			const r = Math.max(10, Math.sqrt(n) * k); let best = null;
+			for (let x = r; x <= w - r; x += 5) for (let y = r; y <= h - r; y += 5) {
+				if (placed.some(p => Math.hypot(p.x - x, p.y - y) < p.r + r + 3)) continue;
+				const d = Math.hypot((x - w / 2) * h / w, y - h / 2);
+				if (!best || d < best.d) best = { x, y, d };
+			}
+			if (!best) { placed = null; break; }
+			placed.push({ name, n, r, x: best.x, y: best.y });
+		}
+		if (placed) break;
+	}
+	box.innerHTML = (placed || []).map((p, i) => { const c = PAINT[p.name.toLowerCase()] || '#8f5bd9'; return `<span style="--i:${i};left:${p.x - p.r}px;top:${p.y - p.r}px;width:${p.r * 2}px;height:${p.r * 2}px;background:${c};color:${dark(c) ? '#fff' : col.ink};font-size:${Math.max(13, p.r / 3.4)}px" title="${esc(p.name)} ${p.n}">${p.r > 30 ? `${esc(p.name.split(' /')[0])}<br>${p.n}` : ''}</span>`; }).join('');
+}
+
+function calendar() {
+	const ds = Object.entries(W.days), m = W.cars[0].slice(0, 7), max = W.cars[1];
+	const [y, mo] = m.split('-').map(Number), lead0 = (new Date(y, mo - 1, 1).getDay() + 6) % 7, len = new Date(y, mo, 0).getDate();
+	const by = Object.fromEntries(ds);
+	let o = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<em>${x}</em>`).join('') + '<span></span>'.repeat(lead0);
+	for (let d = 1; d <= len; d++) { const k = m + '-' + String(d).padStart(2, '0'), n = by[k] || 0, top = k === W.cars[0];
+		o += `<div style="--i:${d};--z:${n ? 34 + 66 * Math.sqrt(n / max) : 0}%;--c:${top ? col.sun : '#ffffff8c'}"${top ? ` title="${n}"` : ''}><i></i><b>${d}</b></div>`; }
+	return `<div class="cal">${o}</div>`;
+}
+
+/* Slides. go: seconds on screen, 0 waits for a tap. */
 const S = [];
-const add = o => S.push(o);
+const add = (bg, fg, hi, go, html, more = {}) => S.push({ bg, fg, hi, go, html, ...more });
+const track = { l: '#ffffff73', d: '#ffffff2e' };
 
-/* Opening */
-const flashes = [['fx', 'fx-burst', col.cobalt], ['dish', C.top[0][0], col.sun], ['car', 'car-rx350', '#aeb9c9'], ['dish', C.dishes[0][0], col.coral], ['dish', C.coffee[0], '#1d5344'], ['car', 'car-corolla-gold', col.cobalt], ['dish', (C.pastry[3] || C.pastry[0])[0], '#ff8fa3'], ['fx', 'fx-splash', col.navy]].filter(f => f[0] !== 'dish' || pic(f[1]));
-add({ id: 'open', m: '', bg: col.navy, ink: col.bone, len: 0, bub: 7, imgs: () => [IMG('fx-drops'), IMG('car-camry')],
-	html: () => `<div class="gate"><img class="drops" src="${IMG('fx-drops')}" alt="">
-		<div class="ghost"><img src="${IMG('car-camry')}" alt=""><u></u></div>
-		<div class="gtext"><img class="logo" src="${BASE}logo.png" alt="1904 Solutions"><h1><span class="yr">${ch('Wrapped')}</span><span class="yr sun">${ch(String(D.year))}</span></h1>
-		<p class="p">Somebody here washed ${num(W.washers[0]?.n || 0)} cars. Somebody carried ${num(C.waiters[0]?.items || 0)} plates and cups. Let us find out who.</p>
-		<div class="start"><button class="btn" data-start="1">Start with sound</button><button class="btn line" data-start="0">Start muted</button></div>
-		<p class="note">Tap to move on, hold to pause.</p></div></div>
-		<div class="ident" hidden>${flashes.map(f => `<div class="fl fl-${f[0]}" style="background:${f[2]}">${f[0] === 'dish' ? dish(f[1]) : f[0] === 'car' ? `<img class="fcar" src="${IMG(f[1])}" alt="">` : scr(f[1], 'cover')}</div>`).join('')}
-		<div class="lock"><div class="lk1 fit" data-w=".94" data-h=".42">${ch('1904')}</div><div class="lk2 fit" data-w=".94" data-h=".2">${ch('Wrapped ' + D.year)}</div><p class="tag3"><span>Suds.</span> <span>Sips.</span> <span>Stars.</span></p>${scr('fx-wave', 'lwave')}</div></div>`,
-	tl: (q, t, el) => { up(t, q('.gtext .c'), 0, .035); t.from(q('.logo'), { scale: 0, rotation: -200, duration: B * 3, ease: 'expo.out' }, 0); rise(t, q('.gtext .p,.start,.gtext .note'), 2);
-		if (!calm) { gsap.to(q('.ghost u'), { xPercent: 340, duration: 3.4, ease: 'sine.inOut', repeat: -1, repeatDelay: 1.6 }); gsap.to(q('.drops'), { yPercent: -8, duration: 14, ease: 'none', repeat: -1, yoyo: true }); } } });
+add(col.cobalt, col.bone, col.sun, 0, () => `<div class="w one mid"><div class="copy" style="justify-items:inherit;margin:auto 0">
+	<h1>${'1904'.split('').map((c, i) => `<span class="wd" style="--i:${i * 2}">${c}</span>`).join('')}</h1><h2 style="color:${col.sun}">${words('Wrapped ' + D.year)}</h2>
+	${lead('Our year in suds, sips and small chops. Somebody here did ' + num(W.washers[0]?.n || 0) + ' washes. Let us find out who.', 8)}
+	<div class="r" style="--i:12;margin-top:12px"><button class="btn" data-next>Start</button></div></div>
+	${soft('Tap to move on, hold to pause. The bubbles are for popping.', 14)}</div>`, { bub: 22 });
 
-const film = () => Promise.all([IMG('fx-wave'), ...flashes.map(f => f[0] === 'dish' ? pic(f[1]) : IMG(f[1]))].map(loadImg));
-function ident() { // the brand film after Start: one picture a beat, then the title on the first big downbeat
-	const el = cur, q = gsap.utils.selector(el), t = gsap.timeline({ paused: true });
-	el.querySelector('.ident').hidden = false; fit(el);
-	const fl = q('.fl');
-	gsap.set(q('.fl,.lock'), { autoAlpha: 0 });
-	fl.forEach((f, i) => { const im = f.querySelector('img,.nopic'), car = f.classList.contains('fl-car'); t.set(f, { autoAlpha: 1 }, i * B); if (i) t.set(fl[i - 1], { autoAlpha: 0 }, i * B + .02);
-		t.fromTo(im, car ? { xPercent: 60, scale: 1.1 } : { scale: f.classList.contains('fl-fx') ? 1.05 : 1.7, rotation: i % 2 ? 9 : -9 }, car ? { xPercent: -8, scale: 1.1, duration: B, ease: 'power3.out' } : { scale: f.classList.contains('fl-fx') ? 1.35 : 1.12, rotation: 0, duration: B, ease: 'power3.out' }, i * B);
-		snd(t, i, ['spray', 'pour', 'swash', 'sizzle', 'clink', 'swash', 'thud', 'splash'][i % 8], .75); });
-	const L = 8; t.set(q('.lock'), { autoAlpha: 1 }, L * B); t.set(fl, { autoAlpha: 0 }, L * B + .02);
-	snd(t, L, 'impact', 1, .3); snd(t, L, 'splash', .8); shake(t, q('.lock'), L);
-	t.from(q('.lk1 .c'), { yPercent: -130, duration: B, ease: 'back.out(1.3)', stagger: .04 }, L * B - B * .4);
-	up(t, q('.lk2 .c'), L + 1, .025); t.from(q('.tag3 span'), { autoAlpha: 0, y: 24, duration: B, ease: 'expo.out', stagger: B }, (L + 3) * B);
-	t.fromTo(q('.lwave'), { yPercent: 70 }, { yPercent: 8, duration: B * 3, ease: 'expo.out' }, L * B).to(q('.lwave'), { yPercent: 28, duration: B * 6, ease: 'sine.inOut' }, (L + 3) * B);
-	t.call(() => fxBurst('foam'), null, L * B);
-	return t;
-}
-
-/* How many washes */
 { const m = Object.entries(W.days).filter(([d]) => d.startsWith(D.year + '-12')), avg = Math.round(m.reduce((a, x) => a + x[1], 0) / Math.max(1, m.length));
-add({ id: 'total', m: 'wash', bg: '#0b0f18', ink: col.bone, len: 17, wipe: 'water', bub: 9, imgs: () => [IMG('bg-suds'), IMG('fx-burst'), IMG('fx-wave')],
-	html: () => `<div class="cover ph"><img src="${IMG('bg-suds')}" alt=""></div><div class="shade"></div><h2 class="h">${wd('We washed')}</h2>${scr('fx-burst', 'tb')}<div class="n fit" data-w=".95" data-h=".5">${odo(num(W.total))}</div>
-		<div class="foot">${lead('times. Sedans, SUVs, buses, maruwas, a few bikes and the odd rug.')}${note('In December that was about ' + avg + ' for every day we opened.')}</div>`,
-	tl: (q, t) => { t.fromTo(q('.ph img'), { scale: 1.32 }, { scale: 1.04, duration: B * 17, ease: 'sine.out' }, 0); up(t, q('.h .w'), 0); roll(t, q('.od i'), .5, 3); t.fromTo(q('.tb'), { scale: .5, autoAlpha: 0 }, { scale: 1.25, autoAlpha: .95, duration: B * 2, ease: 'expo.out' }, 4 * B).to(q('.tb'), { autoAlpha: .35, scale: 1.4, duration: B * 8, ease: 'sine.out' }, 6 * B);
-		snd(t, 4, 'splash', .9, .25); snd(t, 4, 'impact', .55); t.fromTo(q('.n'), { scale: .9 }, { scale: 1, duration: B, ease: 'back.out(2.5)' }, 4 * B); rise(t, q('.foot p'), 6); } }); }
+add(col.sky, col.ink, col.navy, 8, () => `<div class="w"><div class="copy">${h2('We washed')}${big(W.total)}${lead('times. Sedans, SUVs, buses, maruwas, a few bikes and the odd rug.')}${soft('In December that was about ' + avg + ' for every day we opened.')}</div><div class="art">${A.wash()}</div></div>`, { bub: 18 }); }
 
-/* Car of the year */
-{ const [top, ...rest] = W.models, c = CARS[top[0]], share = W.make[1] / W.total, tone = W.paint?.[top[0]], run = rest.filter(r => CARS[r[0]]).slice(0, 3), G = W.regular, gold = /corolla/i.test(G.car) && /gold/i.test(G.color);
-const word = top[0].split(' ').slice(1).join(' ') || top[0];
-add({ id: 'car', m: 'wash', bg: col.night, ink: col.bone, len: 29, wipe: 'slats', imgs: () => [c && IMG(c[0]), ...run.map(r => IMG(CARS[r[0]][0])), gold && IMG('car-corolla-gold')].filter(Boolean),
-	html: () => `<div class="studio"></div><h2 class="h">${wd('The car we can wash with our eyes closed')}</h2>
-		<div class="word fit" data-w=".96" data-h=".34">${ch(word.toUpperCase())}</div>
-		<div class="hero">${c ? `<img class="refl" src="${IMG(c[0])}" alt=""><img class="sil" src="${IMG(c[0])}" alt=""><img class="sweep" src="${IMG(c[0])}" alt=""><img class="real" src="${IMG(c[0])}" alt="${esc((tone ? tone[0] + ' ' : '') + top[0])}"><b class="flare"></b>` : ''}</div>
-		<div class="cbox"><div class="cnt"><b>${num(top[1])}</b><span>${esc(top[0])}s washed.${tone && c && tone[0] === c[1] ? ` Most of all in ${low(tone[0])}: ${num(tone[1])} of them.` : ''}</span></div>
-		<div class="run">${run.map(r => `<div><img src="${IMG(CARS[r[0]][0])}" alt="${esc(r[0])}"><b>${num(r[1])}</b><span>${esc(r[0])}</span></div>`).join('')}</div>
-		<div class="story">${gold && G.n > 3 ? `<img src="${IMG('car-corolla-gold')}" alt="Gold Toyota Corolla">` : ''}<p class="p">${esc(W.make[0])} alone was ${num(W.make[1])} washes${share > .5 ? ', more than every other brand put together' : ''}.${G.n > 3 ? ` One ${low(G.color)} ${esc(G.car)} came back ${G.n} times. You know yourself.` : ''}</p></div>
-		${note('Photos show the model, not a customer’s car.', 'cap')}</div>`,
-	tl: (q, t) => { up(t, q('.h .w'), 0, .05); t.from(q('.sil'), { autoAlpha: 0, duration: B * 3 }, 0);
-		t.set(q('.real,.refl,.word,.flare'), { autoAlpha: 0 }, 0); t.fromTo(q('.sweep'), { '--s': '-30%' }, { '--s': '130%', duration: B * 3.6, ease: 'sine.inOut' }, 3.4 * B); snd(t, 3.4, 'gleam', .9);
-		const L = 8; snd(t, L, 'impact', .95, .3); t.set(q('.real'), { autoAlpha: 1 }, L * B); t.set(q('.sil,.sweep'), { autoAlpha: 0 }, L * B + .05); t.to(q('.refl'), { autoAlpha: .3, duration: B }, L * B);
-		t.fromTo(q('.hero'), { scale: 1.12 }, { scale: 1, duration: B * 2.5, ease: 'expo.out' }, L * B); t.fromTo(q('.flare'), { autoAlpha: 1, scale: .3 }, { autoAlpha: 0, scale: 2.4, duration: B * 2, ease: 'power2.out' }, L * B);
-		t.set(q('.word'), { autoAlpha: 1 }, L * B); t.from(q('.word .c'), { yPercent: 100, duration: B * 1.2, ease: 'expo.out', stagger: .04 }, L * B); t.to(q('.h'), { autoAlpha: 0, y: -20, duration: B * .5 }, (L - .5) * B);
-		t.to(q('.studio'), { opacity: 1, duration: B }, L * B); rise(t, q('.cnt'), L + 1);
-		q('.run>div').forEach((e, i) => { t.from(e, { x: 160, autoAlpha: 0, duration: B * 1.3, ease: 'expo.out' }, (14 + i) * B); snd(t, 14 + i, 'swash', .55); }); rise(t, q('.story'), 18); rise(t, q('.cap'), 18); } }); }
+{ const share = W.make[1] / W.total;
+add(col.sun, col.ink, col.cobalt, 10, () => `<div class="w"><div class="copy">${h2('The car we can wash with our eyes closed')}<div class="big mid r" style="--i:6">${esc(W.models[0][0])}</div>${A.drive().replace('<svg', '<svg class="r"')}</div><div class="art" style="--track:#ffffff80;--fill:${col.coral}">${bars(W.models.slice(0, 4))}${soft(`${esc(W.make[0])} alone was ${num(W.make[1])} washes${share > .5 ? ', more than every other brand put together' : ''}.${W.regular.n > 3 ? ` One ${esc(W.regular.color.toLowerCase())} ${esc(W.regular.car)} came back ${W.regular.n} times. You know yourself.` : ''}`, 8)}</div></div>`); }
 
-/* Colour of the year */
-{ const cs = W.colors, max = cs[0][1], order = cs.slice(0, 6).reverse();
-add({ id: 'paint', m: 'wash', bg: '#cfd6de', ink: col.ink, len: 24, wipe: 'iris', imgs: () => cs.map(c => paint(c[0])[0] && IMG('paint-' + paint(c[0])[0])).filter(Boolean),
-	html: () => `<div class="room"></div><h2 class="h">${wd(cs[0][0] + ' cars ran this town')}</h2><div class="pw"><div class="pname" aria-hidden="true"></div></div>
-		<div class="pcar" role="img" aria-label="A car shown in the colour named below"><img class="pa" alt=""><img class="pb" alt=""><b></b></div>
-		<p class="pl p" aria-live="off"></p>
-		<div class="pal" role="group" aria-label="Every colour we recorded">${cs.map((c, i) => `<button data-paint="${i}" aria-label="${esc(c[0])}, ${num(c[1])} washes"><i style="--h:${c[1] / max * 100}%;background:${paint(c[0])[1]}"><em>${num(c[1])}</em></i><span>${esc(c[0].split(' /')[0])}</span></button>`).join('')}</div>`,
-	still: el => setPaint(el, 0, 0),
-	tl: (q, t, el) => { up(t, q('.h .w'), 9, .05); t.from(q('.pal i'), { scaleY: 0, duration: B * 1.6, ease: 'expo.out', stagger: B / 4 }, .5 * B); t.from(q('.pal em,.pal span'), { autoAlpha: 0, duration: B, stagger: B / 8 }, B);
-		setPaint(el, cs.indexOf(order[0]), 0); order.forEach((c, i) => i && t.call(() => { setPaint(el, cs.indexOf(c), i === order.length - 1 ? .5 : .34); if (i < order.length - 1) AU.hit('swash', .6); }, null, (i * 1.5 + .5) * B));
-		snd(t, 8, 'impact', .8, .3); t.fromTo(q('.pcar'), { scale: 1.08 }, { scale: 1, duration: B * 1.4, ease: 'expo.out' }, 8 * B); } }); }
-function setPaint(el, i, s = .4) { // drives the new coat across the car behind a bar of light
-	const c = W.colors[i], [f, hex] = paint(c[0]), a = el.querySelector('.pa'), b = el.querySelector('.pb'), bar = el.querySelector('.pcar b'), nm = el.querySelector('.pname');
-	el.querySelectorAll('.pal button').forEach((x, k) => x.classList.toggle('on', k === i));
-	el.querySelector('.pl').innerHTML = `<b>${esc(c[0])}</b>, ${num(c[1])} washes${i === 0 && W.colors[2] ? `. ${esc(W.colors[1][0])} chased with ${num(W.colors[1][1])} and ${low(W.colors[2][0])} with ${num(W.colors[2][1])}.` : '.'}`;
-	nm.textContent = c[0].split(' /')[0]; nm.style.color = hex; fitOne(nm, .96, .24);
-	const pale = /white|silver/i.test(c[0]); gsap.to(el.querySelector('.room'), { backgroundColor: pale ? '#7f8b9b' : '#d3dae2', duration: s || .01 }); el.classList.toggle('pale', pale);
-	if (!f) return;
-	gsap.killTweensOf([b, bar]); if (b.src) a.src = b.src; b.src = IMG('paint-' + f); if (!a.getAttribute('src')) a.src = b.src;
-	if (!s || calm) { gsap.set(b, { clipPath: 'inset(-5% 0% -5% 0%)' }); return; }
-	gsap.fromTo(b, { clipPath: 'inset(-5% 100% -5% 0%)' }, { clipPath: 'inset(-5% 0% -5% 0%)', duration: s, ease: 'power2.inOut' }); gsap.fromTo(bar, { left: '0%', autoAlpha: 1 }, { left: '100%', duration: s, ease: 'power2.inOut' }); gsap.to(bar, { autoAlpha: 0, duration: .12, delay: s });
-}
+add(col.bone, col.ink, col.cobalt, 9, () => `<div class="w"><div class="copy">${h2(W.colors[0][0] + ' cars ran this town')}${lead(num(W.colors[0][1]) + ' washes. ' + esc(W.colors[1][0]) + ' chased with ' + num(W.colors[1][1]) + ', and ' + esc(W.colors[2][0].toLowerCase()) + ' was right behind on ' + num(W.colors[2][1]) + '.')}</div><div class="art"><div class="dots" id="dots"></div></div></div>`, { init: el => packDots(el.querySelector('#dots'), W.colors), bub: 8 });
 
-/* The three awards share one stage: a question in the dark, a guess, a drum roll, a winner. */
-function award(o) {
-	const win = o.rows[0], max = win[1], names = o.rows.map(r => r[0]).slice(0, 5).sort();
-	add({ id: 'award ' + o.id, m: 'tense', bg: '#05070c', ink: col.bone, len: 0, wipe: 'dark', quiz: 1, after: 22, bub: 0, imgs: o.imgs, win: win[0],
-		html: () => `<div class="hall"><i class="beam b1"></i><i class="beam b2"></i>${o.dark || ''}<h2 class="q">${wd(o.q)}</h2><div class="opts" role="group" aria-label="Your guess">${names.map(n => `<button data-guess="${esc(n)}">${esc(n)}</button>`).join('')}</div><button class="skip" data-guess="">Just tell me</button></div>
-			<div class="won" style="--a:${o.bg};--f:${o.ink};--m:${o.hi}">${o.art || ''}<div class="said p"></div><h2 class="t">${wd(o.title)}</h2><div class="name fit" data-w=".88" data-h=".3">${ch(win[0])}</div>
-			<div class="score"><div class="n">${o.big ? odo(o.big) : ''}</div>${lead(o.text)}</div><ol class="board">${o.rows.slice(0, 3).map((r, i) => `<li style="--p:${r[1] / max * 100}%"><i></i><span>${esc(r[0])}${r[2] ? `<small>${esc(r[2])}</small>` : ''}</span><b>${esc(r[3] || num(r[1]))}</b></li>`).join('')}</ol>${o.extra ? note(o.extra) : ''}</div>`,
-		tl: (q, t) => { gsap.set(q('.won'), { autoAlpha: 0 }); up(t, q('.q .w'), 0, .06); t.from(q('.opts button'), { autoAlpha: 0, scale: .8, duration: B * .8, ease: 'back.out(1.6)', stagger: B / 2 }, 2 * B); q('.opts button').forEach((_, i) => snd(t, 2 + i / 2, 'tick', .5)); rise(t, q('.skip'), 6);
-			if (!calm) { gsap.fromTo(q('.b1'), { rotation: -26 }, { rotation: 8, duration: B * 8, ease: 'sine.inOut', repeat: -1, yoyo: true }); gsap.fromTo(q('.b2'), { rotation: 24 }, { rotation: -10, duration: B * 8, ease: 'sine.inOut', repeat: -1, yoyo: true }); } o.idle?.(q); },
-		reveal: (q, t, guess) => { const op = q('.opts button'), L = 4, w = op.findIndex(b => b.dataset.guess === win[0]);
-			snd(t, 0, 'roll', 1, .5); t.to(q('.q,.skip'), { autoAlpha: .25, duration: B * .5 }, 0); const hops = 12; for (let i = 0; i < hops; i++) t.call(() => op.forEach((b, k) => b.classList.toggle('hot', k === (i === hops - 1 ? w : (i * 2 + 1) % op.length))), null, B * L * (1 - Math.pow(1 - i / hops, 1.35)));
-			t.set(q('.hall'), { autoAlpha: 0 }, L * B); t.set(q('.won'), { autoAlpha: 1 }, L * B); snd(t, L, 'impact', 1, .2); snd(t, L + 1, 'reward', .8);
-			t.fromTo(q('.won'), { clipPath: 'circle(0% at 50% 34%)' }, { clipPath: 'circle(140% at 50% 34%)', duration: B * 1.1, ease: 'expo.out' }, L * B); t.set(q('.won'), { clipPath: 'none' }, (L + 1.2) * B);
-			t.from(q('.name .c'), { yPercent: 120, rotation: 8, duration: B * 1.2, ease: 'back.out(1.5)', stagger: .045 }, L * B); shake(t, q('.name'), L); t.call(() => fxBurst('confetti'), null, L * B);
-			const s = q('.said')[0]; s.textContent = guess ? guess === win[0] ? 'You called it.' : `You said ${guess}. Close.` : ''; rise(t, s, L + 1); up(t, q('.t .w'), L + 1); roll(t, q('.score .od i'), L + 1.5, 2.5); rise(t, q('.score .p'), L + 4);
-			t.from(q('.board li'), { x: -60, autoAlpha: 0, duration: B, ease: 'expo.out', stagger: B / 2 }, (L + 6) * B); t.from(q('.board i'), { scaleX: 0, duration: B * 2, ease: 'expo.out', stagger: B / 2 }, (L + 6) * B); rise(t, q('.won>.note'), L + 9); o.go?.(q, t, L); } });
-}
-if (W.washers.length > 2) { const a = W.washers[0];
-award({ id: 'suds', q: 'Who washed the most cars this year?', title: 'Captain Suds is', rows: W.washers.map(w => [w.name, w.n, plural(w.days, 'day')]), bg: col.coral, ink: col.ink, hi: col.sun, big: num(a.n), text: `washes. ${a.best[1]} of them in one day, ${day(a.best[0])}. Somebody check on those arms.`,
-	imgs: () => [IMG('bg-wheel'), IMG('fx-burst')], dark: `<div class="cover dim"><img src="${IMG('bg-wheel')}" alt=""></div>`, art: scr('fx-burst', 'asplash'), go: (q, t, L) => { snd(t, L, 'splash', .7); t.fromTo(q('.asplash'), { scale: .5, autoAlpha: 0 }, { scale: 1.2, autoAlpha: 1, duration: B * 2, ease: 'expo.out' }, L * B); } }); }
+if (W.washers.length > 2) { const [a, ...b] = W.washers;
+add(col.coral, col.ink, col.ink, 11, () => `${pick('Who washed the most cars this year?', W.washers.slice(0, 5).map(x => x.name).sort())}<div class="w late"><div class="copy">${h2('Captain Suds is')}<div class="name r" style="--i:2">${esc(a.name)}</div>${lead(`<b>${num(a.n)} washes.</b> ${a.best[1]} of them in one day, ${day(a.best[0])}. Somebody check on those arms.`)}</div><div class="art" style="--b:${col.navy};--f:${col.bone};--b1:${col.sun}">${podium(W.washers.map(x => [x.name, x.n, plural(x.days, 'day')]))}</div></div>`, { win: 1 }); }
 
-/* The busiest day */
-{ const m = W.cars[0].slice(0, 7), [y, mo] = m.split('-').map(Number), lead0 = (new Date(y, mo - 1, 1).getDay() + 6) % 7, len = new Date(y, mo, 0).getDate(), target = +W.cars[0].slice(8);
-add({ id: 'day', m: 'wash', bg: '#0fa3a3', ink: col.ink, len: 21, wipe: 'water', bub: 5, imgs: () => [IMG('fx-wave')],
-	html: () => `<h2 class="h">${wd('The day the hose never rested')}</h2><div class="cal" role="img" aria-label="${MON[mo - 1]} calendar, ${day(W.cars[0])} marked">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<em>${x}</em>`).join('')}${'<span></span>'.repeat(lead0)}${Array.from({ length: len }, (_, i) => { const n = W.days[m + '-' + String(i + 1).padStart(2, '0')] || 0; return `<div data-d="${i + 1}" style="--z:${(n / W.cars[1]).toFixed(3)}"><b>${i + 1}</b><small>${n || ''}</small></div>`; }).join('')}</div>
-		<div class="big"><div class="bd"><span class="fit" data-w=".84" data-h=".44">${ch(String(target))}</span><span class="bm fit" data-w=".88" data-h=".15">${ch(MON[mo - 1])}</span></div><div class="tick45">${'<i></i>'.repeat(Math.min(80, W.cars[1]))}</div>${lead(`<b>${num(W.cars[1])} washes</b> before closing. The car wash has not had a busier day.`)}</div>`,
-	still: el => gsap.set(el.querySelector('.big'), { autoAlpha: 1 }),
-	tl: (q, t, el) => { up(t, q('.h .w'), 0); t.from(q('.cal div'), { scale: 0, duration: B * .8, ease: 'back.out(1.7)', stagger: B / 10 }, B); const cells = q('.cal div'), path = [3, 9, 17, 24, 19, 11, 14].filter(x => x <= len && x !== target); path.forEach((d, i) => { t.call(() => { cells.forEach(c => c.classList.toggle('hot', +c.dataset.d === d)); AU.hit('tick', .8); }, null, (4.5 + i / 2) * B); });
-		const L = 8; t.call(() => cells.forEach(c => c.classList.toggle('hot', +c.dataset.d === target)), null, L * B); snd(t, L, 'thud', 1);
-		const g = q('.big')[0]; t.set(g, { autoAlpha: 0 }, 0); t.add(() => { const c = cells[target - 1].getBoundingClientRect(), r = el.getBoundingClientRect(); gsap.fromTo(g, { autoAlpha: 1, clipPath: `inset(${c.top - r.top}px ${r.right - c.right}px ${r.bottom - c.bottom}px ${c.left - r.left}px round 14px)` }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', duration: calm ? .01 : B * 1.2, ease: 'expo.inOut' }); }, (L + 1) * B);
-		snd(t, L + 1, 'wipe', 1); snd(t, L + 2, 'impact', .8, .25); up(t, q('.bd .c'), L + 1.6, .05); t.from(q('.tick45 i'), { scale: 0, duration: B * .5, ease: 'back.out(2)', stagger: B * 4 / W.cars[1] }, (L + 3) * B); rise(t, q('.big .p'), L + 6); } }); }
+add(col.mint, col.ink, col.navy, 9, () => `<div class="w"><div class="copy">${h2('The day the hose never rested')}<div class="big mid r" style="--i:5">${day(W.cars[0])}</div>${lead(`${num(W.cars[1])} washes before closing. The car wash has not had a busier day.`)}</div><div class="art">${calendar()}</div></div>`, { bub: 8 });
 
-/* The cafe opens */
-{ const seen = [...new Set([...C.top.map(x => x[0]), ...C.dishes.map(x => x[0]), ...C.pastry.map(x => x[0]), ...C.drinks.map(x => x[0])])].filter(pic), pile = [C.dishes[2], C.pastry[2], C.dishes[0], C.drinks[1], C.pastry[0], C.top[0], C.pastry[3], C.coffee].filter(Boolean).map(x => x[0]).filter((x, i, a) => seen.includes(x) && a.indexOf(x) === i);
-add({ id: 'cafe', m: 'cafe', bg: col.cafe, ink: col.bone, len: 21, wipe: 'coffee', imgs: () => [...pile.map(pic), IMG('fx-steam')],
-	html: () => `<div class="glow"></div><h2 class="h">${wd('Then the cafe opened')}</h2><div class="n fit" data-w=".88" data-h=".27">${odo(num(C.orders))}</div><div class="cp">${lead(`orders since ${day(C.opened)}, and <b>${num(C.items)}</b> things carried from the counter to somebody’s hand.`)}</div><div class="pile">${pile.map((n, i) => dish(n, 'p' + i)).join('')}</div>${scr('fx-steam', 'st1')}${scr('fx-steam', 'st2')}`,
-	tl: (q, t) => { up(t, q('.h .w'), 0); q('.pile .dish').forEach((e, i) => { t.from(e, { y: -innerHeight * .9, rotation: (i % 2 ? 1 : -1) * 40, duration: B * .9, ease: 'power2.in' }, (1 + i / 2) * B); t.fromTo(e, { scaleY: .93, scaleX: 1.05 }, { scaleY: 1, scaleX: 1, duration: B * .8, ease: 'elastic.out(1,.5)' }, (1.9 + i / 2) * B); snd(t, 1.9 + i / 2, i % 3 === 1 ? 'clink' : 'thud', i % 3 === 1 ? .5 : .7); });
-		roll(t, q('.od i'), 5, 3); snd(t, 8, 'impact', .5); rise(t, q('.cp .p'), 8); t.fromTo(q('.scr'), { autoAlpha: 0, y: 40 }, { autoAlpha: .55, y: -60, duration: B * 10, ease: 'sine.out', stagger: B * 2 }, 6 * B); snd(t, 7, 'steam', .7); } }); }
+add(col.cafe, col.bone, col.sun, 8, () => `<div class="w"><div class="copy">${h2('Then the cafe opened')}${big(C.orders)}${lead(`orders since ${day(C.opened)}, and ${num(C.items)} things carried from the counter to somebody's hand.`)}</div><div class="art">${A.cup()}</div></div>`, { bub: 8 });
 
-/* Nothing sold like */
-{ const [a, b] = C.top, w = a[0].split(' ').sort((x, y) => y.length - x.length)[0].toUpperCase(), fruit = /pineapple/i.test(a[0]);
-add({ id: 'fan', m: 'cafe', bg: '#ffb800', ink: col.ink, len: 23, wipe: 'slats', imgs: () => [pic(a[0]), pic(b[0]), pic('Bottled Water'), IMG('fx-burst'), fruit && IMG('pineapple')].filter(Boolean),
-	html: () => `<div class="rows" aria-hidden="true">${[0, 1, 2, 3, 4].map(i => `<div class="${i === 2 ? 'on' : ''}">${`<span>${esc(w)}</span>`.repeat(4)}</div>`).join('')}</div>${scr('fx-burst', 'fb')}${fruit ? `<img class="pin i1" src="${IMG('pineapple')}" alt=""><img class="pin i2" src="${IMG('pineapple')}" alt=""><img class="pin i3" src="${IMG('pineapple')}" alt="">` : ''}
-		<h2 class="h">${wd('Nothing sold like')}<span class="sub">${wd(a[0])}</span></h2>${dish(a[0], 'hero')}<div class="badge"><b>${num(a[1])}</b><span>sold</span></div>
-		<div class="base"><div class="second">${dish(b[0])}<p><b>${esc(b[0])}</b> came second with ${num(b[1])}.</p></div><div class="second water">${dish('Bottled Water')}<p>Bottled water sold ${num(C.water)}, but water is not allowed to win.</p></div></div>`,
-	tl: (q, t) => { q('.rows div').forEach((e, i) => { t.fromTo(e, { xPercent: i % 2 ? -22 : 0 }, { xPercent: i % 2 ? 0 : -22, duration: B * 23, ease: 'none' }, 0); }); t.from(q('.rows div'), { autoAlpha: 0, duration: B * .4, stagger: B / 2 }, 0); up(t, q('.h .w'), 0);
-		t.from(q('.hero'), { yPercent: 130, rotation: -14, duration: B * 1.5, ease: 'back.out(1.25)' }, 2.6 * B); t.fromTo(q('.fb'), { scale: .4, autoAlpha: 0 }, { scale: 1.15, autoAlpha: 1, duration: B * 1.4, ease: 'expo.out' }, 3.6 * B); t.to(q('.fb'), { autoAlpha: .5, scale: 1.25, duration: B * 6 }, 5 * B); snd(t, 3.4, 'splash', .8, .25); snd(t, 4.5, 'pour', .7);
-		t.from(q('.pin'), { scale: 0, rotation: -160, duration: B * 2, ease: 'back.out(1.4)', stagger: B / 2 }, 4 * B); t.to(q('.pin'), { rotation: '+=30', duration: B * 17, ease: 'none' }, 6 * B); t.to(q('.hero'), { y: -12, rotation: 1.5, duration: B * 4, ease: 'sine.inOut', yoyo: true, repeat: 3 }, 6 * B);
-		land(t, q('.badge'), 8, { rotation: 40 }); snd(t, 8, 'impact', .75, .25); q('.second').forEach((e, i) => { t.from(e, { yPercent: 160, duration: B * 1.2, ease: 'expo.out' }, (11 + i * 2) * B); }); snd(t, 13.4, 'clink', .5); } }); }
+add(col.cream, col.ink, '#b4520a', 9, () => `<div class="w"><div class="copy">${h2('Nothing sold like')}<div class="big mid r" style="--i:3">${esc(C.top[0][0])}</div>${lead(`${num(C.top[0][1])} sold. ${esc(C.top[1][0])} came second with ${num(C.top[1][1])}.`, 5)}${soft(`Bottled water sold ${num(C.water)}, but water is not allowed to win.`, 7)}</div><div class="art">${A.juice()}</div></div>`, { bub: 14 });
 
-/* The bar */
-{ const o = [3, 1, 0, 2, 4].filter(i => C.drinks[i]), mx = C.drinks[0][1];
-add({ id: 'bar', m: 'cafe', bg: '#0a1c3a', ink: col.bone, len: 19, wipe: 'iris', imgs: () => [...C.drinks.map(d => pic(d[0])), IMG('fx-drops')].filter(Boolean),
-	html: () => `<img class="drops" src="${IMG('fx-drops')}" alt=""><div class="counter"></div><h2 class="h">${wd(C.barista ? `${C.barista} and the bar poured` : 'The bar poured')}</h2><div class="n fit" data-w=".62" data-h=".2">${odo(num(C.bar))}</div>${lead(`drinks. When it was coffee, it was usually ${/^[aeiou]/i.test(C.coffee[0]) ? 'an' : 'a'} <b>${low(C.coffee[0])}</b>.`, 'bp')}
-		<ol class="pour">${o.map((i, k) => `<li style="--s:${(.52 + .48 * Math.sqrt(C.drinks[i][1] / mx)).toFixed(3)};--z:${9 - i}" data-r="${i}">${dish(C.drinks[i][0])}<b>${num(C.drinks[i][1])}</b><span>${esc(C.drinks[i][0].replace(/^Fresh /, ''))}</span></li>`).join('')}</ol>`,
-	tl: (q, t) => { t.fromTo(q('.drops'), { scale: 1.2 }, { scale: 1, duration: B * 19, ease: 'none' }, 0); up(t, q('.h .w'), 0); roll(t, q('.od i'), 1, 3); snd(t, 1, 'pour', .9); rise(t, q('.bp'), 4); const li = q('.pour li'); [4, 3, 2, 1, 0].forEach((r, k) => { const e = li.find(x => +x.dataset.r === r); if (!e) return; const at = 5 + k + (r ? 0 : .5); t.from(e.querySelector('.dish'), { yPercent: 120, autoAlpha: 0, duration: B * 1.3, ease: 'back.out(1.2)' }, at * B); t.from(e.querySelectorAll('b,span'), { autoAlpha: 0, y: 16, duration: B * .8 }, (at + .6) * B); snd(t, at + .5, r ? 'clink' : 'impact', r ? .45 : .6); }); } }); }
+add(col.navy, col.bone, col.sky, 9, () => `<div class="w"><div class="copy">${h2(C.barista ? `${C.barista} and the bar poured` : 'The bar poured')}${big(C.bar)}${lead(`drinks. When it was coffee, it was usually ${/^[aeiou]/i.test(C.coffee[0]) ? 'an' : 'a'} <b>${esc(C.coffee[0].toLowerCase())}</b>.`)}</div><div class="art" style="--track:${track.d};--fill:${col.cobalt}">${bars(C.drinks)}</div></div>`);
 
-/* The kitchen */
-{ const [a, ...r] = C.dishes;
-add({ id: 'kitchen', m: 'kitchen', bg: '#d6351f', ink: '#fff6e6', len: 23, wipe: 'slats', imgs: () => [...C.dishes.slice(0, 4).map(d => pic(d[0])), pic(C.side[0]), IMG('fx-mist')].filter(Boolean),
-	html: () => `<div class="heat"></div>${dish(a[0], 'plate')}${scr('fx-mist', 'mist')}<h2 class="h">${wd('Plates out of the kitchen')}</h2><div class="n fit" data-w=".8" data-h=".3">${odo(num(C.plates))}</div>
-		<div class="want"><h3 class="fit" data-w=".88" data-h=".11">${ch(a[0])}</h3>${lead(`Most wanted, ${num(a[1])} times. ${esc(C.side[0])} tagged along on ${num(C.side[1])}.`)}</div>
-		<div class="trio">${[...r.slice(0, 3), C.side].filter(x => x && x[0]).slice(0, 4).map(d => `<div>${dish(d[0])}<b>${num(d[1])}</b><span>${esc(d[0])}</span></div>`).join('')}</div>${C.cooks.length ? note(`Take a bow: ${esc(list(C.cooks))}.`, 'bow') : ''}`,
-	tl: (q, t) => { up(t, q('.h .w'), 0); roll(t, q('.od i'), .5, 3); t.from(q('.plate'), { xPercent: 120, rotation: 150, duration: B * 2.4, ease: 'expo.out' }, 2 * B); t.to(q('.plate'), { rotation: -10, duration: B * 18, ease: 'none' }, 4.4 * B); snd(t, 3.6, 'thud', 1); snd(t, 4, 'sizzle', 1, .15); t.fromTo(q('.mist'), { autoAlpha: 0, y: 60 }, { autoAlpha: .6, y: -80, duration: B * 9, ease: 'sine.out' }, 4 * B);
-		up(t, q('.want .c'), 7, .02); snd(t, 8, 'impact', .55); rise(t, q('.want .p'), 8.5); t.from(q('.trio>div'), { y: 120, autoAlpha: 0, duration: B * 1.2, ease: 'back.out(1.3)', stagger: B }, 11 * B); [0, 1, 2, 3].forEach(i => snd(t, 11.6 + i, 'thud', .6)); rise(t, q('.bow'), 16); } }); }
+add(col.coral, col.ink, col.ink, 10, () => `<div class="w"><div class="copy">${h2('Plates out of the kitchen')}${big(C.plates)}${lead(`Most wanted: <b>${esc(C.dishes[0][0])}</b>, ${num(C.dishes[0][1])} times. ${esc(C.side[0])} tagged along on ${num(C.side[1])}.`)}</div><div class="art" style="--track:#ffffff59;--fill:${col.sun}">${A.wings()}${bars(C.dishes.slice(1, 4))}${C.cooks.length ? soft(`Take a bow: ${esc(list(C.cooks))}.`, 8) : ''}</div></div>`, { bub: 6 });
 
-/* Pastry */
-{ const [a, ...r] = C.pastry;
-add({ id: 'pastry', m: 'kitchen', bg: col.cream, ink: '#3b1d08', len: 21, wipe: 'slats', imgs: () => C.pastry.slice(0, 5).map(d => pic(d[0])).filter(Boolean),
-	html: () => `<div class="disc"></div><h2 class="h">${wd('The small chops hall of fame')}</h2><div class="word fit" data-w=".96" data-h=".3">${ch(a[0].toUpperCase())}</div>${dish(a[0], 'pie')}<div class="badge"><b>${num(a[1])}</b><span>sold</span></div>
-		<div class="shelf">${r.slice(0, 3).map(d => `<div>${dish(d[0])}<p><b>${num(d[1])}</b><span>${esc(d[0])}</span></p></div>`).join('')}</div>${lead(`The pastry nobody could leave alone. The kitchen baked <b>${num(C.baked)}</b> pastries in all.`, 'bk')}`,
-	tl: (q, t) => { t.from(q('.disc'), { scale: 0, duration: B * 2, ease: 'expo.out' }, 0); up(t, q('.h .w'), 0); const L = 4; t.from(q('.pie'), { y: -innerHeight, rotation: -35, duration: B * 1.4, ease: 'power3.in' }, (L - 1.4) * B); t.fromTo(q('.pie'), { scaleY: .86, scaleX: 1.08 }, { scaleY: 1, scaleX: 1, duration: B * 1.6, ease: 'elastic.out(1,.45)' }, L * B); snd(t, L, 'impact', .8, .25); t.call(() => fxBurst('crumb'), null, L * B);
-		t.from(q('.word .c'), { yPercent: 110, duration: B * 1.1, ease: 'expo.out', stagger: .035 }, L * B); land(t, q('.badge'), L + 2, { rotation: -40 }); snd(t, L + 2, 'thud', .9); q('.shelf>div').forEach((e, i) => { t.from(e, { x: innerWidth * .6, rotation: 20, duration: B * 1.4, ease: 'back.out(1.1)' }, (L + 4 + i) * B); snd(t, L + 4.7 + i, 'thud', .55); }); rise(t, q('.bk'), L + 8); } }); }
+add(col.sun, col.ink, col.ink, 9, () => `<div class="w"><div class="copy">${h2('The small chops hall of fame')}<div class="big mid r" style="--i:5">${esc(C.pastry[0][0])}</div>${lead(`${num(C.pastry[0][1])} sold, the pastry nobody could leave alone. The kitchen baked <b>${num(C.baked)}</b> pastries in all.`)}</div><div class="art" style="--track:#ffffff80;--fill:${col.coral}">${A.pie()}${bars(C.pastry.slice(0, 4))}</div></div>`, { bub: 6 });
 
-/* Top waiter */
-if (C.waiters.length > 1) { const a = C.waiters[0], tray = C.dishes.slice(0, 3).map(d => d[0]).filter(pic);
-award({ id: 'tray', q: 'Whose tray never got a rest?', title: 'Tray commander of the year', rows: C.waiters.map(w => [w.name, w.n, plural(w.days, 'day')]), bg: col.cobalt, ink: col.bone, hi: col.sun, big: num(a.n), text: `orders served and ${num(a.items)} items carried, in ${a.days} days on the floor.`,
-	imgs: () => tray.map(pic), dark: `<div class="tray">${tray.map((n, i) => dish(n, 'y' + i)).join('')}</div>`, idle: q => calm || gsap.to(q('.tray .dish'), { y: -14, duration: B * 2, ease: 'sine.inOut', repeat: -1, yoyo: true, stagger: B / 2 }) }); }
+if (C.waiters.length > 1) { const a = C.waiters[0];
+add(col.cobalt, col.bone, col.sun, 11, () => `${pick('Whose tray never got a rest?', C.waiters.slice(0, 5).map(x => x.name).sort())}<div class="w late"><div class="copy">${h2('Tray commander of the year')}<div class="name r" style="--i:2">${esc(a.name)}</div>${lead(`<b>${num(a.n)} orders served</b> and ${num(a.items)} items carried, in ${a.days} days on the floor.`)}</div><div class="art" style="--b:${col.bone};--f:${col.ink};--b1:${col.sun}">${podium(C.waiters.map(x => [x.name, x.n, plural(x.days, 'day')]))}</div></div>`, { win: 1 }); }
 
-/* The record keepers */
-if (C.cashier[1] && W.logger[1]) { const slip = (cls, head, name, n, unit, what) => `<div class="slip ${cls}"><div class="paper"><p class="sh">${head}</p><div class="sn" style="--l:${Math.max(6, name.length)}">${esc(name)}</div><div class="srow">${what.map(x => `<span>${esc(x[0])}</span><span>${esc(x[1])}</span>`).join('')}</div><div class="st"><span>${unit}</span><b>${num(n)}</b></div><div class="code"></div></div></div>`;
-add({ id: 'slips', m: 'cafe', bg: '#1b2230', ink: col.bone, len: 19, wipe: 'dark',
-	html: () => `<h2 class="h">${wd('If they did not write it down, it did not happen')}</h2>${lead('The two people behind most of the numbers you are looking at.', 'slead')}<div class="slips">${slip('s1', '1904 Cafe', C.cashier[0], C.cashier[1], 'Sales rung up', [['Till', 'Cafe counter'], ['All cafe orders', num(C.orders)]])}${slip('s2', '1904 Car Wash', W.logger[0], W.logger[1], 'Washes logged', [['Log', 'Car wash'], ['All washes', num(W.total)]])}</div>`,
-	tl: (q, t) => { up(t, q('.h .w'), 0, .045); rise(t, q('.slead'), 3); [0, 1].forEach(i => { const p = q('.paper')[i], at = 4 + i * 4; t.fromTo(p, { yPercent: -101 }, { yPercent: 0, duration: B * 3, ease: 'steps(14)' }, at * B); snd(t, at + 2.8, 'till', .8, .15); t.from(p.querySelector('.st b'), { scale: 1.8, autoAlpha: 0, duration: B * .5, ease: 'expo.in' }, (at + 3) * B); snd(t, at + 3.5, 'thud', .7); }); } }); }
+if (C.cashier[1] && W.logger[1]) add(col.bone, col.ink, col.ink, 8, () => `<div class="w"><div class="copy">${h2('If they did not write it down, it did not happen')}${lead('The two people behind most of the numbers you are looking at.')}</div><div class="art"><div class="two"><article class="r" style="--i:4;--b:${col.cafe};--f:${col.bone}"><p>Most cafe sales rung up</p><div class="name">${esc(C.cashier[0])}</div><strong data-n="${C.cashier[1]}">${num(C.cashier[1])}</strong></article><article class="r" style="--i:7;--b:${col.cobalt};--f:${col.bone}"><p>Most washes logged</p><div class="name">${esc(W.logger[0])}</div><strong data-n="${W.logger[1]}">${num(W.logger[1])}</strong></article></div></div></div>`, { bub: 8 });
 
-/* Rush hours */
-{ const hs = Array.from({ length: 14 }, (_, i) => i + 8), wp = peak(W.hours), cp = peak(C.hours), mx = Math.max(W.hours[wp], C.hours[cp]);
-add({ id: 'rush', m: 'wash', bg: '#ff9e4a', ink: col.bone, len: 19, wipe: 'iris',
-	html: () => `<div class="sky a"></div><div class="sky b"></div><div class="sunny"></div><h2 class="h">${wd(`${hour(wp)} belongs to the car wash`)}</h2>${lead(`The cafe gets its rush first, at ${hour(cp)}: ${num(C.hours[cp])} orders in that hour across the year. By ${hour(wp)} the hose takes over with ${num(W.hours[wp])} washes.`, 'rp')}
-		<div class="chart" role="img" aria-label="By hour of the day. Cafe orders peak at ${hour(cp)} with ${C.hours[cp]}. Washes peak at ${hour(wp)} with ${W.hours[wp]}."><div class="key"><span class="kc">Cafe orders</span><span class="kw">Washes</span></div><div class="cols">${hs.map(h => `<div><i class="cc ${h === cp ? 'pk' : ''}" style="--h:${C.hours[h] / mx * 100}%">${h === cp ? `<b>${C.hours[h]}</b>` : ''}</i><i class="cw ${h === wp ? 'pk' : ''}" style="--h:${W.hours[h] / mx * 100}%">${h === wp ? `<b>${W.hours[h]}</b>` : ''}</i><span>${(h + 11) % 12 + 1}</span></div>`).join('')}</div><div class="ax"><span>am</span><span>pm</span></div></div>`,
-	tl: (q, t) => { t.fromTo(q('.sky.b'), { opacity: 0 }, { opacity: 1, duration: B * 8, ease: 'sine.in' }, 2 * B); t.fromTo(q('.sunny'), { xPercent: -130, yPercent: 20 }, { xPercent: 130, duration: B * 10, ease: 'none' }, 0); t.to(q('.sunny'), { keyframes: { yPercent: [20, -60, 260] }, duration: B * 10, ease: 'none' }, 0); t.to(q('.sunny'), { opacity: 0, duration: B * 2 }, 8 * B);
-		up(t, q('.h .w'), 0); t.from(q('.cc'), { scaleY: 0, duration: B, ease: 'back.out(1.4)', stagger: B / 2 }, B); t.from(q('.cw'), { scaleY: 0, duration: B, ease: 'back.out(1.4)', stagger: B / 2 }, 1.5 * B); hs.forEach((_, i) => i % 2 || snd(t, 1 + i / 2, 'tick', .35)); snd(t, 1 + (wp - 8) / 2 + 1, 'thud', 1); t.from(q('.cols b'), { autoAlpha: 0, scale: 0, duration: B * .8, ease: 'back.out(2)' }, 8 * B); rise(t, q('.rp'), 9); } }); }
+{ const hs = Array.from({ length: 14 }, (_, i) => i + 8), wm = Math.max(...W.hours), cm = Math.max(...C.hours), wp = peak(W.hours), cp = peak(C.hours);
+add(col.navy, col.bone, col.sun, 9, () => `<div class="w"><div class="copy">${h2(`${hour(wp)} belongs to the car wash`)}${lead(`More washes were logged between ${hour(wp).split(' ')[0]} and ${hour(wp + 1)} than in any other hour. The cafe's rush starts at ${hour(cp)}.`)}</div><div class="art"><div class="key r" style="--i:3"><span style="--k:${col.sky}">Car wash</span><span style="--k:${col.mint}">Cafe</span><span style="--k:${col.sun}">Busiest hour</span></div><div class="rush" role="img" aria-label="Washes and cafe orders by hour. Car wash peaks at ${hour(wp)}, cafe at ${hour(cp)}.">${hs.map((h, i) => `<div><i class="${h === wp ? 'pk' : ''}" style="--i:${i};--h:${W.hours[h] / wm * 100}%"></i><span>${(h + 11) % 12 + 1}</span><i class="${h === cp ? 'pk' : ''}" style="--i:${i};--h:${C.hours[h] / cm * 100}%"></i></div>`).join('')}</div></div></div>`, { bub: 6 }); }
 
-/* The most money */
-add({ id: 'money', m: 'drop', bg: '#0a0a0c', ink: col.bone, len: 19, wipe: 'flash',
-	html: () => `<div class="ray"></div><h2 class="h">${wd('The most money in one day')}</h2><div class="n fit" data-w=".95" data-h=".26">${odo(naira(C.money[1]))}</div>${lead(`The cafe did it on <b>${day(C.money[0])}</b> with ${num(C.money[2])} orders.${C.money[0] === W.cars[0] ? ' The same day the car wash broke its own record for cars. What a day.' : ''}`, 'mp')}
-		<div class="mw"><p>Best day at the car wash</p><b>${naira(W.money[1])}</b><p>${day(W.money[0])}, ${num(W.money[2])} washes</p></div>`,
-	tl: (q, t) => { up(t, q('.h .w'), 0); roll(t, q('.od i'), .5, 3); snd(t, .5, 'till', .7); const L = 6; snd(t, L, 'impact', .9, .25); snd(t, L, 'reward', .5); t.fromTo(q('.n'), { scale: .94 }, { scale: 1, duration: B, ease: 'back.out(2.4)' }, L * B); t.fromTo(q('.ray'), { scale: .2, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: B * 2, ease: 'expo.out' }, L * B); if (!calm) t.to(q('.ray'), { rotation: 40, duration: B * 14, ease: 'none' }, L * B); t.call(() => fxBurst('gold'), null, L * B); rise(t, q('.mp'), L + 1); t.from(q('.mw'), { yPercent: 130, duration: B * 1.6, ease: 'expo.out' }, (L + 4) * B); snd(t, L + 4, 'swash', .7); } });
+add(col.sun, col.ink, col.ink, 10, () => `<div class="w"><div class="copy">${h2('The most money in one day')}${big(C.money[1], 2, 'mid', '₦')}${lead(`The cafe did it on <b>${day(C.money[0])}</b> with ${num(C.money[2])} orders.${C.money[0] === W.cars[0] ? ' The same day the car wash broke its own record. What a day.' : ''}`)}</div><div class="art"><div class="two"><article class="r" style="--i:7;--b:${col.navy};--f:${col.bone}"><p>Best day at the car wash</p><strong style="font-size:clamp(44px,13vw,72px);color:${col.sky}" data-n="${W.money[1]}" data-pre="₦">${naira(W.money[1])}</strong><p>${day(W.money[0])}, ${num(W.money[2])} washes</p></article></div></div></div>`, { rain: 1 });
 
-/* Punctuality */
-if (K.ontime.length) { const a = K.ontime[0], ok = K.ontime.filter(o => o.on === o.days), e = K.early, T = a.avg;
-const dial = c => `<svg class="${c}" viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="146" fill="none" stroke="currentColor" stroke-width="2" opacity=".4"/>${Array.from({ length: 60 }, (_, i) => `<path d="M150 ${i % 5 ? 14 : 10}V${i % 5 ? 20 : 30}" stroke="currentColor" stroke-width="${i % 5 ? 1.5 : 5}" transform="rotate(${i * 6} 150 150)"/>`).join('')}<path class="hh" d="M150 162V84" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path class="mh" d="M150 168V42" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path class="sh" d="M150 176V26" stroke="${col.coral}" stroke-width="2"/><circle cx="150" cy="150" r="7" fill="${col.coral}"/></svg>`;
-award({ id: 'time', q: 'Who never made the clock wait?', title: 'Most punctual', rows: K.ontime.map(x => [x.name, x.on, '', `${x.on} of ${x.days}`]), bg: col.sky, ink: col.ink, hi: col.sun, big: `${a.on}/${a.days}`, text: `mornings on time.${ok.length > 1 && a.on === a.days ? ` ${esc(list(ok.slice(1).map(o => o.name)))} ${ok.length > 2 ? 'were' : 'was'} never late either.` : ''}`,
-	extra: e ? `Early bird: <b>${esc(e.name)}</b>, usually in by ${clock(e.avg)}, and once at ${clock(e.min)}.` : '', dark: dial('dial'), art: dial('dial2'),
-	idle: q => { gsap.set(q('.hh'), { rotation: T / 2, svgOrigin: '150 150' }); gsap.set(q('.mh'), { rotation: T * 6 % 360, svgOrigin: '150 150' }); if (!calm) gsap.to(q('.sh'), { rotation: 360, svgOrigin: '150 150', duration: B * 60, ease: 'steps(60)', repeat: -1 }); },
-	go: (q, t, L) => { if (!calm) { t.fromTo(q('.dial .hh'), { rotation: T / 2 - 360 }, { rotation: T / 2, svgOrigin: '150 150', duration: B * L, ease: 'power2.in' }, 0); t.fromTo(q('.dial .mh'), { rotation: T * 6 % 360 - 2160 }, { rotation: T * 6 % 360, svgOrigin: '150 150', duration: B * L, ease: 'power2.in' }, 0); } } }); }
+if (K.ontime.length) { const a = K.ontime[0], perfect = K.ontime.filter(o => o.on === o.days), e = K.early;
+add(col.sky, col.ink, col.navy, 12, () => `${pick('Who never made the clock wait?', K.ontime.slice(0, 5).map(x => x.name).sort())}<div class="w late"><div class="copy">${h2('Most punctual')}<div class="name r" style="--i:2">${esc(a.name)}</div>${lead(`On time <b>${a.on} mornings out of ${a.days}</b>.${perfect.length > 1 && a.on === a.days ? ` ${esc(list(perfect.slice(1).map(o => o.name)))} ${perfect.length > 2 ? 'were' : 'was'} never late either.` : ''}`)}${e ? soft(`Early bird: <b>${esc(e.name)}</b>, usually in by ${clock(e.avg)}, and once at ${clock(e.min)}.`) : ''}</div><div class="art">${A.clock(0, a.avg)}</div></div>`, { win: 1 }); }
 
-/* Everybody */
-const TEAM = p => p.job === 'Washer' ? 'Car wash' : /chef|cook|kitchen/i.test(p.job) ? 'Kitchen' : /wait|barista|cashier|supervisor/i.test(p.job) ? 'Cafe floor' : 'Office';
-const HUE = { 'Car wash': [col.cobalt, col.bone, col.sun], Kitchen: ['#d6351f', '#fff6e6', col.sun], 'Cafe floor': [col.cafe, col.bone, col.sun], Office: [col.sun, col.ink, col.cobalt] };
-add({ id: 'crew', m: 'cafe', bg: col.bone, ink: col.ink, len: 0, wipe: 'iris', imgs: () => [],
-	html: () => { const teams = ['All', ...new Set(D.crew.map(TEAM))]; return `<h2 class="h">${wd('Now find your own')}</h2>${lead('Tap your name. Save the card, post it, make noise.', 'cq')}<div class="find"><input id="who" type="search" placeholder="Search a name" aria-label="Search a name" autocomplete="off">${teams.map((x, i) => `<button data-team="${x}" aria-pressed="${!i}">${x}</button>`).join('')}</div>
-		<div class="roster">${D.crew.map((p, i) => { const t = TEAM(p), [b, f, h] = HUE[t]; return `<button data-crew="${i}" data-t="${t}" data-s="${esc((p.name + ' ' + p.job).toLowerCase())}" style="--b:${b};--f:${f};--h:${h}"><b>${esc(p.name)}</b><span>${esc(p.job)}</span><em>${num(p.big[0])}</em></button>`; }).join('')}<p class="none" hidden>Nobody by that name. Try a shorter spelling.</p></div><div class="fin"><button class="btn dark" data-next>Finish</button></div>`; },
-	tl: (q, t) => { up(t, q('.h .w'), 0); rise(t, q('.cq,.find,.fin'), 1); t.from(q('.roster button').slice(0, 14), { y: 50, autoAlpha: 0, duration: B, ease: 'back.out(1.4)', stagger: B / 8, clearProps: 'transform,translate,rotate,scale,opacity,visibility' }, 2 * B); } });
+const tone = { wash: [col.cobalt, col.bone], cafe: [col.cafe, col.bone], both: [col.sun, col.ink] };
+add(col.bone, col.ink, col.ink, 0, () => `<div class="w one"><div class="copy">${h2('Now find your own')}${lead('Tap your name. Save the card, post it, make noise.', 3)}</div><div class="crew">${D.crew.map((p, i) => `<button class="r" style="--i:${Math.min(i, 14) * .5};--b:${tone[p.side][0]};--f:${tone[p.side][1]}" data-crew="${i}">${esc(p.name)}<small>${esc(p.job)}</small></button>`).join('')}</div><div class="row"><button class="btn" style="--btn:${col.ink};--btnfg:${col.bone}" data-next>Finish</button></div></div>`, { bub: 5 });
 
-/* The end */
 const recap = [['Washes', num(W.total)], ['Most cars washed', W.washers[0]?.name], ['Car of the year', W.models[0][0]], ['Best seller', C.top[0][0]], ['Top pastry', C.pastry[0][0]], ['Top waiter', C.waiters[0]?.name], ['Most punctual', K.ontime[0]?.name], ['Best day', naira(C.money[1])]].filter(r => r[1]);
-{ const fr = [[col.night, 'car', CARS[W.models[0][0]]?.[0], num(W.total)], [col.coral, 'fx', 'fx-burst', W.washers[0]?.name], ['#ffb800', 'dish', C.top[0][0], num(C.top[0][1])], ['#d6351f', 'dish', C.dishes[0][0], num(C.plates)], [col.cream, 'dish', C.pastry[0][0], num(C.baked)], [col.cobalt, 'dish', C.dishes[2]?.[0], C.waiters[0]?.name], [col.sky, '', '', K.ontime[0]?.name], ['#0a0a0c', '', '', naira(C.money[1])]].filter(f => f[3]);
-add({ id: 'end', m: 'finale', bg: col.cobalt, ink: col.bone, len: 0, wipe: 'flash', bub: 9, imgs: () => fr.map(f => f[1] === 'dish' ? pic(f[2]) : f[2] && IMG(f[2])).filter(Boolean),
-	html: () => `<div class="reel">${fr.map(f => `<div style="background:${f[0]};color:${[col.coral, '#ffb800', col.cream, col.sky].includes(f[0]) ? col.ink : col.bone}">${f[1] === 'dish' ? dish(f[2]) : f[1] === 'car' && f[2] ? `<img class="fcar" src="${IMG(f[2])}" alt="">` : f[1] === 'fx' ? scr(f[2], 'cover') : ''}<span class="fit" data-w=".94" data-h=".4">${ch(f[3])}</span></div>`).join('')}</div>
-		<div class="bye"><img class="logo" src="${BASE}logo.png" alt="1904 Solutions"><div class="fit" data-w=".94" data-h=".22">${ch('See you in')}</div><div class="fit sun" data-w=".94" data-h=".34">${ch(String(D.year + 1))}</div></div>
-		<div class="last"><h2 class="h">${wd('That was us. Thank you.')}</h2>${pops > 4 ? lead(`You also popped ${pops} bubbles, which nobody asked you to do.`) : ''}<div class="sum">${recap.map((r, i) => `<div><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')}</div><div class="fin"><button class="btn" data-year>Save this</button><button class="btn line" data-again>Watch again</button></div></div>`,
-	tl: (q, t) => { gsap.set(q('.reel>div,.bye,.last'), { autoAlpha: 0 }); const f = q('.reel>div'), L = f.length * 2; f.forEach((e, i) => { const at = i * 2; t.set(e, { autoAlpha: 1 }, at * B); t.from(e.querySelectorAll('.c'), { yPercent: 115, duration: B * .8, ease: 'expo.out', stagger: .025 }, at * B); const im = e.querySelector('img,.nopic'); im && t.fromTo(im, { scale: 1.35, rotation: i % 2 ? 7 : -7 }, { scale: 1, rotation: 0, duration: B * 2, ease: 'expo.out' }, at * B); snd(t, at, i % 2 ? 'swash' : 'thud', .7); });
-		t.call(() => AU.play('sting', AU.toBeat(.01)), null, (L - .3) * B); const H = L + 4; t.set(f, { autoAlpha: 0 }, H * B); t.set(q('.bye'), { autoAlpha: 1 }, H * B); t.from(q('.bye .c'), { yPercent: 120, duration: B * 1.3, ease: 'back.out(1.3)', stagger: .04 }, H * B); t.from(q('.bye .logo'), { scale: 0, rotation: -360, duration: B * 3, ease: 'expo.out' }, H * B); snd(t, H, 'reward', .6); t.call(() => fxBurst('confetti'), null, H * B); t.call(() => fxBurst('confetti'), null, (H + 2) * B);
-		t.to(q('.bye'), { autoAlpha: 0, scale: 1.1, duration: B }, (H + 7) * B); t.set(q('.last'), { autoAlpha: 1 }, (H + 7.5) * B); up(t, q('.last .h .w'), H + 7.5); t.from(q('.sum>div'), { scale: .7, autoAlpha: 0, duration: B, ease: 'back.out(1.5)', stagger: B / 4 }, (H + 8.5) * B); rise(t, q('.last>.p,.last .fin'), H + 11); t.call(() => AU.play('cafe', .1), null, (H + 9) * B); } }); }
+add(col.cobalt, col.bone, col.sun, 0, () => { const c = [[col.sky, col.ink], [col.coral, col.ink], [col.sun, col.ink], [col.cream, col.ink], [col.mint, col.ink], [col.bone, col.ink], [col.navy, col.bone], [col.cafe, col.bone]];
+	return `<div class="w one"><div class="copy">${h2('That was us. Thank you.')}${lead(pops > 4 ? `You also popped ${pops} bubbles, which nobody asked you to do. See you in ${D.year + 1}.` : `See you in ${D.year + 1}.`, 4)}</div><div class="sum">${recap.map((r, i) => `<div class="r" style="--i:${i + 3};--b:${c[i][0]};--f:${c[i][1]}"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')}</div><div class="row r" style="--i:12"><button class="btn" data-year>Save this</button><button class="btn line" data-again>Watch again</button></div></div>`; }, { bub: 16, win: 0, cheer: 1 });
 
-/* ---------------------------------------------------------------- Player */
+/* Frame */
 const icon = { pause: '<path d="M9 5v14M15 5v14"/>', play: '<path d="M8 5l11 7-11 7z"/>', off: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>', on: '<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/>', back: '<path d="M15 5l-7 7 7 7"/>', fwd: '<path d="M9 5l7 7-7 7"/>' };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${icon[k]}</svg>`;
-root.innerHTML = `<div id="wp" aria-hidden="true"></div><canvas id="fx" aria-hidden="true"></canvas><div class="bar" role="progressbar" aria-label="Chapter" aria-valuemin="1" aria-valuemax="${S.length}">${S.map(() => '<i><b></b></i>').join('')}</div><div class="top"><button id="snd" aria-label="Turn sound on" aria-pressed="false">${svg('off')}</button><button id="pse" aria-label="Pause">${svg('pause')}</button></div><button class="nav p" aria-label="Back">${svg('back')}</button><button class="nav n" aria-label="Next">${svg('fwd')}</button><p class="sr" aria-live="polite" id="say"></p>`;
-const segs = [...root.querySelectorAll('.bar b')], $ = id => document.getElementById(id), wp = $('wp');
-let at = -1, cur = null, tl = null, prog = null, pend = null, pops = 0, pressed = false, paused = false, asked = false, started = false, turn = 0;
+root.innerHTML = `<canvas id="fx"></canvas><div class="bar">${S.map(() => '<i></i>').join('')}</div><div class="top"><button id="snd" aria-label="Turn music on" aria-pressed="false">${svg('off')}</button><button id="pse" aria-label="Pause">${svg('pause')}</button></div><button class="nav p" aria-label="Back">${svg('back')}</button><button class="nav n" aria-label="Next">${svg('fwd')}</button><p class="sr" aria-live="polite" id="say"></p>`;
+const segs = [...root.querySelectorAll('.bar i')], $ = id => document.getElementById(id);
+let at = -1, cur = null, pops = 0, held = false, paused = false, timers = [];
+const later = (f, ms) => timers.push(setTimeout(f, calm ? 0 : ms));
 
-/* Big words are sized to the screen: as wide as data-w, never taller than data-h. */
-function fitOne(e, w, h) {
-	const st = getComputedStyle(e), fw = parseFloat(st.getPropertyValue('--fw')) || 1, fh = parseFloat(st.getPropertyValue('--fh')) || 1;
-	// The heading font draws small sizes wider than large ones, so measure again at the size just chosen.
-	const m = document.createRange(), tw = root.clientWidth * w * fw, top = root.clientHeight * h * fh / .86; let s = 100;
-	for (let k = 0; k < 3; k++) { e.style.fontSize = s + 'px'; m.selectNodeContents(e); s = Math.max(24, Math.min(s * tw / Math.max(1, e.scrollWidth, m.getBoundingClientRect().width), top)); }
-	e.style.fontSize = s.toFixed(1) + 'px';
-}
-const fit = el => el.querySelectorAll('.fit').forEach(e => { if (e.offsetParent !== null || e.getClientRects().length) fitOne(e, +e.dataset.w, +e.dataset.h); });
+function hold() { root.classList.toggle('hold', held || paused || document.hidden || !!root.querySelector('.card')); }
 
-const loads = {};
-const loadImg = u => loads[u] ||= new Promise(ok => { const i = new Image(); i.onload = () => (i.decode ? i.decode() : Promise.resolve()).catch(() => {}).then(() => ok(i)); i.onerror = () => { delete loads[u]; ok(null); }; i.src = u; });
-const cap = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
-const warm = i => { const s = S[i]; if (!s) return Promise.resolve(); if (s.m) AU.fetch(s.m); if (s.quiz) AU.fetch('drop'); return Promise.all((s.imgs?.() || []).map(loadImg)); };
-root.addEventListener('error', e => { const i = e.target; if (i.tagName !== 'IMG') return; if (i.classList.contains('dish')) { const n = document.createElement('span'); n.className = i.className + ' nopic'; n.style.cssText = i.style.cssText; n.textContent = i.alt; i.replaceWith(n); } else i.style.visibility = 'hidden'; }, true);
-
-/* Transitions: cover the old chapter by the next beat, then let go. */
-function wipe(kind, wait, s, x, y) {
-	wp.innerHTML = ''; const t = gsap.timeline(); let off;
-	if (calm || !wait) return { t, off: () => {} };
-	const d = Math.max(.2, wait), mk = (c, st = '') => { const e = document.createElement('div'); e.className = c; e.style.cssText = st; wp.append(e); return e; };
-	if (kind === 'water') { const e = mk('ww'); e.innerHTML = `<img src="${IMG('fx-wave')}" alt="">`; t.fromTo(e, { y: '118%' }, { y: '0%', duration: d, ease: 'power2.in' }); off = () => gsap.to(e, { y: '-145%', duration: B * 1.5, ease: 'power2.out', onComplete: () => e.remove() }); AU.hit('spray', .9, .15); }
-	else if (kind === 'coffee') { const e = mk('wc'), m = mk('wm'); m.innerHTML = `<img src="${IMG('fx-milk')}" alt="">`; t.fromTo(e, { scale: 0 }, { scale: 1, duration: d, ease: 'power2.in' }).fromTo(m, { yPercent: 60, autoAlpha: 0 }, { yPercent: 0, autoAlpha: .9, duration: d }, 0); off = () => { gsap.to(m, { autoAlpha: 0, yPercent: 40, duration: B }); gsap.to(e, { yPercent: 130, duration: B * 1.6, ease: 'power3.inOut', onComplete: () => wp.replaceChildren() }); }; AU.hit('pour', 1, .15); }
-	else if (kind === 'slats') { const c = [s.bg, s.ink, s.bg, col.sun, s.bg], es = c.map((k, i) => mk('wsl', `left:${i * 20 - 2}%;background:${k}`)); t.fromTo(es, { yPercent: i => i % 2 ? 110 : -110 }, { yPercent: 0, duration: d * .72, ease: 'power3.in', stagger: d * .07 }); off = () => gsap.to(es, { yPercent: i => i % 2 ? -110 : 110, duration: B * 1.1, ease: 'power3.inOut', stagger: .03, onComplete: () => es.forEach(e => e.remove()) }); AU.hit('wipe', 1); }
-	else if (kind === 'iris') { const e = mk('wi', `background:${s.bg}`); t.fromTo(e, { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px at ${x}px ${y}px)`, duration: d, ease: 'power2.in' }); off = () => gsap.to(e, { autoAlpha: 0, duration: .22, onComplete: () => e.remove() }); AU.hit('wipe', .9); }
-	else if (kind === 'flash') { const e = mk('wi', 'background:#fff'); t.fromTo(e, { autoAlpha: 0 }, { autoAlpha: 1, duration: .1 }, d - .1); off = () => gsap.to(e, { autoAlpha: 0, duration: B, ease: 'power2.out', onComplete: () => e.remove() }); }
-	else { const e = mk('wi', 'background:#05070c'); t.fromTo(e, { autoAlpha: 0 }, { autoAlpha: 1, duration: d, ease: 'power2.in' }); off = () => gsap.to(e, { autoAlpha: 0, duration: B, ease: 'power1.out', onComplete: () => e.remove() }); AU.hit('steam', .5); }
-	return { t, off };
+function count(el, wait) {
+	const n = +el.dataset.n, pre = el.dataset.pre || '';
+	if (calm || n < 10) return;
+	const t0 = performance.now() + wait, ms = 1500;
+	el.setAttribute('aria-label', pre + num(n));
+	(function f(t) { const p = Math.min(1, Math.max(0, (t - t0) / ms)); el.textContent = pre + num(Math.round(n * (1 - (1 - p) ** 4))); if (p < 1 && el.isConnected) requestAnimationFrame(f); })(performance.now());
 }
 
-function drop(el) { el.ctx?.kill(); gsap.killTweensOf(el.querySelectorAll('*')); el.remove(); }
-function stop() { pend?.kill(); tl?.kill(); prog?.kill(); pend = tl = prog = null; AU.clear(); bits = []; }
-function clockBar(beats, i = at) { prog?.kill(); if (!beats || calm) return; prog = gsap.fromTo(segs[i], { scaleX: 0 }, { scaleX: 1, duration: beats * B, ease: 'none', onComplete: () => go(at + 1) }); }
-
-/* Shows chapter i. Everything the last one started is cancelled first, so quick taps never pile up. */
-function go(i, x = innerWidth / 2, y = innerHeight * .6) {
+function show(i, x = innerWidth / 2, y = innerHeight * .6) {
 	if (i < 0 || i >= S.length || i === at) return;
-	stop(); const my = ++turn, s = S[i], olds = [...root.querySelectorAll('.sc')].filter(e => e === cur || e.style.visibility !== 'hidden'), el = document.createElement('section');
-	root.querySelectorAll('.sc').forEach(e => olds.includes(e) || drop(e));
-	at = i; asked = false; el.className = 'sc sc-' + s.id.replace('award ', 'award aw-'); el.style.cssText = `--bg:${s.bg};--ink:${s.ink};visibility:hidden`; el.innerHTML = s.html(); root.insertBefore(el, wp);
-	const first = !olds.length, wait = first || calm ? 0 : AU.toBeat(.34), w = wipe(first ? '' : s.wipe, wait, s, x, y);
-	if (s.m) AU.play(s.m, wait); const rdy = warm(i); let ok = false; rdy.then(() => ok = true);
-	segs.forEach((g, j) => { gsap.killTweensOf(g); gsap.set(g, { scaleX: j < i || j === i && (!s.len || calm) ? 1 : 0, opacity: j === i && !s.len ? .55 : 1 }); });
-	root.querySelector('.bar').setAttribute('aria-valuenow', i + 1);
-	const begin = async () => {
-		if (!ok) { root.classList.add('wait'); await cap(rdy, 6000); root.classList.remove('wait'); if (my !== turn) return; }
-		root.classList.remove('wait'); olds.forEach(drop); cur = el; el.style.visibility = ''; root.style.setProperty('--ui', s.ink); document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.bg);
-		root.querySelector('.nav.p').hidden = !i; root.querySelector('.nav.n').hidden = !i || i === S.length - 1; root.classList.toggle('gated', !i && !started); root.classList.toggle('lit', s.ink === col.ink || s.ink === '#3b1d08');
-		fit(el); el.ctx = gsap.context(() => { tl = gsap.timeline({ paused: true }); s.tl(gsap.utils.selector(el), tl, el); }, el);
-		if (calm) { tl.progress(1, true); s.still?.(el); } else roll0(tl);
-		w.off(); want = s.bub || 0; clockBar(s.len); say(el); warm(i + 1).then(() => my === turn && warm(i + 2));
-	};
-	if (wait) pend = gsap.delayedCall(wait, begin); else begin();
+	timers.forEach(clearTimeout); timers = [];
+	const s = S[i], old = cur, el = document.createElement('section');
+	at = i; cur = el;
+	el.className = 's in'; el.style.cssText = `--bg:${s.bg};--fg:${s.fg};--hi:${s.hi};--x:${x}px;--y:${y}px`;
+	el.innerHTML = s.html();
+	root.insertBefore(el, $('fx'));
+	root.style.setProperty('--cf', s.fg);
+	document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.bg);
+	setTimeout(() => root.querySelectorAll('.s').forEach(o => o !== cur && o.remove()), old ? 760 : 0);
+	segs.forEach((g, j) => { g.className = j < i ? 'done' : j === i ? 'now' + (s.go && !calm ? '' : ' still') : ''; g.style.setProperty('--d', (s.go + (s.win ? 2.6 : 0)) + 's'); });
+	root.querySelector('.nav.p').style.visibility = i ? '' : 'hidden';
+	root.querySelector('.nav.n').style.visibility = i < S.length - 1 ? '' : 'hidden';
+	if (s.init) s.init(el);
+	const start = () => el.querySelectorAll('[data-n]').forEach(n => count(n, 350));
+	if (s.win) later(() => { el.classList.add('won'); start(); burst(); pluck(5); say(el); }, 2600); else { start(); say(el); }
+	if (s.rain) later(() => burst(1), 900);
+	if (s.cheer) later(() => burst(), 700);
+	fxTheme(s); hold();
 }
-const say = el => { $('say').textContent = `${at + 1} of ${S.length}. ` + [...(el.querySelector('.won')?.style.visibility === 'inherit' ? el.querySelector('.won') : el.querySelector('.hall,.gtext') || el).querySelectorAll('h1,h2,h3,.p,.note,[aria-label],.word')].filter(e => !e.closest('[aria-hidden]') && !e.parentElement.closest('h1,h2,h3')).map(e => e.getAttribute('aria-label') || [...e.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' ') || e.textContent).join('. ').replace(/\s+/g, ' ').slice(0, 500); };
-/* Starts a chapter exactly on the audio clock: a call that comes a few ms after the beat joins that far in, a late one waits for the next beat. */
-function roll0(t) { const e = AU.pos, ph = e > 0 ? e % B : 0; t.time(ph < B * .6 ? Math.max(.001, ph) : .001); if (ph < B * .6) t.play(); else pend = gsap.delayedCall(B - ph, () => roll0(t)); }
-const next = (x, y) => { const s = S[at]; if (s.quiz && !asked) return guess(''); go(at + 1, x, y); }, back = (x, y) => go(at - 1, x, y);
+const say = el => { $('say').textContent = (el.querySelector('.late') || el).innerText.replace(/\s+/g, ' ').slice(0, 400); };
+const next = (x, y) => show(at + 1, x, y), back = (x, y) => show(at - 1, x, y);
+root.querySelector('.bar').addEventListener('animationend', e => { if (e.target === segs[at]) next(); });
 
-function guess(name) {
-	const s = S[at]; if (!s.quiz || asked || !tl || !cur || !cur.isConnected || cur.style.visibility === 'hidden') return; asked = true;
-	const el = cur, my = turn, L = 4, q = gsap.utils.selector(el), wait = calm ? 0 : AU.toBeat(.05);
-	tl.progress(1, true); el.querySelectorAll('[data-guess]').forEach(b => { b.disabled = true; b.classList.toggle('mine', !!name && b.dataset.guess === name); });
-	pend = gsap.delayedCall(wait, () => { if (my !== turn) return; const v = el.querySelector('.won'); v.style.visibility = 'inherit'; v.style.opacity = 1; fit(el); el.ctx.add(() => { tl = gsap.timeline({ paused: true }); s.reveal(q, tl, name); });
-		AU.play('drop', calm ? 0 : L * B); if (calm) { tl.progress(1, true); gsap.set(q('.hall'), { autoAlpha: 0 }); gsap.set(v, { autoAlpha: 1, clipPath: 'none' }); } else roll0(tl);
-		gsap.delayedCall(calm ? 0 : L * B, () => { if (my !== turn) return; root.style.setProperty('--ui', el.querySelector('.won').style.getPropertyValue('--f')); say(el); want = 0; });
-		if (!calm) { gsap.set(segs[at], { opacity: 1 }); clockBar(L + s.after); } });
-}
-
-async function begin(sound, btn) {
-	if (started) return; started = true; btn.textContent = 'Getting ready'; btn.setAttribute('aria-busy', 'true');
-	if (sound) { await cap(AU.sound(true), 2500); icons(); }
-	await cap(Promise.all([film(), AU.on ? Promise.all([AU.fetch('intro'), AU.fetch('sfx')]) : 0]), 7000);
-	root.classList.remove('gated'); if (calm) return go(1);
-	AU.play('intro', .12); if (AU.on) AU.hit('tick', .01); // decodes the effects before the first one is due
-	pend = gsap.delayedCall(AU.on ? .2 : .12, () => { gsap.to(cur.querySelector('.gate'), { autoAlpha: 0, duration: .15 }); tl?.kill(); const p = AU.on ? AU.toBeat(0) : 0; pend = gsap.delayedCall(p, () => { cur.ctx.add(() => { tl = ident(); }); roll0(tl); }); gsap.set(segs[0], { opacity: 1 }); clockBar(20, 0); });
-	warm(1); warm(2); AU.fetch('wash');
-}
-const icons = () => { const b = $('snd'), v = AU.on; b.innerHTML = svg(v ? 'on' : 'off'); b.setAttribute('aria-pressed', v); b.setAttribute('aria-label', v ? 'Turn sound off' : 'Turn sound on'); };
-
-/* Hold, pause and a hidden tab stop picture and sound together, so nothing is waiting to burst out afterwards. */
-function hold() { const v = pressed || paused || document.hidden; root.classList.toggle('hold', v); gsap.globalTimeline.paused(v); AU.hold(v); }
-let down = null, longT = 0;
-root.addEventListener('pointerdown', e => { if (AU.on && AU.state !== 'running' && !paused) AU.level()?.resume(); if (e.target.closest('button,input,.card,.roster,.find') || root.classList.contains('gated')) return; down = { x: e.clientX, y: e.clientY }; longT = setTimeout(() => { pressed = true; hold(); }, 230); });
+/* Touch: tap the left third to go back, anywhere else to go on; hold to pause; a bubble pops and nothing moves. */
+let down = null;
+root.addEventListener('pointerdown', e => {
+	if (e.target.closest('button,.card,.crew')) return;
+	down = { x: e.clientX, y: e.clientY, t: Date.now() }; held = true; hold();
+});
 addEventListener('pointerup', e => {
-	if (!down) return; const d = down, was = pressed; down = null; clearTimeout(longT); pressed = false; if (was) return hold();
+	if (!down) return;
+	const d = down; down = null; held = false; hold();
 	const dx = e.clientX - d.x, dy = e.clientY - d.y;
 	if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? next(innerWidth, e.clientY) : back(0, e.clientY);
-	if (Math.hypot(dx, dy) > 14 || paused || popAt(e.clientX, e.clientY)) return;
-	if (e.clientX < innerWidth * .3) back(e.clientX, e.clientY); else if (S[at].len || S[at].quiz && asked || !at) next(e.clientX, e.clientY);
+	if (Math.hypot(dx, dy) > 14 || Date.now() - d.t > 350) return;
+	if (popAt(e.clientX, e.clientY)) return;
+	if (e.clientX < innerWidth * .3 && at) back(e.clientX, e.clientY); else if (at) next(e.clientX, e.clientY);
 });
-addEventListener('pointercancel', () => { down = null; clearTimeout(longT); if (pressed) { pressed = false; hold(); } });
-addEventListener('contextmenu', e => { if (!e.target.closest('.card')) e.preventDefault(); });
+addEventListener('pointercancel', () => { down = null; held = false; hold(); });
 addEventListener('keydown', e => {
 	if (root.querySelector('.card')) { if (e.key === 'Escape') closeCard(); return; }
-	if (e.target.matches?.('input') || root.classList.contains('gated')) return;
-	if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') back(); else if (e.key === 'm') $('snd').click(); else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); $('pse').click(); }
+	if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') back(); else if (e.key === ' ' && !e.target.closest('button')) $('pse').click();
 });
-document.addEventListener('visibilitychange', hold);
-root.addEventListener('click', async e => {
-	const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-	if (d.start) begin(d.start === '1', b);
-	else if ('guess' in d) guess(d.guess);
-	else if (d.paint) { tl?.progress(1, true); prog?.kill(); prog = null; gsap.set(segs[at], { scaleX: 1, opacity: .55 }); setPaint(cur, +d.paint); AU.hit('swash', .7); }
-	else if (d.team) { cur.querySelectorAll('[data-team]').forEach(x => x.setAttribute('aria-pressed', x === b)); sift(); }
-	else if (d.crew) openCard(D.crew[d.crew], b);
-	else if ('year' in d) openCard(null, b);
-	else if ('next' in d) next(e.clientX || undefined, e.clientY || undefined);
-	else if ('again' in d) go(1);
+document.addEventListener('visibilitychange', () => { hold(); if (ctx) document.hidden ? ctx.suspend() : music && ctx.resume(); });
+root.addEventListener('click', e => {
+	const b = e.target.closest('button'); if (!b) return;
+	if ('next' in b.dataset) next(e.clientX || undefined, e.clientY || undefined);
+	else if ('again' in b.dataset) show(0);
+	else if ('crew' in b.dataset) openCard(personCard(D.crew[b.dataset.crew]), b);
+	else if ('year' in b.dataset) openCard(yearCard(), b);
 	else if (b.matches('.nav.p')) back(0); else if (b.matches('.nav.n')) next(innerWidth);
 	else if (b.id === 'pse') { paused = !paused; b.innerHTML = svg(paused ? 'play' : 'pause'); b.setAttribute('aria-label', paused ? 'Play' : 'Pause'); hold(); }
-	else if (b.id === 'snd') { await AU.sound(!AU.on); icons(); }
+	else if (b.id === 'snd') toggleMusic();
 });
-root.addEventListener('input', e => { if (e.target.id === 'who') sift(); });
-function sift() { const t = cur.querySelector('[data-team][aria-pressed=true]').dataset.team, w = $('who').value.trim().toLowerCase(); let n = 0; cur.querySelectorAll('[data-crew]').forEach(b => { const v = (t === 'All' || b.dataset.t === t) && b.dataset.s.includes(w); b.hidden = !v; n += v; }); cur.querySelector('.none').hidden = !!n; }
 
-/* ---------------------------------------------------------------- Bubbles, confetti, foam */
+/* Bubbles */
 const fx = $('fx'), g = fx.getContext('2d');
-let fw, fh, bubs = [], bits = [], want = 0, last = 0, sprite;
-function size() { const r = Math.min(2, devicePixelRatio || 1); fw = root.clientWidth; fh = root.clientHeight; fx.width = fw * r; fx.height = fh * r; g.setTransform(r, 0, 0, r, 0, 0); }
-function makeSprite() { // a soap bubble: clear middle, bright rim, a window reflection and a thin colour film
-	const s = document.createElement('canvas'); s.width = s.height = 240; const c = s.getContext('2d');
-	let q = c.createRadialGradient(120, 120, 60, 120, 120, 116); q.addColorStop(0, '#ffffff00'); q.addColorStop(.72, '#ffffff14'); q.addColorStop(.93, '#ffffff66'); q.addColorStop(1, '#ffffff10'); c.fillStyle = q; c.beginPath(); c.arc(120, 120, 116, 0, 7); c.fill();
-	c.lineCap = 'round'; c.filter = 'blur(3px)'; for (const [k, w, r, a, b] of [['#7ff0ff88', 9, 104, .2, 1.3], ['#ff9ad588', 8, 100, 1.2, 2.2], ['#ffe08a77', 7, 106, 2.1, 3], ['#ffffffd0', 13, 92, 3.6, 4.35]]) { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.arc(120, 120, r, a, b); c.stroke(); }
-	c.fillStyle = '#ffffffc8'; c.beginPath(); c.ellipse(158, 176, 15, 7, -.8, 0, 7); c.fill(); return s;
+let fw, fh, bubs = [], bits = [], want = 12, last = 0, pale = false, sprite, spriteDark;
+function size() { const r = Math.min(2, devicePixelRatio || 1); fw = innerWidth; fh = innerHeight; fx.width = fw * r; fx.height = fh * r; g.setTransform(r, 0, 0, r, 0, 0); }
+function makeSprite(rim) { // rim: blue edges for the two pale slides, where white ones vanish
+	const s = document.createElement('canvas'); s.width = s.height = 200; const c = s.getContext('2d');
+	let q = c.createRadialGradient(100, 100, 60, 100, 100, 96); q.addColorStop(0, rim + '00'); q.addColorStop(.8, rim + '1f'); q.addColorStop(1, rim + '99');
+	c.fillStyle = q; c.beginPath(); c.arc(100, 100, 96, 0, 7); c.fill();
+	c.lineCap = 'round'; c.lineWidth = 9;
+	for (const [k, a, b] of [['#ffffffe6', 3.5, 4.3], ['#4cc9f099', .4, 1.1], ['#ff6b5780', 1.3, 1.9]]) { c.strokeStyle = k; c.beginPath(); c.arc(100, 100, 78, a, b); c.stroke(); }
+	c.fillStyle = '#fff'; c.beginPath(); c.arc(62, 58, 7, 0, 7); c.fill();
+	return s;
 }
-const newBub = y => ({ x: Math.random() * fw, y: y ?? fh + 60, r: 12 + Math.random() ** 2 * 40, v: 20 + Math.random() * 34, w: Math.random() * 7, a: 0 });
-function fxBurst(kind) {
-	if (calm) return; const u = Math.min(1.35, fw / 620 + .45), add = (n, f) => { for (let i = 0; i < n; i++) bits.push(f(i)); };
-	const party = ['#ffc21a', '#ffe08a', '#c98d12', '#ffffff', '#1f4fd8', '#4cc9f0'];
-	if (kind === 'confetti') for (const side of [-.04, 1.04]) add(46, i => { const a = -Math.PI / 2 + (side < .5 ? 1 : -1) * (.18 + Math.random() * .62), v = 620 + Math.random() * 760; return { x: fw * side, y: fh * .82, vx: Math.cos(a) * v * u, vy: Math.sin(a) * v, c: party[i % 6], s: 7 + Math.random() * 7, r: Math.random() * 7, q: 4 + Math.random() * 8, k: 'strip', t: 3.6, f: 760, d: 1.5 }; });
-	if (kind === 'gold') add(54, i => ({ x: Math.random() * fw, y: -20 - Math.random() * fh * .7, vx: 0, vy: 90 + Math.random() * 120, c: party[i % 3], s: 5 + Math.random() * 5, r: Math.random() * 7, q: 3 + Math.random() * 5, k: 'strip', t: 6, f: 0, d: 0 }));
-	if (kind === 'foam') add(70, () => { const a = Math.random() * 6.283, v = 200 + Math.random() * 640; return { x: fw / 2, y: fh * .5, vx: Math.cos(a) * v * u, vy: Math.sin(a) * v, c: '#ffffff', s: 2 + Math.random() * 6, r: 0, q: 0, k: 'dot', t: 1.4, f: 620, d: 1.8 }; });
-	if (kind === 'crumb') add(60, i => { const a = -Math.PI * Math.random(), v = 120 + Math.random() * 460; return { x: fw / 2 + (Math.random() - .5) * fw * .5, y: fh * .56, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: ['#d98a2b', '#f2b04c', '#8a4d14'][i % 3], s: 2 + Math.random() * 6, r: Math.random() * 7, q: 9, k: 'flake', t: 1.5, f: 980, d: 1 }; });
+const newBub = y => ({ x: Math.random() * fw, y: y ?? fh + 60, r: 9 + Math.random() ** 2 * 34, v: 18 + Math.random() * 38, w: Math.random() * 7, a: 0 });
+function fxTheme(s) { want = Math.min(s.bub ?? 8, 18); pale = s.bg === col.bone || s.bg === col.cream; bubs.length = Math.min(bubs.length, want); }
+function burst(coins) {
+	if (calm) return;
+	const c = [col.sun, col.coral, col.mint, col.sky, col.bone, col.cobalt];
+	for (let i = 0; i < (coins ? 34 : 110); i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, v = 380 + Math.random() * 620;
+		bits.push(coins ? { x: Math.random() * fw, y: -30 - Math.random() * fh * .7, vx: 0, vy: 160 + Math.random() * 160, c: '#fff3', s: 9 + Math.random() * 9, r: Math.random() * 7, k: 'coin', t: 4 } : { x: fw / 2, y: fh * .62, vx: Math.cos(a) * v * Math.min(1.3, fw / 620 + .4), vy: Math.sin(a) * v, c: c[i % 6], s: 5 + Math.random() * 8, r: Math.random() * 7, k: i % 3 ? 'rect' : 'dot', t: 3.2 }); }
 }
 function popAt(x, y) {
-	const i = bubs.findIndex(b => Math.hypot(b.x - x, b.y - y) < Math.max(26, b.r + 6)); if (i < 0) return false;
-	const b = bubs.splice(i, 1)[0]; pops++; AU.hit('pop', .7);
-	for (let j = 0; j < 12; j++) { const a = j / 12 * 6.283; bits.push({ x: b.x + Math.cos(a) * b.r, y: b.y + Math.sin(a) * b.r, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, c: '#fff', s: 2 + b.r / 14, r: 0, q: 0, k: 'dot', t: .45, f: 200, d: 1 }); }
+	const i = bubs.findIndex(b => Math.hypot(b.x - x, b.y - y) < Math.max(26, b.r + 8)); if (i < 0) return false;
+	const b = bubs.splice(i, 1)[0]; pops++; pluck(1);
+	for (let j = 0; j < 12; j++) { const a = j / 12 * 6.283; bits.push({ x: b.x + Math.cos(a) * b.r, y: b.y + Math.sin(a) * b.r, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, c: '#fff', s: 2 + b.r / 14, r: 0, k: 'dot', t: .45 }); }
 	return true;
 }
 function frame(t) {
-	requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000); last = t;
-	if (root.classList.contains('hold')) return; if (!bits.length && !bubs.length && !want) { if (!fx.idle) g.clearRect(0, 0, fw, fh); fx.idle = true; return; } fx.idle = false;
+	const dt = Math.min(.05, (t - last) / 1000); last = t;
 	g.clearRect(0, 0, fw, fh);
-	if (bubs.length < want && Math.random() < dt * 4) bubs.push(newBub());
-	for (const b of bubs) { b.y -= b.v * dt; b.x += Math.sin(t / 900 + b.w) * 14 * dt; b.a = Math.max(0, Math.min(1, b.a + dt * (bubs.length > want ? -1.4 : 2))); const z = 1 + Math.sin(t / 260 + b.w) * .025; g.globalAlpha = b.a * .85; g.drawImage(sprite, b.x - b.r * z, b.y - b.r / z, b.r * 2 * z, b.r * 2 / z); }
-	bubs = bubs.filter(b => b.y > -90 && (b.a > 0 || bubs.length <= want)); g.globalAlpha = 1;
-	for (const p of bits) { p.t -= dt; p.vy += p.f * dt; p.vx *= 1 - p.d * dt; if (p.d) p.vy *= 1 - p.d * .35 * dt; p.x += p.vx * dt + (p.k === 'strip' ? Math.sin(p.r * 1.3) * 26 * dt : 0); p.y += p.vy * dt; p.r += dt * p.q; g.fillStyle = p.c; g.globalAlpha = Math.max(0, Math.min(1, p.t * 2));
-		if (p.k === 'dot') { g.beginPath(); g.arc(p.x, p.y, p.s / 2, 0, 7); g.fill(); } else { g.save(); g.translate(p.x, p.y); g.rotate(p.r * .5); g.scale(1, p.k === 'strip' ? Math.cos(p.r * 1.7) : 1); g.fillRect(-p.s / 2, -p.s / (p.k === 'strip' ? 4 : 3), p.s, p.s / (p.k === 'strip' ? 2 : 1.6)); g.restore(); } }
-	g.globalAlpha = 1; bits = bits.filter(p => p.t > 0 && p.y < fh + 60);
+	if (bubs.length < want && Math.random() < dt * 5) bubs.push(newBub());
+	for (const b of bubs) { b.y -= b.v * dt; b.x += Math.sin(t / 900 + b.w) * 14 * dt; b.a = Math.min(1, b.a + dt * 2); g.globalAlpha = b.a * .75; g.drawImage(pale ? spriteDark : sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); }
+	bubs = bubs.filter(b => b.y > -80); g.globalAlpha = 1;
+	for (const p of bits) { p.t -= dt; if (p.k !== 'coin') { p.vy += (p.t > 3.3 ? 0 : 900) * dt * (p.c === '#fff' ? 0 : 1); p.vx *= 1 - dt; } p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 5;
+		g.fillStyle = p.c; g.globalAlpha = Math.max(0, Math.min(1, p.t * 2));
+		if (p.k === 'dot') { g.beginPath(); g.arc(p.x, p.y, p.s / 2, 0, 7); g.fill(); }
+		else if (p.k === 'coin') { g.save(); g.translate(p.x, p.y); g.scale(Math.abs(Math.cos(p.r)) * .9 + .1, 1); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, p.s, 0, 7); g.fill(); g.fillStyle = '#b87900'; g.font = `800 ${p.s * 1.3}px "Bricolage Grotesque"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('₦', 0, 1); g.restore(); }
+		else { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); } }
+	g.globalAlpha = 1; bits = bits.filter(p => p.t > 0 && p.y < fh + 40);
+	requestAnimationFrame(frame);
 }
 
-/* ---------------------------------------------------------------- Posters: 1080 x 1920 for a status, 1080 x 1350 for a post */
-const FD = '"Bricolage Grotesque"', FB = '"DM Sans"';
-function sheet(H, bg, fg) {
-	const c = document.createElement('canvas'); c.width = 1080; c.height = H; const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 1080, H); x.fillStyle = fg; x.textBaseline = 'alphabetic';
-	const text = (t, X, y, s, { w = 800, f = FD, max = 1080 - X - 72, a = 'left', c: k } = {}) => { x.textAlign = a; if (k) x.fillStyle = k; x.font = `${w} ${s}px ${f}, sans-serif`; while (x.measureText(t).width > max && s > 22) x.font = `${w} ${s -= 3}px ${f}, sans-serif`; x.fillText(t, X, y); x.textAlign = 'left'; return s; };
-	const wide = t => { x.font = `800 100px ${FD}, sans-serif`; return 100 / x.measureText(t).width; };
-	const img = (i, cx, cy, w, { r = 0, h = 0, sh = 1, o = 1, mode = 'source-over' } = {}) => { if (!i) return; let W0 = w, H0 = w * i.height / i.width; if (h && H0 > h) { H0 = h; W0 = h * i.width / i.height; } x.save(); x.globalAlpha = o; x.globalCompositeOperation = mode; x.translate(cx, cy); x.rotate(r); if (sh) { x.shadowColor = '#00000073'; x.shadowBlur = 60; x.shadowOffsetY = 36; } x.drawImage(i, -W0 / 2, -H0 / 2, W0, H0); x.restore(); };
-	const glow = (cx, cy, r, k) => { const q = x.createRadialGradient(cx, cy, 0, cx, cy, r); q.addColorStop(0, k); q.addColorStop(1, k.slice(0, 7) + '00'); x.fillStyle = q; x.fillRect(0, 0, 1080, H); };
-	const wrap = (t, X, y, s, max, lh) => { x.font = `700 ${s}px ${FB}, sans-serif`; let l = ''; for (const w of t.split(' ')) { if (l && x.measureText(l + ' ' + w).width > max) { x.fillText(l, X, y); y += lh; l = w; } else l = l ? l + ' ' + w : w; } x.fillText(l, X, y); return y; };
-	return { c, x, text, img, glow, wide, wrap };
+/* Cards to save: drawn once as a 1080 x 1920 picture, the size of a WhatsApp status. */
+function sheet(bg, fg) {
+	const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; const x = c.getContext('2d');
+	x.fillStyle = bg; x.fillRect(0, 0, 1080, 1920);
+	for (const [a, b, r] of [[930, 250, 250], [1000, 760, 110], [800, 1010, 60], [960, 1620, 230], [690, 1800, 80], [640, 90, 60]]) x.drawImage(sprite, a - r, b - r, r * 2, r * 2);
+	x.fillStyle = fg; x.textBaseline = 'alphabetic';
+	const text = (t, X, y, s, w = 800, f = 'Bricolage Grotesque', max = 920) => { x.font = `${w} ${s}px "${f}", sans-serif`; while (x.measureText(t).width > max && s > 24) x.font = `${w} ${s -= 4}px "${f}", sans-serif`; x.fillText(t, X, y); return s; };
+	text('1904 Wrapped', 80, 160, 64); text(String(D.year), 80, 226, 54, 400, 'DM Sans');
+	return { c, x, text };
 }
-const heroFor = p => { const t = TEAM(p), i = D.crew.filter(q => TEAM(q) === t).indexOf(p);
-	const own = Object.keys(CARS).find(c => p.facts.some(f => f[1].startsWith(c)));
-	if (t === 'Car wash') return ['car', IMG(own ? CARS[own][0] : 'car-camry')]; // the model this washer washed most
-	if (/pastry/i.test(p.job)) return ['dish', pic(C.pastry[0][0])]; if (t === 'Kitchen') return ['dish', pic(C.dishes[i % C.dishes.length][0])];
-	if (/barista/i.test(p.job)) return ['dish', pic(C.coffee[0])]; if (/supervisor/i.test(p.job)) return ['car', IMG('car-camry')]; if (/cashier/i.test(p.job)) return ['dish', pic(C.pastry[1]?.[0]) || pic(C.top[1][0])];
-	if (t === 'Cafe floor') return ['dish', pic(C.drinks[i % 2]?.[0])]; return ['car', IMG(['car-camry', 'paint-white', 'paint-navy', 'car-highlander', 'paint-black', 'paint-wine'][i % 6])]; };
-async function personPoster(p, H) {
-	const [bg, fg, hi] = HUE[TEAM(p)], S1 = sheet(H, bg, fg), { x, text, img, glow, wide } = S1, tall = H > 1500, [kind, src] = heroFor(p), [im, wave, mark] = await Promise.all([src ? loadImg(src) : null, kind === 'car' ? loadImg(IMG('fx-burst')) : null, loadImg(BASE + 'logo.png')]);
-	const dark = fg !== col.ink, mid = tall ? 900 : 610, base = tall ? 1500 : 970; glow(760, mid, 760, dark ? '#ffffff30' : '#ffffff8c');
-	// the name, set as wide as the sheet
-	const ns = Math.min(tall ? 330 : 230, wide(p.name) * 936), ny = (tall ? 236 : 190) + ns * .76; 
-	if (kind) { if (wave) img(wave, 640, mid + 10, 1150, { sh: 0, o: .55, mode: 'screen' }); img(im, kind === 'car' ? 580 : 690, mid + (tall ? 40 : 30), kind === 'car' ? 1060 : 800, { h: tall ? 720 : 460, r: kind === 'car' ? 0 : -.06 }); }
-	else { x.save(); x.globalAlpha = .16; x.strokeStyle = fg; x.lineWidth = 5; x.font = `800 ${tall ? 640 : 470}px ${FD}`; x.strokeText('19', 40, mid + 60); x.strokeText('04', tall ? 250 : 420, mid + (tall ? 560 : 330)); x.restore(); }
-	x.fillStyle = fg; if (mark && dark) { x.save(); x.drawImage(mark, 66, 62, 104, 105); x.restore(); text('Wrapped ' + D.year, 194, 132, 46, { w: 700, f: FB }); } else text('1904 Wrapped ' + D.year, 72, 132, 50);
-	text(p.name, 66, ny, ns, { c: fg });
-	x.font = `800 54px ${FD}, sans-serif`; const tw = Math.min(900, x.measureText(p.title).width + 64); x.fillStyle = hi; x.beginPath(); x.roundRect(72, ny + 40, tw, 92, 46); x.fill(); text(p.title, 104, ny + 104, 54, { c: hi === col.cobalt ? col.bone : col.ink, max: 836 });
-	const v = num(p.big[0]), vs = Math.min(tall ? 400 : 300, wide(v) * 900); x.save(); if (kind) { x.shadowColor = bg; x.shadowBlur = 50; } text(v, 60, base, vs, { c: hi }); x.restore(); text(p.big[1], 72, base + (v.includes(',') ? 100 : 72), 56, { c: fg, w: 700, f: FB });
-	const fs = p.facts.slice(0, 3), cw = 936 / Math.max(1, fs.length); if (fs.length) { x.globalAlpha = .35; x.fillStyle = fg; x.fillRect(72, base + 122, 936, 3); x.globalAlpha = 1; }
-	fs.forEach((f, i) => { const X = 72 + i * cw; x.fillStyle = fg; x.globalAlpha = .88; x.font = `400 30px ${FB}, sans-serif`; S1.text(f[0], X, base + 172, 30, { w: 400, f: FB, max: cw - 22 }); x.globalAlpha = 1; S1.wrap(f[1], X, base + 216, 36, cw - 22, 42); });
-	text(`${p.job}, 1904 Solutions`, 72, H - 64, 34, { w: 400, f: FB, c: fg });
-	return { c: S1.c, alt: `${p.name}, ${p.job}. ${p.title}. ${v} ${p.big[1]}. ${p.facts.map(f => f.join(': ')).join('. ')}`, file: '1904-wrapped-' + p.name.toLowerCase().replace(/[^a-z]+/g, '-') };
+function personCard(p) {
+	const [bg, fg] = tone[p.side], hi = p.side === 'both' ? col.cobalt : col.sun, { c, x, text } = sheet(bg, fg);
+	text(p.name, 80, 600, 230); x.fillStyle = hi; text(p.title, 80, 690, 66); x.fillStyle = fg;
+	const s = text(num(p.big[0]), 72, 1090, 380); text(p.big[1], 80, 1090 + Math.max(84, s * .26), 60, 700, 'DM Sans');
+	p.facts.forEach((f, i) => { const y = 1340 + i * 130; x.globalAlpha = .85; text(f[0], 80, y, 38, 400, 'DM Sans'); x.globalAlpha = 1; text(f[1], 80, y + 58, 52, 700, 'DM Sans'); });
+	text('1904 Solutions, Ifako-Ijaiye', 80, 1840, 38, 400, 'DM Sans');
+	return { c, alt: `${p.name}, ${p.job}. ${p.title}. ${num(p.big[0])} ${p.big[1]}. ${p.facts.map(f => f.join(': ')).join('. ')}`, file: '1904-wrapped-' + p.name.toLowerCase().replace(/[^a-z]+/g, '-') };
 }
-async function yearPoster(H) {
-	const S1 = sheet(H, col.cobalt, col.bone), { x, text, img, glow } = S1, tall = H > 1500, [car, juice, plate, pie, mark] = await Promise.all([loadImg(IMG(CARS[W.models[0][0]]?.[0] || 'car-camry')), ...[C.top[0], C.dishes[0], C.pastry[0]].map(n => pic(n[0]) ? loadImg(pic(n[0])) : null), loadImg(BASE + 'logo.png')]);
-	glow(540, tall ? 620 : 470, 760, '#6fa0ff99'); if (mark) x.drawImage(mark, 66, 62, 104, 105); text('Wrapped ' + D.year, 194, 132, 46, { w: 700, f: FB, c: col.bone });
-	const y0 = tall ? 640 : 460; img(plate, 850, y0 - 120, tall ? 420 : 330); img(pie, 210, y0 - 130, tall ? 400 : 310, { r: -.12 }); img(car, 540, y0 + 60, tall ? 1010 : 780); img(juice, 560, y0 - (tall ? 200 : 150), 300, { h: tall ? 440 : 280, r: .06 });
-	const top = tall ? 1010 : 730, gap = tall ? 206 : 142; recap.forEach((r, i) => { const X = i % 2 ? 560 : 72, y = top + Math.floor(i / 2) * gap; x.globalAlpha = .85; text(r[0], X, y, tall ? 36 : 30, { w: 400, f: FB, c: col.bone, max: 440 }); x.globalAlpha = 1; text(r[1], X, y + (tall ? 80 : 62), tall ? 78 : 60, { c: i % 4 === 0 || i % 4 === 3 ? col.sun : col.bone, max: 440 }); });
-	text('1904 Solutions, Ifako-Ijaiye', 72, H - 64, 34, { w: 400, f: FB, c: col.bone }); return { c: S1.c, alt: recap.map(r => r.join(': ')).join('. '), file: '1904-wrapped-' + D.year };
+function yearCard() {
+	const { c, x, text } = sheet(col.cobalt, col.bone);
+	recap.forEach((r, i) => { const y = 400 + i * 178; x.globalAlpha = .85; x.fillStyle = col.bone; text(r[0], 80, y, 40, 400, 'DM Sans'); x.globalAlpha = 1; x.fillStyle = i % 2 ? col.sun : col.bone; text(r[1], 80, y + 84, 92); });
+	x.fillStyle = col.bone; text('1904 Solutions, Ifako-Ijaiye', 80, 1840, 38, 400, 'DM Sans');
+	return { c, alt: recap.map(r => r.join(': ')).join('. '), file: '1904-wrapped-' + D.year };
 }
 let opener = null;
-async function openCard(p, from) {
-	if (root.querySelector('.card')) return; opener = from; const el = document.createElement('div'); let url = '', file = null, can = false, job = 0;
-	el.className = 'card'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', p ? `${p.name}’s card` : 'Our year');
-	el.innerHTML = `<div class="frame"><img alt=""></div><div class="shape" role="group" aria-label="Picture shape"><button data-h="1920" aria-pressed="true">Status</button><button data-h="1350" aria-pressed="false">Post</button></div><div class="fin"><button class="btn" data-save>Save</button><button class="btn line" data-shut>Close</button></div><p class="note">Or press and hold the picture to save it.</p>`;
-	const im = el.querySelector('img'), save = el.querySelector('[data-save]');
-	const draw = async H => { const my = ++job; save.disabled = true; const k = await (p ? personPoster(p, H) : yearPoster(H)); const blob = await new Promise(r => k.c.toBlob(r, 'image/png')); if (my !== job || !blob) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob); im.src = url; im.alt = k.alt; im.width = 1080; im.height = H; file = new File([blob], k.file + (H < 1500 ? '-post' : '') + '.png', { type: 'image/png' }); can = !!navigator.canShare && navigator.canShare({ files: [file] }); save.textContent = can ? 'Share' : 'Save'; save.disabled = false; };
-	el.close = () => { job++; if (url) URL.revokeObjectURL(url); };
-	el.addEventListener('click', e => { const b = e.target.closest('button'); if (e.target === el || b && 'shut' in b.dataset) return closeCard(); if (!b) return;
-		if (b.dataset.h) { el.querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(+b.dataset.h); }
-		else if (can) navigator.share({ files: [file] }).catch(() => {}); else if (file) { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); } });
-	el.addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...el.querySelectorAll('button:not(:disabled)')], i = f.indexOf(document.activeElement), j = e.shiftKey ? i - 1 : i + 1; if (j < 0 || j >= f.length) { e.preventDefault(); f[(j + f.length) % f.length].focus(); } });
-	root.append(el); el.querySelector('[data-shut]').focus({ preventScroll: true }); await draw(1920); el.classList.add('ready'); AU.hit('reward', .7, .3); fxBurst('confetti');
+function openCard(k, from) {
+	opener = from;
+	k.c.toBlob(blob => {
+		const file = new File([blob], k.file + '.png', { type: 'image/png' }), url = URL.createObjectURL(blob), can = !!navigator.canShare && navigator.canShare({ files: [file] });
+		const el = document.createElement('div'); el.className = 'card'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your card');
+		el.innerHTML = `<img alt="${esc(k.alt)}" src="${url}"><div class="row"><button class="btn">${can ? 'Share' : 'Save'}</button><button class="btn line">Close</button></div><p class="soft">Or press and hold the picture to save it.</p>`;
+		const [go, shut] = el.querySelectorAll('button');
+		go.onclick = () => { if (can) navigator.share({ files: [file] }).catch(() => {}); else { const a = document.createElement('a'); a.href = url; a.download = file.name; a.click(); } };
+		shut.onclick = closeCard; el.onclick = e => { if (e.target === el) closeCard(); };
+		root.append(el); hold(); go.focus({ preventScroll: true }); burst(); pluck(3);
+	});
 }
-function closeCard() { const el = root.querySelector('.card'); if (!el) return; el.close(); el.remove(); opener?.focus({ preventScroll: true }); }
+function closeCard() { const el = root.querySelector('.card'); if (!el) return; URL.revokeObjectURL(el.querySelector('img').src); el.remove(); hold(); opener?.focus({ preventScroll: true }); }
 
-size(); sprite = makeSprite(); let rs = 0;
-addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => { size(); if (cur) { fit(cur); const n = cur.querySelector('.pname'); if (n) fitOne(n, .96, .24); } }); });
-if (!calm) requestAnimationFrame(frame);
-window.WrapTest = { go, poster: (p, H) => p ? personPoster(p, H) : yearPoster(H), crew: D.crew, get at() { return at; }, S, get tl() { return tl; }, get prog() { return prog; }, get cur() { return cur; } };
-Promise.all([cap(Promise.all(['800 40px "Bricolage Grotesque"', '400 16px "DM Sans"', '700 16px "DM Sans"'].map(x => document.fonts.load(x, 'A₦'))), 2500), cap(loadImg(IMG('car-camry')), 2500)]).catch(() => {}).then(() => { AU.fetch('intro'); AU.fetch('sfx'); go(0); film(); });
+/* Music, made here, nothing to download. Off until asked for. */
+let ctx = null, music = false, out, beat = 0, when = 0, tick = 0;
+const f = n => 220 * 2 ** (n / 12);
+function tone1(t, hz, len, vol, type = 'sine', to = hz) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(to, t + len); v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(v).connect(out); o.start(t); o.stop(t + len); }
+function shaker(t, vol) { const n = ctx.sampleRate * .05 | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s = ctx.createBufferSource(), h = ctx.createBiquadFilter(), v = ctx.createGain(); h.type = 'highpass'; h.frequency.value = 6000; v.gain.value = vol; s.buffer = b; s.connect(h).connect(v).connect(out); s.start(t); }
+function pluck(n) { if (music) for (let i = 0; i < n; i++) tone1(ctx.currentTime + i * .09, f([12, 15, 19, 22, 24][(pops + i) % 5]), .25, .16, 'triangle'); }
+function schedule() {
+	const step = 60 / 104 / 4;
+	while (when < ctx.currentTime + .25) {
+		const s = beat % 16, chord = [0, 0, 5, 3][Math.floor(beat / 16) % 4];
+		if (s % 4 === 0) tone1(when, 130, .16, .5, 'sine', 45);
+		if ([3, 6, 10, 14].includes(s)) tone1(when, f(chord - 12), .28, .3, 'sine', f(chord - 13));
+		shaker(when, s % 2 ? .05 : .1);
+		if ([0, 3, 6, 8, 11, 14].includes(s)) tone1(when, f(chord + [12, 15, 19, 24, 22, 19][[0, 3, 6, 8, 11, 14].indexOf(s)]), .3, .1, 'triangle');
+		beat++; when += step;
+	}
+}
+function toggleMusic() {
+	if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = ctx.createDynamicsCompressor(); const v = ctx.createGain(); v.gain.value = .7; out.connect(v).connect(ctx.destination); }
+	music = !music; clearInterval(tick);
+	if (music) { ctx.resume(); when = ctx.currentTime + .05; tick = setInterval(schedule, 60); } else ctx.suspend();
+	const b = $('snd'); b.innerHTML = svg(music ? 'on' : 'off'); b.setAttribute('aria-pressed', music); b.setAttribute('aria-label', music ? 'Turn music off' : 'Turn music on');
+}
+
+size(); sprite = makeSprite('#ffffff'); spriteDark = makeSprite('#1f4fd8');
+addEventListener('resize', () => { size(); S[at]?.init?.(cur); });
+if (!calm) { for (let i = 0; i < 16; i++) bubs.push(newBub(Math.random() * innerHeight)); requestAnimationFrame(frame); }
+Promise.race([Promise.all(['800 40px "Bricolage Grotesque"', '400 16px "DM Sans"', '700 16px "DM Sans"'].map(x => document.fonts.load(x, 'A₦'))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(() => show(0));
 }
