@@ -48,7 +48,7 @@ const add = o => S.push(o);
 
 /* Opening */
 const flashes = [['fx', 'fx-burst', col.cobalt], ['dish', C.top[0][0], col.sun], ['car', 'car-rx350', '#aeb9c9'], ['dish', C.dishes[0][0], col.coral], ['dish', C.coffee[0], '#1d5344'], ['car', 'car-corolla-gold', col.cobalt], ['dish', (C.pastry[3] || C.pastry[0])[0], '#ff8fa3'], ['fx', 'fx-splash', col.navy]].filter(f => f[0] !== 'dish' || pic(f[1]));
-add({ id: 'open', m: '', bg: col.navy, ink: col.bone, len: 0, bub: 7, imgs: () => [IMG('fx-wave'), IMG('fx-drops'), IMG('car-camry'), ...flashes.map(f => f[0] === 'dish' ? pic(f[1]) : IMG(f[1]))],
+add({ id: 'open', m: '', bg: col.navy, ink: col.bone, len: 0, bub: 7, imgs: () => [IMG('fx-drops'), IMG('car-camry')],
 	html: () => `<div class="gate"><img class="drops" src="${IMG('fx-drops')}" alt="">
 		<div class="ghost"><img src="${IMG('car-camry')}" alt=""><u></u></div>
 		<div class="gtext"><img class="logo" src="${BASE}logo.png" alt="1904 Solutions"><h1><span class="yr">${ch('Wrapped')}</span><span class="yr sun">${ch(String(D.year))}</span></h1>
@@ -60,6 +60,7 @@ add({ id: 'open', m: '', bg: col.navy, ink: col.bone, len: 0, bub: 7, imgs: () =
 	tl: (q, t, el) => { up(t, q('.gtext .c'), 0, .035); t.from(q('.logo'), { scale: 0, rotation: -200, duration: B * 3, ease: 'expo.out' }, 0); rise(t, q('.gtext .p,.start,.gtext .note'), 2);
 		if (!calm) { gsap.to(q('.ghost u'), { xPercent: 340, duration: 3.4, ease: 'sine.inOut', repeat: -1, repeatDelay: 1.6 }); gsap.to(q('.drops'), { yPercent: -8, duration: 14, ease: 'none', repeat: -1, yoyo: true }); } } });
 
+const film = () => Promise.all([IMG('fx-wave'), ...flashes.map(f => f[0] === 'dish' ? pic(f[1]) : IMG(f[1]))].map(loadImg));
 function ident() { // the brand film after Start: one picture a beat, then the title on the first big downbeat
 	const el = cur, q = gsap.utils.selector(el), t = gsap.timeline({ paused: true });
 	el.querySelector('.ident').hidden = false; fit(el);
@@ -306,15 +307,17 @@ function go(i, x = innerWidth / 2, y = innerHeight * .6) {
 	root.querySelector('.bar').setAttribute('aria-valuenow', i + 1);
 	const begin = async () => {
 		if (!ok) { root.classList.add('wait'); await cap(rdy, 6000); root.classList.remove('wait'); if (my !== turn) return; }
-		olds.forEach(drop); cur = el; el.style.visibility = ''; root.style.setProperty('--ui', s.ink); document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.bg);
+		root.classList.remove('wait'); olds.forEach(drop); cur = el; el.style.visibility = ''; root.style.setProperty('--ui', s.ink); document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.bg);
 		root.querySelector('.nav.p').hidden = !i; root.querySelector('.nav.n').hidden = !i || i === S.length - 1; root.classList.toggle('gated', !i && !started); root.classList.toggle('lit', s.ink === col.ink || s.ink === '#3b1d08');
 		fit(el); el.ctx = gsap.context(() => { tl = gsap.timeline({ paused: true }); s.tl(gsap.utils.selector(el), tl, el); }, el);
-		if (calm) { tl.progress(1, true); s.still?.(el); } else { tl.time(.001); tl.play(); }
+		if (calm) { tl.progress(1, true); s.still?.(el); } else roll0(tl);
 		w.off(); want = s.bub || 0; clockBar(s.len); say(el); warm(i + 1).then(() => my === turn && warm(i + 2));
 	};
 	if (wait) pend = gsap.delayedCall(wait, begin); else begin();
 }
 const say = el => { $('say').textContent = `${at + 1} of ${S.length}. ` + [...(el.querySelector('.won')?.style.visibility === 'inherit' ? el.querySelector('.won') : el.querySelector('.hall,.gtext') || el).querySelectorAll('h1,h2,h3,.p,.note,[aria-label],.word')].filter(e => !e.closest('[aria-hidden]') && !e.parentElement.closest('h1,h2,h3')).map(e => e.getAttribute('aria-label') || [...e.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' ') || e.textContent).join('. ').replace(/\s+/g, ' ').slice(0, 500); };
+/* Starts a chapter exactly on the audio clock: a call that comes a few ms after the beat joins that far in, a late one waits for the next beat. */
+function roll0(t) { const e = AU.pos, ph = e > 0 ? e % B : 0; t.time(ph < B * .6 ? Math.max(.001, ph) : .001); if (ph < B * .6) t.play(); else pend = gsap.delayedCall(B - ph, () => roll0(t)); }
 const next = (x, y) => { const s = S[at]; if (s.quiz && !asked) return guess(''); go(at + 1, x, y); }, back = (x, y) => go(at - 1, x, y);
 
 function guess(name) {
@@ -322,7 +325,7 @@ function guess(name) {
 	const el = cur, my = turn, L = 4, q = gsap.utils.selector(el), wait = calm ? 0 : AU.toBeat(.05);
 	tl.progress(1, true); el.querySelectorAll('[data-guess]').forEach(b => { b.disabled = true; b.classList.toggle('mine', !!name && b.dataset.guess === name); });
 	pend = gsap.delayedCall(wait, () => { if (my !== turn) return; const v = el.querySelector('.won'); v.style.visibility = 'inherit'; v.style.opacity = 1; fit(el); el.ctx.add(() => { tl = gsap.timeline({ paused: true }); s.reveal(q, tl, name); });
-		AU.play('drop', calm ? 0 : L * B); if (calm) { tl.progress(1, true); gsap.set(q('.hall'), { autoAlpha: 0 }); gsap.set(v, { autoAlpha: 1, clipPath: 'none' }); } else { tl.time(.001); tl.play(); }
+		AU.play('drop', calm ? 0 : L * B); if (calm) { tl.progress(1, true); gsap.set(q('.hall'), { autoAlpha: 0 }); gsap.set(v, { autoAlpha: 1, clipPath: 'none' }); } else roll0(tl);
 		gsap.delayedCall(calm ? 0 : L * B, () => { if (my !== turn) return; root.style.setProperty('--ui', el.querySelector('.won').style.getPropertyValue('--f')); say(el); want = 0; });
 		if (!calm) { gsap.set(segs[at], { opacity: 1 }); clockBar(L + s.after); } });
 }
@@ -330,10 +333,10 @@ function guess(name) {
 async function begin(sound, btn) {
 	if (started) return; started = true; btn.textContent = 'Getting ready'; btn.setAttribute('aria-busy', 'true');
 	if (sound) { await cap(AU.sound(true), 2500); icons(); }
-	await cap(Promise.all([warm(0), AU.on ? Promise.all([AU.fetch('intro'), AU.fetch('sfx')]) : 0]), 7000);
+	await cap(Promise.all([film(), AU.on ? Promise.all([AU.fetch('intro'), AU.fetch('sfx')]) : 0]), 7000);
 	root.classList.remove('gated'); if (calm) return go(1);
 	AU.play('intro', .12); if (AU.on) AU.hit('tick', .01); // decodes the effects before the first one is due
-	pend = gsap.delayedCall(AU.on ? .2 : .12, () => { gsap.to(cur.querySelector('.gate'), { autoAlpha: 0, duration: .15 }); tl?.kill(); const p = AU.on ? AU.toBeat(0) : 0; pend = gsap.delayedCall(p, () => { cur.ctx.add(() => { tl = ident(); }); tl.time(.001); tl.play(); }); gsap.set(segs[0], { opacity: 1 }); clockBar(20, 0); });
+	pend = gsap.delayedCall(AU.on ? .2 : .12, () => { gsap.to(cur.querySelector('.gate'), { autoAlpha: 0, duration: .15 }); tl?.kill(); const p = AU.on ? AU.toBeat(0) : 0; pend = gsap.delayedCall(p, () => { cur.ctx.add(() => { tl = ident(); }); roll0(tl); }); gsap.set(segs[0], { opacity: 1 }); clockBar(20, 0); });
 	warm(1); warm(2); AU.fetch('wash');
 }
 const icons = () => { const b = $('snd'), v = AU.on; b.innerHTML = svg(v ? 'on' : 'off'); b.setAttribute('aria-pressed', v); b.setAttribute('aria-label', v ? 'Turn sound off' : 'Turn sound on'); };
@@ -471,5 +474,5 @@ size(); sprite = makeSprite(); let rs = 0;
 addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => { size(); if (cur) { fit(cur); const n = cur.querySelector('.pname'); if (n) fitOne(n, .96, .24); } }); });
 if (!calm) requestAnimationFrame(frame);
 window.WrapTest = { go, poster: (p, H) => p ? personPoster(p, H) : yearPoster(H), crew: D.crew, get at() { return at; }, S, get tl() { return tl; }, get prog() { return prog; }, get cur() { return cur; } };
-Promise.all([cap(Promise.all(['800 40px "Bricolage Grotesque"', '400 16px "DM Sans"', '700 16px "DM Sans"'].map(x => document.fonts.load(x, 'A₦'))), 2500), cap(loadImg(IMG('car-camry')), 2500)]).catch(() => {}).then(() => { AU.fetch('intro'); AU.fetch('sfx'); go(0); });
+Promise.all([cap(Promise.all(['800 40px "Bricolage Grotesque"', '400 16px "DM Sans"', '700 16px "DM Sans"'].map(x => document.fonts.load(x, 'A₦'))), 2500), cap(loadImg(IMG('car-camry')), 2500)]).catch(() => {}).then(() => { AU.fetch('intro'); AU.fetch('sfx'); go(0); film(); });
 }

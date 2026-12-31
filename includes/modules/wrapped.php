@@ -492,7 +492,7 @@ function wr_html( $data, $asset, $url ) {
 <link rel="stylesheet" href="<?php echo esc_url( $asset( 'wrapped.css' ) . '?v=' . $v ); ?>">
 </head>
 <body>
-<div id="wr" data-base="<?php echo esc_url( $asset( 'wrapped/' ) ); ?>"></div>
+<div id="wr" class="wait" data-base="<?php echo esc_url( $asset( 'wrapped/' ) ); ?>"></div>
 <noscript><p style="padding:40px">1904 Wrapped needs JavaScript. Please open it in Chrome or Safari.</p></noscript>
 <script id="wr-data" type="application/json"><?php echo wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE ); ?></script>
 <script src="<?php echo esc_url( $asset( 'wrapped/gsap.min.js' ) ); ?>"></script>
