@@ -1,0 +1,118 @@
+/* 1904 New Year look. Every rule is under html.ny, which newyear.js adds, so without the script nothing changes.
+   Everything drawn here ignores taps and clicks, and nothing here prints. */
+.ny-snow,.ny-lights,.ny-hat,.ny-scene,.ny-cap,.ny-tree{pointer-events:none;user-select:none}
+
+.ny-scene text{font-style:normal}
+.ny-snow{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ny-hat{position:absolute;display:block;transform-origin:20% 90%;z-index:2}
+.ny-hat svg,.ny-tree svg,.ny-scene svg{display:block;width:100%;height:100%;overflow:visible}
+
+/* string lights: four colours, two quiet twinkle groups */
+.ny-lights{position:absolute;left:0;right:0;height:34px;display:block;overflow:visible;z-index:1}
+.ny-lights svg{position:absolute;left:0;top:0;overflow:visible;display:block}
+.ny-wire{fill:none;stroke:#3C4668;stroke-width:1.4}
+.ny-cap0{fill:#4A5478}
+.ny-c0{fill:#FFC531}.ny-c1{fill:#FF6B57}.ny-c2{fill:#F4E3B5}.ny-c3{fill:#6F95FF}
+.ny-halo{opacity:.2}
+.ny-tw{animation:ny-tw 3.6s ease-in-out infinite}
+.ny-tw--b{animation-delay:-1.8s}
+@keyframes ny-tw{0%,100%{opacity:1}50%{opacity:.35}}
+.ny-lights.is-still .ny-tw{animation:none}
+
+/* the year: digits wait dimly, then glow gold one by one */
+.ny-glow{fill:#FFC531;opacity:0;transition:opacity .6s}
+.ny-tree.is-full .ny-glow{opacity:.16}
+.ny-bauble{fill:#FFC531;opacity:.28;transition:opacity .4s}
+.ny-bauble.is-lit{opacity:1;filter:drop-shadow(0 0 7px rgba(255,197,49,.55))}
+.ny-star{fill:#8C7A3C;transition:fill .5s;transform-box:fill-box;transform-origin:center}
+.ny-tree.is-full .ny-star{fill:#FFC531;animation:ny-star .9s cubic-bezier(.33,1.5,.5,1)}
+@keyframes ny-star{40%{transform:scale(1.35) rotate(18deg)}}
+.ny-tree svg{overflow:visible}
+
+/* the night scene behind the log-in pages and the home page */
+.ny-scene{position:absolute;left:0;right:0;bottom:0;height:min(32vh,290px);overflow:hidden}
+.ny-scene svg{position:absolute;left:0;bottom:0}
+.ny-car{animation:ny-drive 34s linear infinite}
+@keyframes ny-drive{0%{transform:translateX(-220px)}70%,100%{transform:translateX(1700px)}}
+.ny-wheel{transform-box:fill-box;transform-origin:center;animation:ny-spin 1.6s linear infinite}
+@keyframes ny-spin{to{transform:rotate(360deg)}}
+.ny-steam{fill:none;stroke:#C8D2F0;stroke-width:3;stroke-linecap:round;opacity:.0;animation:ny-steam 4s ease-in-out infinite}
+.ny-steam+.ny-steam{animation-delay:-2s}
+@keyframes ny-steam{0%{opacity:0;transform:translateY(8px)}40%{opacity:.5}100%{opacity:0;transform:translateY(-14px)}}
+
+/* snow resting on the log-in card */
+.ny-cap{position:absolute;left:14px;right:14px;top:-9px;height:26px;overflow:hidden;z-index:3}
+.ny-cap svg{display:block;height:26px}
+
+/* ---- staff log-in ---- */
+.ny .sa-login{background:radial-gradient(70% 60% at 50% 0,#2A2A66 0,rgba(42,42,102,0) 72%),radial-gradient(40% 30% at 85% 100%,rgba(255,197,49,.14) 0,rgba(255,197,49,0) 70%),#060A18}
+.ny .sa-login>.ny-snow,.ny .sa-login>.ny-scene,.ny .sa-login>.ny-lights{position:fixed;z-index:0}
+.ny .sa-login>.ny-lights{top:0;bottom:auto}
+.ny .sa-frame{padding-top:calc(var(--st) + 44px)}
+.ny .sa-copy .sa-face{margin-top:20px}
+.ny .sa-foot{color:rgba(244,241,234,.72)}
+.ny .sa-title{max-width:11ch}
+.ny-face-hat{transform-box:view-box;transform-origin:52px 44px;transition:transform .8s cubic-bezier(.33,1.4,.5,1)}
+.ny-pom{transform-box:view-box;transform-origin:120px 0;animation:ny-pom 5s ease-in-out infinite}
+@keyframes ny-pom{50%{transform:rotate(5deg)}}
+.sa-face[data-state=yay] .ny-face-hat,.sa-face[data-state=happy] .ny-face-hat{transform:translateY(-9px) rotate(-6deg)}
+.sa-face[data-state=shock] .ny-face-hat{transform:translateY(-16px) rotate(4deg)}
+.sa-face[data-state=sleepy] .ny-face-hat{transform:translateY(13px) rotate(5deg)}
+.sa-face[data-state=shy] .ny-face-hat{transform:translateY(9px)}
+
+/* ---- customer log-in ---- */
+.ny .ui--bare:not(.ui-clock) .ui-scene--backdrop{background:radial-gradient(70% 60% at 50% 0,#2E2436 0,rgba(46,36,54,0) 72%),radial-gradient(40% 30% at 85% 100%,rgba(255,197,49,.12) 0,rgba(255,197,49,0) 70%),#141210!important}
+.ny .ui--bare .ui-scene--backdrop>.ny-snow,.ny .ui--bare .ui-scene--backdrop>.ny-scene{z-index:2}
+.ny .ui--bare .ui-scene--backdrop>.ny-lights{top:0;z-index:3}
+.ny .ui--bare .ui-welcome{padding-top:22px}
+.ny .ui-welcome__hero,.ny .ui-welcome__card{position:relative}
+
+/* the tree beside the log-in form */
+.ny-tree{position:absolute;z-index:1}
+.sa-copy .ny-tree{right:2px;bottom:-30px;width:112px;height:150px}
+.ui-welcome__hero .ny-tree{right:18px;top:calc(var(--st) + 64px);width:92px;height:122px}
+@media (max-height:700px) and (max-width:899px){.sa-copy .ny-tree{width:84px;height:112px}}
+@media (min-width:900px){
+	.ny .sa-frame{padding-top:52px}
+	.sa-copy .ny-tree{position:fixed;left:50%;right:auto;bottom:88px;width:min(11vw,160px);height:min(30vh,190px);margin-left:-3vw}
+	.ui-welcome__hero .ny-tree{position:fixed;left:50%;top:auto;right:auto;bottom:70px;width:min(11vw,160px);height:min(30vh,190px);margin-left:-5vw}
+}
+@media (max-width:899px){.ny .sa-sub{max-width:calc(100% - 112px)}.ny .sa-login>.ny-scene,.ny .ui--bare .ny-scene{display:none}}
+
+/* ---- inside the apps: a line of lights under the top bar, hats on the logo ---- */
+.ui-top>.ny-lights,.cx-top>.ny-lights{top:100%;height:18px;z-index:0}
+.ui-top>.ny-lights .ny-wire,.cx-top>.ny-lights .ny-wire{stroke:#8B93A8}
+.ny .ui-tabbar__brand,.ny .cx-brand,.ny .t-brand,.ny .ck-brand,.ny .brand a{position:relative}
+.ny .ui-scene>.ny-snow{z-index:0}
+.ny .ui-scene>.ny-lights{top:0}
+
+/* ---- website ---- */
+.t-header>.ny-lights{top:100%;margin-top:-4px;transition:opacity .4s;z-index:-1}
+.t-header.is-scrolled>.ny-lights,.t-nav-open .t-header>.ny-lights{opacity:0}
+.ny .h-hero{background:#070D1F}
+.h-hero__sky>.ny-scene{height:min(34vh,310px)}
+.h-hero__sky .ny-tree{right:6vw;bottom:min(12vh,110px);width:min(21vw,300px);height:min(50vh,430px)}
+.h-hero__sky .ny-tree .ny-bauble{opacity:1}
+.ny .h-hero__num{opacity:.5}
+.h-hero__sky .ny-wash{transform:translateX(-200px)}.h-hero__sky .ny-cafe{transform:translateX(-790px)}
+@media (max-width:899px){
+	.ny .h-hero .h-kicker{letter-spacing:.08em}
+	.h-hero__sky .ny-tree{right:8px;bottom:112px;width:112px;height:150px}
+	.h-hero__sky>.ny-scene{height:210px}
+	.h-hero__sky .ny-wash,.h-hero__sky .ny-cafe{display:none}
+}
+.ny .t-footer{position:relative}
+.t-footer>.ny-cap{left:0;right:0;top:-1px;height:30px}
+.t-footer>.ny-cap svg{height:30px}
+
+/* ---- customer screen in the cafe ---- */
+.cd>.ny-snow{position:fixed;z-index:4;opacity:.55}
+.cd>.ny-lights{position:fixed;top:0;z-index:5}
+.ny-cdmsg{color:#FFC531;font-weight:700}
+
+/* ---- table menu ---- */
+.ny .brand>.ny-lights{top:100%;height:18px}
+.ny .brand{position:relative}
+
+@media (prefers-reduced-motion:reduce){.ny-tw,.ny-car,.ny-wheel,.ny-steam,.ny-pom,.ny-tree.is-full .ny-star{animation:none}.ny-car{transform:translateX(560px)}}
+@media print{.ny-snow,.ny-lights,.ny-hat,.ny-scene,.ny-cap,.ny-tree,.ny-cdmsg{display:none!important}}
