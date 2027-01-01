@@ -14,12 +14,12 @@ function xm_phase( $md = '' ) {
 	if ( $md >= '1201' ) {
 		return $md <= '1226' ? 'christmas' : 'season';
 	}
-	return $md <= '0106' ? 'newyear' : '';
+	return ''; // January belongs to the New Year look (modules/newyear.php).
 }
 
 /** Should pages be decorated right now? */
 function xm_on() {
-	return '' !== xm_phase() && 'off' !== get_site_option( 'c1904_xmas', 'auto' );
+	return '' !== xm_phase() && 'off' !== get_site_option( 'c1904_xmas', 'auto' ) && ! ( function_exists( 'ny_on' ) && ny_on() );
 }
 
 /** Prints the style, the settings and the script at the end of a page. */

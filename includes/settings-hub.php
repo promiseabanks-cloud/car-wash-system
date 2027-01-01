@@ -119,7 +119,10 @@ function c1904_hub_groups() {
 	if ( $sa ) {
 		$dev[] = array( 'Receipt printers', 'Shared printer profiles (opens Network Admin)', network_admin_url( 'settings.php?page=1904-printers' ), 'receipt', null );
 	}
-	if ( $sa && function_exists( 'xm_link' ) ) {
+	if ( $sa && function_exists( 'ny_link' ) && ( ny_on() || ny_phase() ) ) {
+		$dev[] = array( 'New Year look', 'Confetti, gold lights and party hats on every page', ny_link(), 'bolt', $chip( ny_on() ) );
+	}
+	if ( $sa && function_exists( 'xm_link' ) && xm_phase() ) {
 		$dev[] = array( 'Christmas look', 'Snow, lights and Santa hats on every page', xm_link(), 'bolt', $chip( xm_on() ) );
 	}
 	if ( $sa && function_exists( 'chu_link' ) ) {
@@ -137,6 +140,11 @@ function c1904_hub_route() {
 	if ( 'access' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'fa_screen' ) ) { // phpcs:ignore
 		echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
 		fa_screen();
+		return true;
+	}
+	if ( 'newyear' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'ny_screen' ) ) { // phpcs:ignore
+		echo '<link rel="stylesheet" href="' . esc_url( C1904_URL . 'assets/settings-hub.css?v=' . C1904_VERSION ) . '">'; // phpcs:ignore
+		ny_screen();
 		return true;
 	}
 	if ( 'christmas' === sanitize_key( $_GET['sh'] ?? '' ) && function_exists( 'xm_screen' ) ) { // phpcs:ignore
